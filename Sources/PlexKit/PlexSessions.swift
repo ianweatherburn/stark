@@ -132,6 +132,10 @@ struct PlexMetadataEnvelope: Decodable {
 public struct Lenient<Value: Decodable & Sendable>: Decodable, Sendable {
     public var value: Value?
 
+    public init(_ value: Value?) {
+        self.value = value
+    }
+
     public init(from decoder: any Decoder) throws {
         let container = try decoder.singleValueContainer()
         if let direct = try? container.decode(Value.self) {
@@ -246,6 +250,7 @@ extension PlexMediaServerClient {
         return NowPlayingSession(
             id: "\(serverID):\(id)",
             serverID: serverID,
+            mediaID: item.ratingKey,
             user: item.User?.title ?? "Unknown user",
             title: item.title ?? "Untitled",
             subtitle: subtitle?.isEmpty == true ? nil : subtitle,
@@ -299,22 +304,12 @@ extension PlexMediaServerClient {
         }
     }
 
-    /// "Dolby Vision", "HDR10" or "HLG"; nil for SDR or when Plex doesn't say.
     static func dynamicRange(_ stream: PlexStreamInfo) -> String? {
-        if stream.DOVIPresent?.value == true { return "Dolby Vision" }
-        switch stream.colorTrc?.lowercased() {
-        case "smpte2084": return "HDR10"
-        case "arib-std-b67": return "HLG"
-        default: return nil
-        }
+        dynamicRange(colorTrc: stream.colorTrc, dolbyVision: stream.DOVIPresent?.value)
     }
 
-    /// "48/24" for 48 kHz at 24 bits, or "48 kHz" when the bit depth is unknown.
     static func sampleLabel(_ stream: PlexStreamInfo) -> String? {
-        guard let rate = stream.samplingRate?.value, rate > 0 else { return nil }
-        let khz = rate % 1000 == 0 ? "\(rate / 1000)" : String(format: "%.1f", Double(rate) / 1000)
-        if let depth = stream.bitDepth?.value, depth > 0 { return "\(khz)/\(depth)" }
-        return "\(khz) kHz"
+        MediaFormat.sample(rate: stream.samplingRate?.value, bitDepth: stream.bitDepth?.value)
     }
 
     static func join(_ parts: String?...) -> String? {
@@ -365,7 +360,16 @@ extension PlexMediaServerClient {
 
     /// `/library/metadata/123/thumb/456` and similar. No scheme, host, `..` or query.
     public static func isImagePath(_ path: String) -> Bool {
-        path.hasPrefix("/library/") && !path.contains("..") && !path.contains("?") && !path.contains("://")
-            && path.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || "/-_.".contains($0)) }
+        if path.hasPrefix("/library/") {
+            return !path.contains("..") && !path.contains("?") && !path.contains("://")
+                && path.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || "/-_.".contains($0)) }
+        }
+        // Cast photos are on Plex's own image hosts; Plex's transcoder fetches them, not the browser.
+        guard let url = URL(string: path), url.scheme == "https", let host = url.host(), allowedImageHosts.contains(host),
+              url.query == nil, url.user == nil, url.port == nil, !path.contains("..")
+        else { return false }
+        return path.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || ":/-_.".contains($0)) }
     }
+
+    static let allowedImageHosts: Set<String> = ["metadata-static.plex.tv", "image.tmdb.org", "artworks.thetvdb.com"]
 }

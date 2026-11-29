@@ -1,0 +1,240 @@
+import Foundation
+import StarkCore
+
+/// `GET /api/v2/catalog/items/{content id}`: the fields of `CatalogItemDetail` that Media Details shows.
+struct SiloItemDetail: Decodable {
+    struct Cast: Decodable {
+        var person_id: String?
+        var name: String?
+        var character: String?
+        var photo_url: String?
+        var order: Int?
+    }
+    struct Crew: Decodable {
+        var name: String?
+        var job: String?
+    }
+    struct Version: Decodable {
+        struct Video: Decodable {
+            var codec: String?
+            var width: Int?
+            var height: Int?
+            var aspect_ratio: String?
+            var bitrate: Int?
+            var frame_rate: String?
+            var bit_depth: Int?
+            var pixel_format: String?
+            var video_range_type: String?
+            var dolby_vision: Bool?
+        }
+        struct Audio: Decodable {
+            var codec: String?
+            var channels: Int?
+            var language: String?
+            var bitrate: Int?
+            var sample_rate: Int?
+            var bit_depth: Int?
+            var title: String?
+        }
+        struct Subtitle: Decodable {
+            var codec: String?
+            var language: String?
+            var forced: Bool?
+            var title: String?
+        }
+        var file_name: String?
+        var file_path: String?
+        var file_size: Int64?
+        var bitrate: Int?
+        var container: String?
+        var resolution: String?
+        var codec_video: String?
+        var video_tracks: [Video]?
+        var audio_tracks: [Audio]?
+        var subtitle_tracks: [Subtitle]?
+    }
+    var content_id: String?
+    var type: String?
+    var title: String?
+    var series_id: String?
+    var series_title: String?
+    var season_number: Int?
+    var episode_number: Int?
+    var overview: String?
+    var tagline: String?
+    var poster_url: String?
+    var series_poster_url: String?
+    var duration_seconds: Double?
+    var runtime: Int?
+    var release_date: String?
+    var air_date: String?
+    var added_at: String?
+    var year: Int?
+    var content_rating: String?
+    var genres: [String]?
+    var studios: [String]?
+    var cast: [Cast]?
+    var crew: [Crew]?
+    var versions: [Version]?
+}
+
+struct SiloPerson: Decodable {
+    var id: String?
+    var name: String?
+    var photo_url: String?
+}
+
+struct SiloCatalogPage: Decodable {
+    struct Item: Decodable {
+        var content_id: String?
+        var title: String?
+        var type: String?
+        var year: Int?
+        var poster_url: String?
+        var series_title: String?
+        var season_number: Int?
+        var episode_number: Int?
+    }
+    var items: [Item]
+}
+
+extension SiloClient {
+    /// Media Details for a catalog item. An episode without its own cast uses the show's.
+    public func mediaDetails(contentID: String, posterPath: (String) -> String?) async throws -> MediaDetails {
+        var item = try await catalogItem(contentID)
+        if item.type == "episode", item.cast?.isEmpty ?? true, let series = item.series_id, let show = try? await catalogItem(series) {
+            item.cast = show.cast
+        }
+        return Self.details(from: item, posterPath: posterPath)
+    }
+
+    /// The movies, shows and episodes in the catalog that a person appears in.
+    public func credits(personID: String, posterPath: (String) -> String?) async throws -> PersonCredits {
+        guard Self.isSafeID(personID) else { throw ServerClientError.notFound }
+        let person: SiloPerson? = try? await get("api/v2/catalog/people/\(personID)", as: SiloPerson.self)
+        let page = try await get("api/v2/catalog", query: [("source", "person"), ("person_id", personID), ("limit", "100")], as: SiloCatalogPage.self)
+        let items = page.items.compactMap { item -> PersonCredits.Item? in
+            guard let id = item.content_id else { return nil }
+            var subtitle: String?
+            if item.type == "episode" {
+                let code = item.season_number.flatMap { season in item.episode_number.map { "S\(season) · E\($0)" } }
+                subtitle = [item.series_title, code].compactMap { $0 }.joined(separator: " · ")
+            }
+            return .init(id: id, title: item.title ?? "Untitled", subtitle: subtitle?.isEmpty == true ? nil : subtitle,
+                         mediaType: item.type, year: item.year, posterPath: item.poster_url.flatMap { Self.proxied($0, posterPath) })
+        }
+        return PersonCredits(id: personID, name: person?.name ?? "Unknown", photoPath: person?.photo_url.flatMap { Self.proxied($0, posterPath) }, items: items)
+    }
+
+    /// Ends a stream. Silo revokes it at once and tells the player, which shows `reason`.
+    public func stopSession(id: String, reason: String) async throws {
+        guard Self.isSafeID(id) else { throw ServerClientError.notFound }
+        var headers = authHeaders()
+        headers.append(("Content-Type", "application/json"))
+        let body = try JSONSerialization.data(withJSONObject: ["reason": reason])
+        let response = try await transport.send(HTTPRequestData(
+            method: "POST", url: baseURL.appending(path: "api/v2/admin/sessions/\(id)/terminate"), headers: headers, body: body, timeout: .seconds(8)
+        ))
+        try ServerClientError.check(response)
+    }
+
+    func catalogItem(_ contentID: String) async throws -> SiloItemDetail {
+        guard Self.isSafeID(contentID) else { throw ServerClientError.notFound }
+        return try await get("api/v2/catalog/items/\(contentID)", as: SiloItemDetail.self)
+    }
+
+    func get<T: Decodable>(_ path: String, query: [(String, String)] = [], as type: T.Type) async throws -> T {
+        var components = URLComponents(url: baseURL.appending(path: path), resolvingAgainstBaseURL: false)!
+        if !query.isEmpty { components.queryItems = query.map { URLQueryItem(name: $0.0, value: $0.1) } }
+        let response = try await transport.send(HTTPRequestData(url: components.url!, headers: authHeaders(), timeout: .seconds(8)))
+        try ServerClientError.check(response)
+        return try JSONDecoder().decodeBody(T.self, from: response)
+    }
+
+    /// Ids such as `movie:heat-1995` or a UUID. Nothing that changes the path.
+    static func isSafeID(_ id: String) -> Bool {
+        !id.isEmpty && id.count <= 200 && id.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || ":-_.".contains($0)) } && !id.contains("..")
+    }
+
+    /// Only images on the Silo server go through Stark; other hosts are left out.
+    static func proxied(_ url: String, _ posterPath: (String) -> String?) -> String? {
+        isImagePath(url) ? posterPath(url) : nil
+    }
+
+    static func details(from item: SiloItemDetail, posterPath: (String) -> String?) -> MediaDetails {
+        let isEpisode = item.type == "episode"
+        let code = item.season_number.flatMap { season in item.episode_number.map { "S\(season) · E\($0)" } }
+        let subtitle = isEpisode ? [code, item.title].compactMap { $0 }.joined(separator: " – ") : nil
+        let poster = (isEpisode ? item.series_poster_url : nil) ?? item.poster_url
+        let files = (item.versions ?? []).map { version in
+            let video = version.video_tracks?.first
+            let path = version.file_path.map(MediaFormat.split(path:))
+            let resolution = video.flatMap { track in
+                track.width.flatMap { width in track.height.map { MediaFormat.list("\(width)x\($0)", track.aspect_ratio) ?? "" } }
+            }
+            let range: String? = video?.dolby_vision == true ? "Dolby Vision" : video?.video_range_type.flatMap { $0.uppercased() == "SDR" ? nil : $0.uppercased() }
+            let videoLine = MediaFormat.list(
+                version.resolution,
+                (video?.codec ?? version.codec_video)?.uppercased(),
+                video?.bitrate.map { "\(kbps($0)) kbps" },
+                video?.frame_rate.map { "\($0) fps" },
+                video?.bit_depth.map { "\($0) bit" },
+                video?.pixel_format.flatMap(chroma),
+                range
+            )
+            let audio = (version.audio_tracks ?? []).compactMap { track in
+                MediaFormat.list(
+                    track.language,
+                    [track.codec?.uppercased(), track.channels.map(MediaFormat.channels)].compactMap { $0 }.joined(separator: " "),
+                    MediaFormat.sample(rate: track.sample_rate, bitDepth: track.bit_depth),
+                    track.bitrate.map { "\(kbps($0)) kbps" }
+                )
+            }
+            let subtitles = (version.subtitle_tracks ?? []).compactMap { track in
+                MediaFormat.list(
+                    [track.language ?? "Unknown", track.forced == true ? "Forced" : nil, track.title].compactMap { $0 }.joined(separator: " "),
+                    track.codec?.uppercased()
+                )
+            }
+            return MediaDetails.File(
+                name: version.file_name ?? path?.name, folder: path?.folder, sizeBytes: version.file_size, bitrateKbps: version.bitrate,
+                container: version.container?.uppercased(), resolution: resolution, video: videoLine, audio: audio, subtitles: subtitles
+            )
+        }
+        let crew = item.crew ?? []
+        return MediaDetails(
+            id: item.content_id ?? "",
+            title: (isEpisode ? item.series_title : nil) ?? item.title ?? "Untitled",
+            subtitle: subtitle?.isEmpty == true ? nil : subtitle,
+            mediaType: item.type,
+            summary: item.overview?.isEmpty == false ? item.overview : nil,
+            tagline: item.tagline,
+            posterPath: poster.flatMap { proxied($0, posterPath) },
+            durationSeconds: item.duration_seconds ?? item.runtime.map { Double($0) * 60 },
+            released: item.release_date ?? item.air_date,
+            added: item.added_at.flatMap(parseDate),
+            year: item.year,
+            contentRating: item.content_rating,
+            genres: item.genres ?? [],
+            studios: item.studios ?? [],
+            directors: crew.filter { $0.job?.lowercased() == "director" }.compactMap(\.name),
+            writers: crew.filter { ["writer", "screenplay", "story", "teleplay"].contains($0.job?.lowercased() ?? "") }.compactMap(\.name),
+            cast: (item.cast ?? []).sorted { ($0.order ?? .max) < ($1.order ?? .max) }.compactMap { member in
+                guard let id = member.person_id, let name = member.name else { return nil }
+                return .init(id: id, name: name, character: member.character, photoPath: member.photo_url.flatMap { proxied($0, posterPath) })
+            },
+            files: files
+        )
+    }
+
+    /// Silo reports some track bitrates in bits per second and some in kilobits.
+    static func kbps(_ value: Int) -> Int { value > 100_000 ? value / 1000 : value }
+
+    /// "yuv420p10le" is 4:2:0.
+    static func chroma(_ pixelFormat: String) -> String? {
+        if pixelFormat.contains("420") { return "4:2:0" }
+        if pixelFormat.contains("422") { return "4:2:2" }
+        if pixelFormat.contains("444") { return "4:4:4" }
+        return nil
+    }
+}

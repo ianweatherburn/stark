@@ -77,6 +77,8 @@ public struct NowPlayingSession: Codable, Sendable, Hashable, Identifiable {
     /// Unique across servers: `<server id>:<server's session id>`.
     public var id: String
     public var serverID: String
+    /// The server's id for what is playing (Plex rating key, Silo content id), for Media Details.
+    public var mediaID: String?
     public var user: String
     /// Title of the episode, movie or track.
     public var title: String
@@ -107,7 +109,7 @@ public struct NowPlayingSession: Codable, Sendable, Hashable, Identifiable {
     public var startedAt: Date?
 
     public init(
-        id: String, serverID: String, user: String, title: String, subtitle: String? = nil, mediaType: String? = nil,
+        id: String, serverID: String, mediaID: String? = nil, user: String, title: String, subtitle: String? = nil, mediaType: String? = nil,
         state: State, positionSeconds: Double? = nil, durationSeconds: Double? = nil, player: Player = Player(),
         decision: Decision = .unknown, video: Track? = nil, audio: Track? = nil, container: Track? = nil,
         subtitles: Track? = nil, bitrateKbps: Int? = nil, location: String? = nil, transcodeSpeed: Double? = nil,
@@ -115,6 +117,7 @@ public struct NowPlayingSession: Codable, Sendable, Hashable, Identifiable {
     ) {
         self.id = id
         self.serverID = serverID
+        self.mediaID = mediaID
         self.user = user
         self.title = title
         self.subtitle = subtitle

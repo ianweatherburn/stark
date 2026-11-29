@@ -49,6 +49,15 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
   and nothing wider than a /8. The sign-in page opens Now Playing straight away on such a device,
   and Settings shows the address Stark sees for the device.
 
+- Stream details has Stop and Info buttons. Stop ends the stream with a message the
+  player shows (Plex needs Plex Pass for this). Info opens Media Details from the server: summary,
+  file name, folder and size, bitrate, resolution and aspect ratio, video (codec, bitrate, frame
+  rate, bit depth, chroma, HDR), every audio and subtitle track, duration, release and added dates,
+  genres, studio, actors, director and writer. Works for Plex and Silo.
+- A sideways-scrolling cast row under Stream details and Media Details. Tapping an actor lists the
+  movies and shows on that server they appear in (and episodes, on Silo), and tapping one of those
+  opens its Media Details.
+
 ### Fixed
 
 - The startup log no longer says stream alerts arrive in a later release; they are in this one.

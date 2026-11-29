@@ -42,6 +42,53 @@ export interface ServerStatus {
   message?: string;
 }
 
+export interface MediaFile {
+  name?: string;
+  folder?: string;
+  sizeBytes?: number;
+  bitrateKbps?: number;
+  container?: string;
+  resolution?: string;
+  video?: string;
+  audio: string[];
+  subtitles: string[];
+}
+
+export interface CastMember {
+  id: string;
+  name: string;
+  character?: string;
+  photoPath?: string;
+}
+
+export interface MediaDetails {
+  id: string;
+  title: string;
+  subtitle?: string;
+  mediaType?: string;
+  summary?: string;
+  tagline?: string;
+  posterPath?: string;
+  durationSeconds?: number;
+  released?: string;
+  added?: string;
+  year?: number;
+  contentRating?: string;
+  genres: string[];
+  studios: string[];
+  directors: string[];
+  writers: string[];
+  cast: CastMember[];
+  files: MediaFile[];
+}
+
+export interface PersonCredits {
+  id: string;
+  name: string;
+  photoPath?: string;
+  items: { id: string; title: string; subtitle?: string; mediaType?: string; year?: number; posterPath?: string }[];
+}
+
 export interface BuildInfo {
   version: string;
   build?: string;
@@ -79,6 +126,8 @@ export type PlaybackDecision = "directPlay" | "directStream" | "transcode" | "un
 export interface NowPlayingSession {
   id: string;
   serverID: string;
+  /** The server's id for what is playing, for Media Details. */
+  mediaID?: string;
   user: string;
   title: string;
   subtitle?: string;
@@ -223,6 +272,15 @@ export const api = {
     request<{ server: ServerStatus }>("POST", "/api/silo/servers", { url, apiKey, name }),
 
   activity: () => request<{ servers: ServerActivity[] }>("GET", "/api/activity"),
+  mediaDetails: (serverId: string, itemId: string) =>
+    request<{ details: MediaDetails }>("GET", `/api/servers/${encodeURIComponent(serverId)}/items/${encodeURIComponent(itemId)}`),
+  person: (serverId: string, personId: string, name: string, photo?: string) =>
+    request<{ person: PersonCredits }>(
+      "GET",
+      `/api/servers/${encodeURIComponent(serverId)}/people/${encodeURIComponent(personId)}?${new URLSearchParams({ name, ...(photo ? { photo } : {}) })}`,
+    ),
+  stopSession: (serverId: string, sessionId: string, reason: string) =>
+    request<void>("POST", `/api/servers/${encodeURIComponent(serverId)}/sessions/stop`, { sessionId, reason }),
   events: () => request<{ events: EventRecord[] }>("GET", "/api/events/alerts"),
   clearEvents: () => request<void>("DELETE", "/api/events/alerts"),
 

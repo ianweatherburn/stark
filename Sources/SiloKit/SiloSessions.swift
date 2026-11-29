@@ -9,6 +9,7 @@ struct SiloSessionsPage: Decodable {
 /// The fields of Silo's `AdminPlaybackSession` that Now Playing shows.
 struct SiloPlaybackSession: Decodable {
     var session_id: String
+    var media_item_id: String?
     var username: String?
     var profile_name: String?
     var media_title: String?
@@ -93,6 +94,7 @@ extension SiloClient {
         return NowPlayingSession(
             id: "\(serverID):\(item.session_id)",
             serverID: serverID,
+            mediaID: item.media_item_id,
             user: user.isEmpty ? "Unknown user" : user,
             title: item.media_title?.isEmpty == false ? item.media_title! : "Untitled",
             subtitle: subtitle,

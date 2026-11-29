@@ -14,10 +14,12 @@ both Plex and Silo. Jellyfin follows later.
 - Plex Pass webhooks on a secret Stark URL.
 - Opt-in alerts, each routed to Apprise and/or the Events page: streams, server health and Plex
   webhook events (library, On Deck, watched, rated, new device, database backup and corruption).
+- Stream details, Media Details (file, streams, summary, people), a cast row, each actor's titles
+  on the server, and Stop with a message (Plex Pass on Plex).
 
 ## Next: Stream control and server statistics
 
-- Stop a stream with a message (Plex Pass on Plex); pause, resume and message streams on Silo.
+- Pause, resume and message streams on Silo.
 - Live CPU, memory and bandwidth charts for both servers (Plex Pass on Plex).
 - Logs for both servers.
 - Plex's live notification connection and Silo's events socket, so Now Playing changes arrive the

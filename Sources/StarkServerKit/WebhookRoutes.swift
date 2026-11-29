@@ -15,6 +15,20 @@ struct ActivityResponse: ResponseCodable {
     var servers: [ServerActivity]
 }
 
+struct MediaDetailsResponse: ResponseCodable {
+    var details: MediaDetails
+}
+
+struct PersonCreditsResponse: ResponseCodable {
+    var person: PersonCredits
+}
+
+struct StopSessionRequest: Decodable {
+    /// Stark's session id, `<server id>:<server's session id>`.
+    var sessionId: String
+    var reason: String?
+}
+
 struct AlertSetting: Codable, Sendable {
     var kind: String
     var label: String
@@ -167,6 +181,77 @@ func addWebhookSettingsRoutes(_ group: RouterGroup<StarkRequestContext>, _ servi
 
     group.get("activity") { _, _ in
         ActivityResponse(servers: await services.activityBoard.snapshot)
+    }
+
+    @Sendable func connection(_ id: String) async throws -> ServerConnection {
+        guard let connection = await services.board.statuses[id]?.activeConnection else {
+            throw HTTPError(.serviceUnavailable, message: "Stark can't reach this server right now.")
+        }
+        return connection
+    }
+
+    @Sendable func readable(_ error: any Error) -> HTTPError {
+        if let error = error as? HTTPError { return error }
+        switch error as? ServerClientError {
+        case .notFound: return HTTPError(.notFound, message: "The server doesn't have this item any more.")
+        case .unauthorized, .forbidden: return HTTPError(.badGateway, message: "The server refused Stark's credentials for this.")
+        default: return HTTPError(.badGateway, message: "The server didn't answer: \(error)")
+        }
+    }
+
+    /// Media Details for an item on a server: file, streams, people and summary.
+    group.get("servers/{id}/items/{itemId}") { _, context -> MediaDetailsResponse in
+        let id = try context.parameters.require("id")
+        let itemID = try context.parameters.require("itemId")
+        guard itemID.count <= 200 else { throw HTTPError(.badRequest) }
+        do {
+            return MediaDetailsResponse(details: try await services.servers.mediaDetails(serverID: id, itemID: itemID, connection: try await connection(id)))
+        } catch {
+            throw readable(error)
+        }
+    }
+
+    /// The movies and shows on a server that a person appears in.
+    group.get("servers/{id}/people/{personId}") { request, context -> PersonCreditsResponse in
+        let id = try context.parameters.require("id")
+        let personID = try context.parameters.require("personId")
+        guard personID.count <= 200 else { throw HTTPError(.badRequest) }
+        let name = String((request.uri.queryParameters.get("name") ?? "").prefix(200))
+        // Only a photo address Stark itself made for this server is passed back.
+        let photo = request.uri.queryParameters.get("photo").flatMap { value in
+            value.hasPrefix("/api/servers/\(id)/poster?") && value.count < 2048 ? value : nil
+        }
+        do {
+            let credits = try await services.servers.credits(serverID: id, personID: personID, name: name, photoPath: photo, connection: try await connection(id))
+            return PersonCreditsResponse(person: credits)
+        } catch {
+            throw readable(error)
+        }
+    }
+
+    /// Stops a stream. Plex needs Plex Pass for this; the player shows the reason.
+    group.post("servers/{id}/sessions/stop") { request, context -> Response in
+        let id = try context.parameters.require("id")
+        let body = try await request.decode(as: StopSessionRequest.self, context: context)
+        let prefix = "\(id):"
+        guard body.sessionId.hasPrefix(prefix), body.sessionId.count <= 300 else { throw HTTPError(.badRequest, message: "That stream isn't on this server.") }
+        let sessionID = String(body.sessionId.dropFirst(prefix.count))
+        let reason = String((body.reason ?? "").trimmingCharacters(in: .whitespacesAndNewlines).prefix(500))
+        let server = try await services.servers.server(id: id)
+        do {
+            try await services.servers.stopSession(
+                serverID: id, sessionID: sessionID,
+                reason: reason.isEmpty ? "The server owner stopped this stream." : reason,
+                connection: try await connection(id)
+            )
+        } catch let error as ServerClientError where server?.kind == .plex && (error == .unauthorized || error == .forbidden) {
+            throw HTTPError(.forbidden, message: "Plex refused. Stopping streams on Plex needs Plex Pass.")
+        } catch {
+            throw readable(error)
+        }
+        await services.audit.record("stream.stopped", detail: body.sessionId, ip: context.clientIP)
+        await services.activity.pollNow(serverID: id)
+        return Response(status: .noContent)
     }
 
     /// A poster for Now Playing, fetched from the server so its token never reaches the browser.

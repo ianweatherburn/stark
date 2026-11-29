@@ -1,10 +1,12 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
-import { Cpu, Film, Gauge, Globe, Lock, LockOpen, MonitorPlay, Music, Pause, Play, Tv, Wifi, X } from "lucide-react";
+import { ArrowLeft, CircleStop, Cpu, Film, Gauge, Globe, Info, Lock, LockOpen, MonitorPlay, Music, Pause, Play, Tv, Wifi, X } from "lucide-react";
 import type { NowPlayingSession, PlaybackDecision, ServerStatus, Track } from "../lib/api";
 import { useActiveServer, useActivity, useServers } from "../lib/hooks";
 import { Card, PageTitle } from "../components/Form";
 import { KindMark } from "../components/ServerBits";
+import { CastRow, DetailGroup, DetailRow, MediaDetailsView, PersonView, StopPanel, useMediaDetails } from "../components/MediaPanels";
+import type { CastMember } from "../lib/api";
 
 function formatTime(seconds?: number): string {
   if (seconds === undefined || !Number.isFinite(seconds)) return "--:--";
@@ -221,20 +223,6 @@ function SessionCard({ session, onOpen }: { session: NowPlayingSession; onOpen: 
   );
 }
 
-/// A group of rows, set apart by space instead of lines.
-function DetailGroup({ children }: { children: ReactNode }) {
-  return <div className="py-1.5">{children}</div>;
-}
-
-function DetailRow({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="grid grid-cols-[6.5rem_1fr] gap-x-3 py-0.5 sm:grid-cols-[8rem_1fr]">
-      <dt className="text-right text-xs font-medium uppercase leading-6 tracking-wide text-slate-500">{label}</dt>
-      <dd className="min-w-0 break-words leading-6">{children}</dd>
-    </div>
-  );
-}
-
 /// Everything Stark knows about one stream. Stays live while open.
 function SessionDetails({ session, server, onClose }: { session: NowPlayingSession; server?: ServerStatus; onClose: () => void }) {
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -249,6 +237,23 @@ function SessionDetails({ session, server, onClose }: { session: NowPlayingSessi
       document.body.style.overflow = overflow;
     };
   }, [onClose]);
+
+  // Info, a cast member and their titles open on top of the stream; Back returns.
+  type View = { kind: "media"; itemId: string } | { kind: "person"; member: CastMember };
+  const [stack, setStack] = useState<View[]>([]);
+  const [stopping, setStopping] = useState(false);
+  const [stopped, setStopped] = useState(false);
+  const view = stack[stack.length - 1];
+  const push = (next: View) => {
+    setStack((current) => [...current, next]);
+    scrollRef.current?.scrollTo({ top: 0 });
+  };
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const details = useMediaDetails(session.serverID, session.mediaID);
+  const stopCapability = server?.capabilities.find((capability) => capability.capability === "terminateStream");
+  const canStop = stopCapability?.requirement !== "notSupported";
+  const needsPlexPass = server?.kind === "plex" && stopCapability?.available === false;
+  const heading = view?.kind === "media" ? "Media details" : view?.kind === "person" ? "Appears in" : "Stream details";
 
   const progress = session.durationSeconds && session.positionSeconds !== undefined
     ? Math.min(100, Math.max(0, (session.positionSeconds / session.durationSeconds) * 100))
@@ -269,14 +274,66 @@ function SessionDetails({ session, server, onClose }: { session: NowPlayingSessi
         aria-modal="true"
         aria-labelledby="stream-details-title"
         onClick={(event) => event.stopPropagation()}
+        ref={scrollRef}
         className="max-h-[92dvh] w-full max-w-xl overflow-y-auto rounded-t-2xl bg-white pb-[env(safe-area-inset-bottom)] shadow-xl sm:rounded-2xl dark:bg-slate-900"
       >
-        <div className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-slate-200 bg-white/95 px-4 py-3 backdrop-blur dark:border-slate-800 dark:bg-slate-900/95">
-          <h2 id="stream-details-title" className="text-lg font-semibold">Stream details</h2>
-          <button ref={closeRef} onClick={onClose} className="inline-flex size-11 items-center justify-center rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800" aria-label="Close">
+        <div className="sticky top-0 z-10 flex items-center gap-1 border-b border-slate-200 bg-white/95 px-2 py-1.5 backdrop-blur dark:border-slate-800 dark:bg-slate-900/95">
+          {view ? (
+            <button onClick={() => setStack((current) => current.slice(0, -1))} className={iconButton} aria-label="Back">
+              <ArrowLeft className="size-5" aria-hidden="true" />
+            </button>
+          ) : (
+            <>
+              {canStop && (
+                <button
+                  onClick={() => setStopping((value) => !value)}
+                  disabled={stopped}
+                  className={`${iconButton} text-rose-600 disabled:opacity-40 dark:text-rose-400`}
+                  aria-label="Stop this stream"
+                  title="Stop this stream"
+                >
+                  <CircleStop className="size-5" aria-hidden="true" />
+                </button>
+              )}
+              {session.mediaID && (
+                <button onClick={() => push({ kind: "media", itemId: session.mediaID! })} className={iconButton} aria-label="Media details" title="Media details">
+                  <Info className="size-5" aria-hidden="true" />
+                </button>
+              )}
+            </>
+          )}
+          <h2 id="stream-details-title" className="min-w-0 flex-1 truncate text-center text-base font-semibold">{heading}</h2>
+          <button ref={closeRef} onClick={onClose} className={iconButton} aria-label="Close">
             <X className="size-5" aria-hidden="true" />
           </button>
         </div>
+        {view?.kind === "media" && (
+          <MediaDetailsView serverId={session.serverID} itemId={view.itemId} onPerson={(member) => push({ kind: "person", member })} />
+        )}
+        {view?.kind === "person" && (
+          <PersonView serverId={session.serverID} member={view.member} onItem={(itemId) => push({ kind: "media", itemId })} />
+        )}
+        {!view && (
+        <>
+        {stopping && !stopped && (
+          <StopPanel
+            serverId={session.serverID}
+            sessionId={session.id}
+            title={session.title}
+            user={session.user}
+            needsPlexPass={needsPlexPass}
+            onDone={() => {
+              setStopping(false);
+              setStopped(true);
+            }}
+            onCancel={() => setStopping(false)}
+          />
+        )}
+        {stopped && (
+          <p role="status" className="m-4 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-900 dark:bg-emerald-500/10 dark:text-emerald-200">
+            Stop sent. The stream leaves Now Playing once the server ends it.
+          </p>
+        )}
         <div className="flex gap-4 p-4">
           <Poster session={session} />
           <div className="min-w-0 flex-1">
@@ -346,10 +403,15 @@ function SessionDetails({ session, server, onClose }: { session: NowPlayingSessi
             )}
           </DetailGroup>
         </dl>
+        {details.data && <CastRow cast={details.data.cast} onOpen={(member) => push({ kind: "person", member })} />}
+        </>
+        )}
       </div>
     </div>
   );
 }
+
+const iconButton = "inline-flex size-11 shrink-0 items-center justify-center rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800";
 
 function ServerSessions({ server, sessions, problem, showName, onOpen }: {
   server: ServerStatus;

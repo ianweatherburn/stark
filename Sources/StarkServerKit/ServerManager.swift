@@ -458,6 +458,60 @@ actor ServerManager {
         }
     }
 
+    /// Media Details for an item on a server.
+    func mediaDetails(serverID: String, itemID: String, connection: ServerConnection) async throws -> MediaDetails {
+        guard let server = try await server(id: serverID) else { throw ServerClientError.notFound }
+        let poster: (String) -> String? = { Self.posterPath(serverID: serverID, imagePath: $0) }
+        switch server.kind {
+        case .plex:
+            let credential = try secrets.open(json: PlexCredential.self, from: server.credentialSealed)
+            return try await PlexMediaServerClient(transport: transport, identity: plexIdentity, baseURL: connection.url, token: credential.serverToken)
+                .mediaDetails(ratingKey: itemID, posterPath: poster)
+        case .silo:
+            let credential = try secrets.open(json: SiloCredential.self, from: server.credentialSealed)
+            return try await SiloClient(transport: transport, baseURL: connection.url, apiKey: credential.apiKey)
+                .mediaDetails(contentID: itemID, posterPath: poster)
+        case .jellyfin:
+            throw ServerClientError.notFound
+        }
+    }
+
+    /// What a person appears in on a server. Plex can't look a person up by id, so the page
+    /// passes the name and photo it already shows.
+    func credits(serverID: String, personID: String, name: String, photoPath: String?, connection: ServerConnection) async throws -> PersonCredits {
+        guard let server = try await server(id: serverID) else { throw ServerClientError.notFound }
+        let poster: (String) -> String? = { Self.posterPath(serverID: serverID, imagePath: $0) }
+        switch server.kind {
+        case .plex:
+            let credential = try secrets.open(json: PlexCredential.self, from: server.credentialSealed)
+            return try await PlexMediaServerClient(transport: transport, identity: plexIdentity, baseURL: connection.url, token: credential.serverToken)
+                .credits(personID: personID, name: name, photoPath: photoPath, posterPath: poster)
+        case .silo:
+            let credential = try secrets.open(json: SiloCredential.self, from: server.credentialSealed)
+            return try await SiloClient(transport: transport, baseURL: connection.url, apiKey: credential.apiKey)
+                .credits(personID: personID, posterPath: poster)
+        case .jellyfin:
+            throw ServerClientError.notFound
+        }
+    }
+
+    /// Stops a stream. `sessionID` is the server's own id, without Stark's server prefix.
+    func stopSession(serverID: String, sessionID: String, reason: String, connection: ServerConnection) async throws {
+        guard let server = try await server(id: serverID) else { throw ServerClientError.notFound }
+        switch server.kind {
+        case .plex:
+            let credential = try secrets.open(json: PlexCredential.self, from: server.credentialSealed)
+            try await PlexMediaServerClient(transport: transport, identity: plexIdentity, baseURL: connection.url, token: credential.serverToken)
+                .stopSession(id: sessionID, reason: reason)
+        case .silo:
+            let credential = try secrets.open(json: SiloCredential.self, from: server.credentialSealed)
+            try await SiloClient(transport: transport, baseURL: connection.url, apiKey: credential.apiKey)
+                .stopSession(id: sessionID, reason: reason)
+        case .jellyfin:
+            throw ServerClientError.notFound
+        }
+    }
+
     /// A poster from a server, for the browser. Only image paths on that server are fetched.
     func poster(serverID: String, path: String, connection: ServerConnection) async throws -> HTTPResponseData {
         guard let server = try await server(id: serverID) else { throw ServerClientError.notFound }
