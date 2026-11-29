@@ -3,6 +3,7 @@ import Hummingbird
 import HTTPTypes
 import Logging
 import NIOCore
+import Observation
 import PlexKit
 import StarkCore
 
@@ -24,6 +25,15 @@ struct StarkServices: Sendable {
     let plexSignIns: PlexSignIns
     let servers: ServerManager
     let board: StatusBoard
+    let notifier: Notifier
+    let plexWebhooks: PlexWebhookService
+    let alerts: AlertCenter
+    let eventFeed: EventFeed
+    let activity: ActivityMonitor
+    let activityBoard: ActivityBoard
+    let healthAlerts: HealthAlerts
+    /// Wrong webhook secrets per address, so the secret can't be guessed by brute force.
+    let webhookLimiter: AttemptLimiter
     let logger: Logger
 }
 
@@ -57,6 +67,7 @@ func buildRouter(_ services: StarkServices) -> Router<StarkRequestContext> {
 
     let api = router.group("api")
     addPublicRoutes(api, services)
+    addWebhookReceiver(api, services)
 
     let protected = api.group().add(middleware: RequireSessionMiddleware())
     addAccountRoutes(protected, services)
@@ -64,6 +75,7 @@ func buildRouter(_ services: StarkServices) -> Router<StarkRequestContext> {
     addPlexRoutes(protected, services)
     addSiloRoutes(protected, services)
     addEventRoutes(protected, services)
+    addWebhookSettingsRoutes(protected, services)
 
     // Unknown /api paths are 404; any other GET serves the web app so client-side routes work.
     api.get("**") { _, _ -> Response in throw HTTPError(.notFound) }
@@ -387,6 +399,19 @@ private func addEventRoutes(_ group: RouterGroup<StarkRequestContext>, _ service
                     continuation.yield("event: servers\ndata: \(String(decoding: data, as: UTF8.self))\n\n")
                 }
             }
+            /// Sends each change after the first value, which the page already loads itself.
+            func forward<Value: Sendable>(_ updates: Observations<Value, Never>, event: String, wrap: @escaping @Sendable (Value) -> any Encodable) -> Task<Void, Never> {
+                Task {
+                    var first = true
+                    for await value in updates {
+                        if first { first = false; continue }
+                        guard let data = try? encoder.encode(wrap(value)) else { continue }
+                        continuation.yield("event: \(event)\ndata: \(String(decoding: data, as: UTF8.self))\n\n")
+                    }
+                }
+            }
+            let activityProducer = forward(await services.activityBoard.updates(), event: "activity") { ActivityResponse(servers: $0) }
+            let eventsProducer = forward(await services.eventFeed.updates(), event: "alerts") { EventsResponse(events: $0) }
             let heartbeat = Task {
                 while !Task.isCancelled {
                     try? await Task.sleep(for: .seconds(25))
@@ -397,6 +422,8 @@ private func addEventRoutes(_ group: RouterGroup<StarkRequestContext>, _ service
             }
             defer {
                 producer.cancel()
+                activityProducer.cancel()
+                eventsProducer.cancel()
                 heartbeat.cancel()
             }
             for await chunk in stream {

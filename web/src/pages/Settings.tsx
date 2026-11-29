@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { useNavigate } from "react-router";
+import { Link, useNavigate } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../lib/api";
 import { Button, Card, ErrorText, Field, PageTitle } from "../components/Form";
@@ -53,6 +53,13 @@ export function SettingsPage() {
         </Button>
       </Card>
       <Card>
+        <h2 className="text-base font-semibold">Alerts and notifications</h2>
+        <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">Choose which alerts go to Apprise and the Events page, and set up the Plex webhook.</p>
+        <Link to="/alerts" className="mt-3 inline-flex min-h-11 items-center rounded-lg border border-slate-300 px-4 text-sm font-semibold hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800">
+          Alerts settings
+        </Link>
+      </Card>
+      <Card>
         <h2 className="text-base font-semibold">Appearance</h2>
         <p className="mt-1 mb-3 text-sm text-slate-600 dark:text-slate-400">Auto follows your device's light or dark setting. Saved for this browser.</p>
         <ThemePicker />
@@ -69,6 +76,13 @@ export function SettingsPage() {
             {change.isPending ? "Saving…" : "Change password"}
           </Button>
         </form>
+      </Card>
+      <Card className="lg:hidden">
+        <h2 className="text-base font-semibold">Stark</h2>
+        <div className="mt-2 flex flex-wrap gap-4 text-sm font-medium">
+          <Link to="/about" className="inline-flex min-h-11 items-center text-sky-600 dark:text-sky-400">About</Link>
+          <Link to="/changelog" className="inline-flex min-h-11 items-center text-sky-600 dark:text-sky-400">Changelog</Link>
+        </div>
       </Card>
     </div>
   );

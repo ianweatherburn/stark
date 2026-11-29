@@ -29,7 +29,7 @@ struct SecurityHeadersMiddleware<Context: RequestContext>: RouterMiddleware {
         if secure {
             response.headers[.strictTransportSecurity] = "max-age=31536000"
         }
-        if request.uri.path.hasPrefix("/api/") {
+        if request.uri.path.hasPrefix("/api/"), response.headers[.cacheControl] == nil {
             response.headers[.cacheControl] = "no-store"
         }
         return response
@@ -42,10 +42,16 @@ struct SecurityHeadersMiddleware<Context: RequestContext>: RouterMiddleware {
 /// second, independent check.
 struct OriginCheckMiddleware<Context: RequestContext>: RouterMiddleware {
     let publicOrigin: String?
+    static var webhookPrefix: String { "/api/webhooks/" }
 
     func handle(_ request: Request, context: Context, next: (Request, Context) async throws -> Response) async throws -> Response {
         let unsafeMethods: Set<HTTPRequest.Method> = [.post, .put, .patch, .delete]
         guard unsafeMethods.contains(request.method), request.uri.path.hasPrefix("/api/") else {
+            return try await next(request, context)
+        }
+        // Plex posts multipart webhooks from the server, not a browser. That route takes no
+        // cookie and is protected by the secret in its path instead.
+        if request.method == .post, request.uri.path.hasPrefix(Self.webhookPrefix) {
             return try await next(request, context)
         }
         if let origin = request.headers[.origin] {

@@ -61,6 +61,82 @@ export interface PlexServerChoice {
   connections: ServerConnection[];
 }
 
+export interface Track {
+  source?: string;
+  output?: string;
+  transcoding: boolean;
+}
+
+export type PlaybackState = "playing" | "paused" | "buffering";
+export type PlaybackDecision = "directPlay" | "directStream" | "transcode" | "unknown";
+
+export interface NowPlayingSession {
+  id: string;
+  serverID: string;
+  user: string;
+  title: string;
+  subtitle?: string;
+  mediaType?: string;
+  state: PlaybackState;
+  positionSeconds?: number;
+  durationSeconds?: number;
+  player: { name?: string; product?: string; platform?: string; address?: string; local?: boolean };
+  decision: PlaybackDecision;
+  video?: Track;
+  audio?: Track;
+  container?: Track;
+  bitrateKbps?: number;
+  location?: string;
+  transcodeSpeed?: number;
+  hardwareTranscode?: boolean;
+  posterPath?: string;
+  startedAt?: string;
+}
+
+export interface ServerActivity {
+  serverID: string;
+  sessions: NowPlayingSession[];
+  checkedAt?: string;
+  problem?: string;
+}
+
+export type AlertSource = "streams" | "health" | "plexWebhook";
+
+export interface AlertSetting {
+  kind: string;
+  label: string;
+  help: string;
+  source: AlertSource;
+  apprise: boolean;
+  events: boolean;
+}
+
+export interface EventRecord {
+  id: number;
+  at: string;
+  kind: string;
+  serverID?: string;
+  serverName?: string;
+  title: string;
+  body: string;
+  severity: "info" | "success" | "warning" | "failure";
+  /** sent, off, no_apprise, throttled or "failed: why". */
+  apprise: string;
+}
+
+export interface PlexWebhookSettings {
+  path: string;
+  publicOrigin?: string;
+  servers: { id: string; name: string; hasPlexPass: boolean; lastReceivedAt?: string; lastEvent?: string }[];
+}
+
+export interface NotificationSettings {
+  appriseConfigured: boolean;
+  appriseUrl?: string;
+  appriseKey: string;
+  appriseTag?: string;
+}
+
 export class ApiError extends Error {
   constructor(public status: number, message: string) {
     super(message);
@@ -125,4 +201,18 @@ export const api = {
 
   addSiloServer: (url: string, apiKey: string, name?: string) =>
     request<{ server: ServerStatus }>("POST", "/api/silo/servers", { url, apiKey, name }),
+
+  activity: () => request<{ servers: ServerActivity[] }>("GET", "/api/activity"),
+  events: () => request<{ events: EventRecord[] }>("GET", "/api/events/alerts"),
+  clearEvents: () => request<void>("DELETE", "/api/events/alerts"),
+
+  alertSettings: () => request<{ alerts: AlertSetting[]; appriseConfigured: boolean }>("GET", "/api/settings/alerts"),
+  updateAlerts: (alerts: Record<string, { apprise: boolean; events: boolean }>) =>
+    request<{ alerts: AlertSetting[]; appriseConfigured: boolean }>("PUT", "/api/settings/alerts", { alerts }),
+  plexWebhook: () => request<PlexWebhookSettings>("GET", "/api/settings/webhooks/plex"),
+  regeneratePlexWebhook: () => request<PlexWebhookSettings>("POST", "/api/settings/webhooks/plex/secret", {}),
+  notifications: () => request<NotificationSettings>("GET", "/api/settings/notifications"),
+  updateNotifications: (appriseKey: string, appriseTag: string | null) =>
+    request<NotificationSettings>("PUT", "/api/settings/notifications", { appriseKey, appriseTag }),
+  testNotification: () => request<{ sent: boolean; message: string }>("POST", "/api/settings/notifications/test", {}),
 };

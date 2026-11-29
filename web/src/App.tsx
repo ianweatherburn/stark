@@ -11,6 +11,9 @@ import { AddSiloPage } from "./pages/AddSilo";
 import { AboutPage } from "./pages/About";
 import { ChangelogPage } from "./pages/Changelog";
 import { SettingsPage } from "./pages/Settings";
+import { NowPlayingPage } from "./pages/NowPlaying";
+import { EventsPage } from "./pages/Events";
+import { AlertsPage } from "./pages/Alerts";
 
 function Splash({ children }: { children: ReactNode }) {
   return <div className="flex min-h-dvh items-center justify-center p-6 text-sm text-slate-500">{children}</div>;
@@ -42,7 +45,10 @@ export function App() {
           </AuthGate>
         }
       >
-        <Route index element={<ServersPage />} />
+        <Route index element={<NowPlayingPage />} />
+        <Route path="servers" element={<ServersPage />} />
+        <Route path="events" element={<EventsPage />} />
+        <Route path="alerts" element={<AlertsPage />} />
         <Route path="servers/add/plex" element={<AddPlexPage />} />
         <Route path="servers/add/silo" element={<AddSiloPage />} />
         <Route path="changelog" element={<ChangelogPage />} />

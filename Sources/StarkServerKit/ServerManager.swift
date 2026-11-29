@@ -396,4 +396,48 @@ actor ServerManager {
         status.capabilities = SiloClient.capabilities(adminVerified: adminVerified, logsReadable: logsReadable, resourcesAvailable: resourcesAvailable)
         return status
     }
+
+    // MARK: Now Playing
+
+    /// Stark's address for a server's poster image.
+    static func posterPath(serverID: String, imagePath: String) -> String? {
+        var components = URLComponents()
+        components.path = "/api/servers/\(serverID)/poster"
+        components.queryItems = [URLQueryItem(name: "p", value: imagePath)]
+        return components.string
+    }
+
+    /// What is playing on a server, through the connection the last health check chose.
+    func nowPlaying(serverID: String, connection: ServerConnection) async throws -> [NowPlayingSession] {
+        guard let server = try await server(id: serverID) else { throw ServerClientError.notFound }
+        let poster: (String) -> String? = { Self.posterPath(serverID: serverID, imagePath: $0) }
+        switch server.kind {
+        case .plex:
+            let credential = try secrets.open(json: PlexCredential.self, from: server.credentialSealed)
+            return try await PlexMediaServerClient(transport: transport, identity: plexIdentity, baseURL: connection.url, token: credential.serverToken)
+                .sessions(serverID: serverID, posterPath: poster)
+        case .silo:
+            let credential = try secrets.open(json: SiloCredential.self, from: server.credentialSealed)
+            return try await SiloClient(transport: transport, baseURL: connection.url, apiKey: credential.apiKey)
+                .sessions(serverID: serverID, posterPath: poster)
+        case .jellyfin:
+            return []
+        }
+    }
+
+    /// A poster from a server, for the browser. Only image paths on that server are fetched.
+    func poster(serverID: String, path: String, connection: ServerConnection) async throws -> HTTPResponseData {
+        guard let server = try await server(id: serverID) else { throw ServerClientError.notFound }
+        switch server.kind {
+        case .plex:
+            let credential = try secrets.open(json: PlexCredential.self, from: server.credentialSealed)
+            return try await PlexMediaServerClient(transport: transport, identity: plexIdentity, baseURL: connection.url, token: credential.serverToken)
+                .image(path: path)
+        case .silo:
+            let credential = try secrets.open(json: SiloCredential.self, from: server.credentialSealed)
+            return try await SiloClient(transport: transport, baseURL: connection.url, apiKey: credential.apiKey).image(path: path)
+        case .jellyfin:
+            throw ServerClientError.notFound
+        }
+    }
 }

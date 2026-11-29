@@ -1,17 +1,21 @@
 import { NavLink, Outlet, useNavigate } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Info, ListOrdered, LogOut, Server, Settings } from "lucide-react";
+import { Bell, Info, ListOrdered, LogOut, MonitorPlay, Server, Settings } from "lucide-react";
 import { api } from "../lib/api";
 import { setActiveServer, useActiveServer, useServers } from "../lib/hooks";
 import { kindLabel } from "../lib/labels";
 import { ConnectionBadge, HealthIcon, KindMark } from "./ServerBits";
 import { ThemeCycleButton } from "./ThemePicker";
 
+// `tab`: also shown in the phone tab bar, which has room for four. Changelog and About are
+// reachable from Settings there.
 const navItems = [
-  { to: "/", label: "Servers", icon: Server, end: true },
-  { to: "/changelog", label: "Changelog", icon: ListOrdered, end: false },
-  { to: "/about", label: "About", icon: Info, end: false },
-  { to: "/settings", label: "Settings", icon: Settings, end: false },
+  { to: "/", label: "Now Playing", icon: MonitorPlay, end: true, tab: true },
+  { to: "/events", label: "Events", icon: Bell, end: false, tab: true },
+  { to: "/servers", label: "Servers", icon: Server, end: false, tab: true },
+  { to: "/changelog", label: "Changelog", icon: ListOrdered, end: false, tab: false },
+  { to: "/about", label: "About", icon: Info, end: false, tab: false },
+  { to: "/settings", label: "Settings", icon: Settings, end: false, tab: true },
 ];
 
 export function Layout() {
@@ -109,7 +113,7 @@ export function Layout() {
 
         {/* Bottom tab bar: phones and tablets in portrait. */}
         <nav className="fixed inset-x-0 bottom-0 z-10 flex border-t border-slate-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden dark:border-slate-800 dark:bg-slate-900/95">
-          {navItems.map(({ to, label, icon: Icon, end }) => (
+          {navItems.filter((item) => item.tab).map(({ to, label, icon: Icon, end }) => (
             <NavLink
               key={to}
               to={to}

@@ -16,7 +16,9 @@ support is planned.
   reaches it (local, remote or relay).
 - Connects to Plex directly on your network, using relay only as a last resort.
 - Stark has its own sign-in. Plex and Silo credentials never reach the browser.
-- Optional notifications through [Apprise](https://github.com/caronc/apprise).
+- Now Playing for Plex and Silo: who is watching what, on which player, and whether it transcodes.
+- Alerts you choose one by one, sent through [Apprise](https://github.com/caronc/apprise)
+  (optional) and listed on the Events page, including Plex webhook events with Plex Pass.
 
 ## Documentation
 

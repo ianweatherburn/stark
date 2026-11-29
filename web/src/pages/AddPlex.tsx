@@ -146,7 +146,7 @@ function ChooseServer({ signInId, onRestart }: { signInId: string; onRestart: ()
     onSuccess: async (result) => {
       setActiveServer(result.server.id);
       await queryClient.invalidateQueries({ queryKey: ["servers"] });
-      navigate("/");
+      navigate("/servers");
     },
   });
 
@@ -229,7 +229,7 @@ export function AddPlexPage() {
 
   return (
     <div className="mx-auto max-w-2xl">
-      <Link to="/" className="mb-3 inline-flex min-h-11 items-center gap-1 text-sm text-slate-600 dark:text-slate-400">
+      <Link to="/servers" className="mb-3 inline-flex min-h-11 items-center gap-1 text-sm text-slate-600 dark:text-slate-400">
         <ArrowLeft className="size-4" aria-hidden="true" /> Servers
       </Link>
       <PageTitle>Add a Plex server</PageTitle>

@@ -9,6 +9,32 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-11-29
+
+### Added
+
+- Now Playing for Plex and Silo: who is watching what, on which player, progress and end time,
+  paused or playing, Direct Play, Direct Stream or Transcode, source and output video, audio and
+  container, hardware transcoding, bitrate, and whether the viewer is on your network. Posters load
+  through Stark, so server tokens never reach the browser. It updates every 5 seconds while
+  something plays and every 15 seconds otherwise, and shows the active server or all servers.
+- Alerts you choose one by one: stream started, paused, resumed and stopped (Plex and Silo), server
+  offline and back online, and from Plex webhooks new library items, new On Deck items, watched,
+  rated, new device, database backed up and database corrupted. Each alert has its own switch for
+  Apprise and for the Events page, and all are off until you turn them on.
+- Events page listing the alerts you send there, live, grouped by day, with whether Apprise sent
+  each one.
+- Sending through Apprise: set the Apprise configuration key and an optional tag in Stark, and send a
+  test. At most 10 Apprise messages per alert in 10 minutes, so a library scan can't flood you.
+- Plex webhooks (Plex Pass) on a secret URL that Stark shows with a Copy button and setup steps, and
+  that you can replace at any time. Stark ignores webhooks from servers it doesn't know, locks out
+  addresses that guess the secret, shows when each server last sent one, and re-checks Now Playing
+  as soon as Plex reports a play, pause or stop.
+
+### Changed
+
+- Now Playing is the first page. Servers moved to its own tab, and on phones About and Changelog are
+  reached from Settings.
 ## [0.1.0] - 2026-11-29
 
 ### Added
