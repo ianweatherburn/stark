@@ -98,14 +98,14 @@ actor PlexWebhookService {
             [.text(server.id), .float(now.timeIntervalSince1970), .text(String(payload.event.prefix(64)))]
         )
         guard let event = payload.knownEvent else {
-            logger.debug("Plex webhook \(payload.event) from \(server.name) has no alert.")
+            logger.debug("Plex webhook \(payload.event) from \(server.displayName) has no alert.")
             return .accepted(nil)
         }
         if event.isPlayback {
             if let playbackHandler { await playbackHandler(server.id) }
             return .accepted(nil)
         }
-        guard let alert = Self.alert(for: payload, event: event, serverID: server.id, serverName: server.name) else {
+        guard let alert = Self.alert(for: payload, event: event, serverID: server.id, serverName: server.displayName) else {
             return .accepted(nil)
         }
         await alerts.raise(alert, now: now)

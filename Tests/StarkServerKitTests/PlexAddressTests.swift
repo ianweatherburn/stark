@@ -103,4 +103,26 @@ final class FakePlexNetwork: HTTPTransport, @unchecked Sendable {
         #expect(cleared.activeConnection?.scope == .relay)
         try await database.close()
     }
+
+    @Test func friendlyNameIsOptional() async throws {
+        let (manager, database) = try await makeManager(reachable: ["192.168.1.50"])
+        let plain = try await manager.addPlex(resource: try resource(), accountToken: "account", account: account, manualAddress: "192.168.1.50", friendlyName: "  ")
+        #expect(plain.name == "Tower")
+        #expect(plain.reportedName == nil)
+
+        let named = try #require(try await manager.setFriendlyName(id: plain.id, name: "  Living room Plex "))
+        #expect(named.name == "Living room Plex")
+        #expect(named.reportedName == "Tower")
+        #expect(try await manager.refresh(id: plain.id)?.name == "Living room Plex")
+        // The address set earlier is kept.
+        #expect(named.activeConnection?.manual == true)
+
+        await #expect(throws: UserFacingError.self) {
+            _ = try await manager.setFriendlyName(id: plain.id, name: String(repeating: "x", count: 61))
+        }
+        let cleared = try #require(try await manager.setFriendlyName(id: plain.id, name: nil))
+        #expect(cleared.name == "Tower")
+        #expect(cleared.reportedName == nil)
+        try await database.close()
+    }
 }

@@ -31,6 +31,10 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
   addresses that guess the secret, shows when each server last sent one, and re-checks Now Playing
   as soon as Plex reports a play, pause or stop.
 
+- Optional friendly name for each Plex and Silo server, set when adding it or later with Rename on
+  its card. Stark shows it everywhere the server appears, with the server's own name on its card.
+  Without one, Stark uses the server's own name as before.
+
 ### Changed
 
 - Now Playing is the first page. Servers moved to its own tab, and on phones About and Changelog are

@@ -141,8 +141,10 @@ function ChooseServer({ signInId, onRestart }: { signInId: string; onRestart: ()
   const navigate = useNavigate();
   const choices = useQuery({ queryKey: ["plexServers", signInId], queryFn: () => api.plexServers(signInId), gcTime: 0 });
   const [address, setAddress] = useState("");
+  const [friendlyName, setFriendlyName] = useState("");
   const add = useMutation({
-    mutationFn: (clientIdentifier: string) => api.addPlexServer(signInId, clientIdentifier, address.trim() || undefined),
+    mutationFn: (clientIdentifier: string) =>
+      api.addPlexServer(signInId, clientIdentifier, address.trim() || undefined, friendlyName.trim() || undefined),
     onSuccess: async (result) => {
       setActiveServer(result.server.id);
       await queryClient.invalidateQueries({ queryKey: ["servers"] });
@@ -184,6 +186,15 @@ function ChooseServer({ signInId, onRestart }: { signInId: string; onRestart: ()
           spellCheck={false}
           inputMode="url"
           hint="Fill this in if Stark would otherwise end up on Plex's relay, which is common when Plex runs in Docker. Enter the IP address or host name Stark can reach Plex at, and the port (32400 by default). Stark checks it before adding the server."
+        />
+      )}
+      {servers.length > 0 && (
+        <Field
+          label="Friendly name (optional)"
+          value={friendlyName}
+          onChange={(event) => setFriendlyName(event.target.value)}
+          maxLength={60}
+          hint="Shown everywhere in Stark instead of the server's own name. Leave it empty to use the name Plex reports. You can change it later with Rename."
         />
       )}
       <ul className="space-y-3">

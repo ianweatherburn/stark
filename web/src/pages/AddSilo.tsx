@@ -80,7 +80,13 @@ export function AddSiloPage() {
             spellCheck={false}
             required
           />
-          <Field label="Name (optional)" value={name} onChange={(event) => setName(event.target.value)} hint="Leave empty to use the name Silo reports." />
+          <Field
+            label="Friendly name (optional)"
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+            maxLength={60}
+            hint="Shown everywhere in Stark instead of the server's address. Leave it empty to use the address. You can change it later with Rename."
+          />
           <ErrorText error={add.error} />
           <Button type="submit" disabled={add.isPending}>
             {add.isPending ? "Checking the server…" : "Add Silo server"}

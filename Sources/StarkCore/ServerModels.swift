@@ -112,7 +112,10 @@ public enum ServerHealth: String, Codable, Sendable {
 public struct ServerStatus: Codable, Sendable, Hashable, Identifiable {
     public var id: String
     public var kind: ServerKind
+    /// What Stark shows: the friendly name when one is set, otherwise the server's own name.
     public var name: String
+    /// The server's own name, only when a friendly name differs from it.
+    public var reportedName: String?
     public var version: String?
     public var health: ServerHealth
     public var activeConnection: ServerConnection?
@@ -126,6 +129,7 @@ public struct ServerStatus: Codable, Sendable, Hashable, Identifiable {
         id: String,
         kind: ServerKind,
         name: String,
+        reportedName: String? = nil,
         version: String? = nil,
         health: ServerHealth = .unknown,
         activeConnection: ServerConnection? = nil,
@@ -138,6 +142,7 @@ public struct ServerStatus: Codable, Sendable, Hashable, Identifiable {
         self.id = id
         self.kind = kind
         self.name = name
+        self.reportedName = reportedName
         self.version = version
         self.health = health
         self.activeConnection = activeConnection

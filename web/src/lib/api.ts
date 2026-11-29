@@ -28,7 +28,10 @@ export interface CapabilityState {
 export interface ServerStatus {
   id: string;
   kind: ServerKind;
+  /** The friendly name when one is set, otherwise the server's own name. */
   name: string;
+  /** The server's own name, only when a friendly name differs from it. */
+  reportedName?: string;
   version?: string;
   health: ServerHealth;
   activeConnection?: ServerConnection;
@@ -194,8 +197,10 @@ export const api = {
     request<{ account: { name: string; hasPlexPass: boolean }; servers: PlexServerChoice[] }>(
       "GET", `/api/plex/signins/${encodeURIComponent(signInId)}/servers`,
     ),
-  addPlexServer: (signInId: string, clientIdentifier: string, address?: string) =>
-    request<{ server: ServerStatus }>("POST", `/api/plex/signins/${encodeURIComponent(signInId)}/servers`, { clientIdentifier, address }),
+  addPlexServer: (signInId: string, clientIdentifier: string, address?: string, friendlyName?: string) =>
+    request<{ server: ServerStatus }>("POST", `/api/plex/signins/${encodeURIComponent(signInId)}/servers`, { clientIdentifier, address, friendlyName }),
+  setServerName: (id: string, name: string | null) =>
+    request<{ server: ServerStatus }>("PUT", `/api/servers/${encodeURIComponent(id)}/name`, { name }),
   setServerAddress: (id: string, address: string | null) =>
     request<{ server: ServerStatus }>("PUT", `/api/servers/${encodeURIComponent(id)}/address`, { address }),
 

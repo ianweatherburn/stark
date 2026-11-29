@@ -120,7 +120,7 @@ func addWebhookSettingsRoutes(_ group: RouterGroup<StarkRequestContext>, _ servi
             publicOrigin: services.configuration.publicOrigin,
             servers: plexServers.map {
                 PlexWebhookServerState(
-                    id: $0.id, name: $0.name, hasPlexPass: $0.details.hasPlexPass ?? false,
+                    id: $0.id, name: $0.displayName, hasPlexPass: $0.details.hasPlexPass ?? false,
                     lastReceivedAt: last[$0.id]?.at, lastEvent: last[$0.id]?.event
                 )
             }

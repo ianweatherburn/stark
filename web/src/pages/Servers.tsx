@@ -1,7 +1,7 @@
 import { Link } from "react-router";
 import { useState, type FormEvent } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Check, MapPin, Minus, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { Check, MapPin, Minus, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { api, type ServerStatus } from "../lib/api";
 import { setActiveServer, useActiveServer, useServers } from "../lib/hooks";
 import { capabilityLabel, healthLabel, kindLabel, requirementLabel, scopeLabel } from "../lib/labels";
@@ -71,8 +71,55 @@ function PlexAddressForm({ server, onDone }: { server: ServerStatus; onDone: () 
   );
 }
 
+/// Sets or clears the friendly name shown everywhere instead of the server's own name.
+function RenameForm({ server, onDone }: { server: ServerStatus; onDone: () => void }) {
+  const queryClient = useQueryClient();
+  const hasFriendly = server.reportedName !== undefined;
+  const [name, setName] = useState(hasFriendly ? server.name : "");
+  const save = useMutation({
+    mutationFn: (value: string | null) => api.setServerName(server.id, value),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["servers"] });
+      onDone();
+    },
+  });
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    save.mutate(name.trim() || null);
+  }
+
+  return (
+    <form onSubmit={submit} className="mt-4 space-y-3 rounded-lg border border-slate-200 p-3 dark:border-slate-800">
+      <Field
+        label="Friendly name"
+        value={name}
+        onChange={(event) => setName(event.target.value)}
+        maxLength={60}
+        placeholder={server.reportedName ?? server.name}
+        hint={`Shown everywhere in Stark. Leave it empty to use the server's own name, ${server.reportedName ?? server.name}.`}
+      />
+      <ErrorText error={save.error} />
+      <div className="flex flex-wrap gap-2">
+        <Button type="submit" disabled={save.isPending}>
+          {save.isPending ? "Saving…" : "Save name"}
+        </Button>
+        {hasFriendly && (
+          <Button type="button" variant="secondary" disabled={save.isPending} onClick={() => save.mutate(null)}>
+            Use the server's own name
+          </Button>
+        )}
+        <Button type="button" variant="secondary" onClick={onDone}>
+          Cancel
+        </Button>
+      </div>
+    </form>
+  );
+}
+
 function ServerCard({ server, active }: { server: ServerStatus; active: boolean }) {
   const [editingAddress, setEditingAddress] = useState(false);
+  const [renaming, setRenaming] = useState(false);
   const queryClient = useQueryClient();
   const refresh = useMutation({
     mutationFn: () => api.refreshServer(server.id),
@@ -102,6 +149,7 @@ function ServerCard({ server, active }: { server: ServerStatus; active: boolean 
           <p className="text-sm text-slate-600 dark:text-slate-400">
             {kindLabel[server.kind]}
             {server.version ? ` ${server.version}` : ""}
+            {server.reportedName ? ` · ${server.reportedName}` : ""}
           </p>
           <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
             <HealthIcon health={server.health} />
@@ -165,6 +213,7 @@ function ServerCard({ server, active }: { server: ServerStatus; active: boolean 
       )}
 
       {editingAddress && <PlexAddressForm server={server} onDone={() => setEditingAddress(false)} />}
+      {renaming && <RenameForm server={server} onDone={() => setRenaming(false)} />}
 
       <ErrorText error={refresh.error ?? remove.error} />
 
@@ -177,6 +226,11 @@ function ServerCard({ server, active }: { server: ServerStatus; active: boolean 
         {server.kind === "plex" && !editingAddress && (
           <Button variant="secondary" onClick={() => setEditingAddress(true)}>
             <MapPin className="size-4" aria-hidden="true" /> Set address
+          </Button>
+        )}
+        {!renaming && (
+          <Button variant="secondary" onClick={() => setRenaming(true)}>
+            <Pencil className="size-4" aria-hidden="true" /> Rename
           </Button>
         )}
         <Button variant="secondary" onClick={() => refresh.mutate()} disabled={refresh.isPending}>

@@ -252,6 +252,14 @@ private func addServerRoutes(_ group: RouterGroup<StarkRequestContext>, _ servic
         return ServerResponse(server: status)
     }
 
+    group.put("servers/{id}/name") { request, context in
+        let id = try context.parameters.require("id")
+        let body = try await request.decode(as: SetServerNameRequest.self, context: context)
+        guard let status = try await services.servers.setFriendlyName(id: id, name: body.name) else { throw HTTPError(.notFound) }
+        await services.audit.record("server.renamed", detail: id, ip: context.clientIP)
+        return ServerResponse(server: status)
+    }
+
     group.delete("servers/{id}") { _, context -> Response in
         let id = try context.parameters.require("id")
         guard try await services.servers.remove(id: id) else { throw HTTPError(.notFound) }
@@ -350,7 +358,7 @@ private func addPlexRoutes(_ group: RouterGroup<StarkRequestContext>, _ services
         guard let resource = try await plexTV.servers(token: token).first(where: { $0.clientIdentifier == body.clientIdentifier }) else {
             throw HTTPError(.notFound, message: "That server is no longer on this Plex account.")
         }
-        let status = try await services.servers.addPlex(resource: resource, accountToken: token, account: signIn.account, manualAddress: body.address)
+        let status = try await services.servers.addPlex(resource: resource, accountToken: token, account: signIn.account, manualAddress: body.address, friendlyName: body.friendlyName)
         await services.audit.record("server.added", detail: "plex \(resource.name)", ip: context.clientIP)
         var response = try ServerResponse(server: status).response(from: request, context: context)
         response.status = .created
@@ -370,7 +378,7 @@ private func addSiloRoutes(_ group: RouterGroup<StarkRequestContext>, _ services
         }
         let key = body.apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !key.isEmpty else { throw HTTPError(.badRequest, message: "Paste the Silo API key.") }
-        let status = try await services.servers.addSilo(url: url, apiKey: key, name: body.name?.trimmingCharacters(in: .whitespaces))
+        let status = try await services.servers.addSilo(url: url, apiKey: key, friendlyName: body.name)
         await services.audit.record("server.added", detail: "silo \(status.name)", ip: context.clientIP)
         var response = try ServerResponse(server: status).response(from: request, context: context)
         response.status = .created

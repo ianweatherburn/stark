@@ -22,6 +22,9 @@ struct ServerDetails: Codable, Sendable {
     var siloBuild: String?
     /// Addresses the person entered for a Plex server, probed before the ones plex.tv reports.
     var manualConnections: [ServerConnection]?
+    /// The name the person chose for this server. When set, Stark shows it everywhere instead of
+    /// the name the server reports.
+    var friendlyName: String?
 }
 
 struct StoredServer: Sendable {
@@ -32,6 +35,15 @@ struct StoredServer: Sendable {
     var connections: [ServerConnection]
     var credentialSealed: String
     var details: ServerDetails
+
+    /// The friendly name when one is set, otherwise the server's own name.
+    var displayName: String {
+        if let friendly = details.friendlyName?.trimmingCharacters(in: .whitespacesAndNewlines), !friendly.isEmpty { return friendly }
+        return name
+    }
+
+    /// The server's own name, for display next to a friendly name that differs from it.
+    var reportedNameIfDifferent: String? { displayName == name ? nil : name }
 
     /// Everything to probe: addresses the person entered first, then the reported ones.
     var probeCandidates: [ServerConnection] {
@@ -125,7 +137,7 @@ actor ServerManager {
 
     // MARK: Adding servers
 
-    func addPlex(resource: PlexResource, accountToken: String, account: PlexAccount, manualAddress: String? = nil) async throws -> ServerStatus {
+    func addPlex(resource: PlexResource, accountToken: String, account: PlexAccount, manualAddress: String? = nil, friendlyName: String? = nil) async throws -> ServerStatus {
         guard resource.owned == true else {
             throw UserFacingError(status: 400, message: "\(resource.name) is shared with this Plex account, not owned by it. Stark needs the server owner's account to read activity, logs and statistics.")
         }
@@ -148,7 +160,10 @@ actor ServerManager {
             remoteID: resource.clientIdentifier,
             connections: reported,
             credentialSealed: try secrets.seal(json: credential),
-            details: ServerDetails(accountName: account.displayName, hasPlexPass: account.hasPlexPass, manualConnections: manual)
+            details: ServerDetails(
+                accountName: account.displayName, hasPlexPass: account.hasPlexPass, manualConnections: manual,
+                friendlyName: try Self.validFriendlyName(friendlyName)
+            )
         )
         try await insert(server)
         return await refresh(server)
@@ -167,7 +182,7 @@ actor ServerManager {
         if let address, !address.trimmingCharacters(in: .whitespaces).isEmpty {
             server.details.manualConnections = try await verifiedManualConnections(
                 address, known: server.connections, token: credential.serverToken,
-                machineIdentifier: server.remoteID, serverName: server.name
+                machineIdentifier: server.remoteID, serverName: server.displayName
             )
         } else {
             server.details.manualConnections = nil
@@ -208,8 +223,26 @@ actor ServerManager {
         return candidates
     }
 
+    /// Sets or clears a server's friendly name.
+    func setFriendlyName(id: String, name: String?) async throws -> ServerStatus? {
+        guard var server = try await server(id: id) else { return nil }
+        server.details.friendlyName = try Self.validFriendlyName(name)
+        let details = String(decoding: try JSONEncoder().encode(server.details), as: UTF8.self)
+        try await database.query("UPDATE servers SET details_json = ? WHERE id = ?", [.text(details), .text(id)])
+        return await refresh(server)
+    }
+
+    /// Trims a friendly name; empty means none. Refuses names that are too long.
+    static func validFriendlyName(_ value: String?) throws -> String? {
+        guard let trimmed = value?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty else { return nil }
+        guard trimmed.count <= 60, !trimmed.contains(where: \.isNewline) else {
+            throw UserFacingError(status: 400, message: "Use a friendly name of up to 60 characters.")
+        }
+        return trimmed
+    }
+
     /// Verifies a Silo address and admin API key, then stores them.
-    func addSilo(url: URL, apiKey: String, name: String?) async throws -> ServerStatus {
+    func addSilo(url: URL, apiKey: String, friendlyName: String?) async throws -> ServerStatus {
         let client = SiloClient(transport: transport, baseURL: url, apiKey: apiKey)
         let info: SiloClient.SystemInfo
         do {
@@ -240,11 +273,11 @@ actor ServerManager {
         let server = StoredServer(
             id: UUID().uuidString.lowercased(),
             kind: .silo,
-            name: name?.isEmpty == false ? name! : (url.host() ?? "Silo"),
+            name: url.host() ?? "Silo",
             remoteID: identity.serverID,
             connections: [ServerConnection(url: url, scope: Self.scope(for: url))],
             credentialSealed: try secrets.seal(json: SiloCredential(apiKey: apiKey)),
-            details: ServerDetails(siloBuild: build.display ?? info.serverVersion)
+            details: ServerDetails(siloBuild: build.display ?? info.serverVersion, friendlyName: try Self.validFriendlyName(friendlyName))
         )
         try await insert(server)
         return await refresh(server)
@@ -292,7 +325,7 @@ actor ServerManager {
         case .plex: status = await refreshPlex(server)
         case .silo: status = await refreshSilo(server)
         case .jellyfin:
-            status = ServerStatus(id: server.id, kind: .jellyfin, name: server.name, health: .unknown, message: "Jellyfin is not supported yet.")
+            status = ServerStatus(id: server.id, kind: .jellyfin, name: server.displayName, reportedName: server.reportedNameIfDifferent, health: .unknown, message: "Jellyfin is not supported yet.")
         }
         await board.update(status)
         return status
@@ -300,7 +333,7 @@ actor ServerManager {
 
     private func refreshPlex(_ server: StoredServer) async -> ServerStatus {
         var status = ServerStatus(
-            id: server.id, kind: .plex, name: server.name,
+            id: server.id, kind: .plex, name: server.displayName, reportedName: server.reportedNameIfDifferent,
             capabilities: PlexCapabilities.states(hasPlexPass: server.details.hasPlexPass ?? false),
             checkedAt: Date()
         )
@@ -349,7 +382,7 @@ actor ServerManager {
     }
 
     private func refreshSilo(_ server: StoredServer) async -> ServerStatus {
-        var status = ServerStatus(id: server.id, kind: .silo, name: server.name, checkedAt: Date())
+        var status = ServerStatus(id: server.id, kind: .silo, name: server.displayName, reportedName: server.reportedNameIfDifferent, checkedAt: Date())
         guard let credential = try? secrets.open(json: SiloCredential.self, from: server.credentialSealed) else {
             status.health = .unauthorized
             status.message = "Stored credentials could not be decrypted. Was STARK_SECRET_KEY changed?"
