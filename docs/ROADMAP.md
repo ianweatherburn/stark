@@ -28,7 +28,8 @@ both Plex and Silo. Jellyfin follows later.
 
 - History and statistics recorded by Stark, top media and users, recently added.
 - Library browsing, refresh and scan.
-- Users and devices, tasks, server update monitoring.
+- Users and devices, tasks, server update monitoring. Users get an optional alias,
+  shown everywhere instead of the Plex or Silo username when set.
 - Sign in to Stark with a linked Plex or Silo account.
 - TOTP and passkeys, more Stark users and roles.
 - Reverse proxy deployment guide; Tailscale.
