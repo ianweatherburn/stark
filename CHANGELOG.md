@@ -38,7 +38,7 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
 - Enter a Plex server's address on your network (such as `192.168.1.50:32400`) when adding it or
   later with Set address. Stark checks the right server answers there, prefers that address, and
   also tries the server's secure `plex.direct` name for it. This avoids relay when Plex runs in
-  Docker and reports an address Stark can't reach.
+  Docker and reports an address Stark can't reach. The sign-in step says where to enter it.
 - A build number that goes up with every commit, shown with the version in the sidebar and on the
   About page alongside the commit and build time. `scripts/deploy.sh` pulls, stamps the build and
   restarts Stark in one step.

@@ -239,7 +239,8 @@ export function AddPlexPage() {
         ) : (
           <div className="space-y-5">
             <p className="text-sm text-slate-600 dark:text-slate-400">
-              Plex servers don't have their own passwords; every sign-in goes through your plex.tv account. Choose how to sign in:
+              Plex servers don't have their own passwords; every sign-in goes through your plex.tv account. Any method works: after you sign
+              in, you pick your server and can enter its address on your network (for example 192.168.1.50:32400). Choose how to sign in:
             </p>
             <div role="tablist" className="grid gap-2 sm:grid-cols-3">
               {methods.map((item) => (
