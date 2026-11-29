@@ -44,15 +44,41 @@ credentials. Supplying the key separately avoids that.
 
 ## 3. Start Stark
 
-Copy `docker-compose.example.yml` to `docker-compose.yml`, adjust it, and start it:
+Copy `docker-compose.example.yml` to `docker-compose.yml` and adjust it:
 
 ```sh
 cp docker-compose.example.yml docker-compose.yml
-docker compose up -d
 ```
 
-The container runs as user and group 1000. If your `config` folder belongs to someone else, either
-change its owner (`sudo chown -R 1000:1000 config`) or add `user: "UID:GID"` to the service.
+### Port and user
+
+Set these in a `.env` file next to `docker-compose.yml`. Compose reads it automatically, and git
+ignores it.
+
+```sh
+# .env
+STARK_HOST_PORT=8080   # the port you open in the browser: http://<server>:8080
+STARK_UID=1000         # user that runs Stark
+STARK_GID=1000         # that user's group
+```
+
+- **Port.** Change `STARK_HOST_PORT` if 8080 is taken on your server. `STARK_PORT` is the port
+  inside the container; leave it at 8080 unless you run Stark with `network_mode: host`, where it is
+  the port Stark listens on directly.
+- **User.** Stark runs as `STARK_UID:STARK_GID` (default 1000:1000). Use your own IDs, from
+  `id -u` and `id -g`, so the files Stark writes belong to you. That user must own the `config`
+  folder and be able to read the key file:
+
+```sh
+mkdir -p config
+sudo chown -R "$(id -u):$(id -g)" config stark_secret_key.txt
+```
+
+Then start Stark:
+
+```sh
+docker compose up -d
+```
 
 ## 4. Create the owner account
 
@@ -62,7 +88,7 @@ On first start, Stark prints a one-time setup code in its log:
 docker logs stark
 ```
 
-Open `http://<your-server>:8080`, enter the code, and choose a username and a password of at
+Open `http://<your-server>:<STARK_HOST_PORT>` (8080 unless you changed it), enter the code, and choose a username and a password of at
 least 12 characters. The code proves that the person creating the account can see the server's
 logs. A new code is printed each time Stark restarts until setup is done.
 

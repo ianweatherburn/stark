@@ -31,3 +31,5 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
   optional Apprise setup, and CI.
 - Git and Docker ignore the secret key file, `docker-compose.yml` and Apprise config created during
   deployment, so they can't be committed by mistake.
+- The Compose example takes the host port, container port, and user and group IDs from a `.env`
+  file.
