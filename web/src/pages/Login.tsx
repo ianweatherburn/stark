@@ -7,6 +7,8 @@ import { Button, ErrorText, Field } from "../components/Form";
 
 export function LoginPage() {
   const status = useQuery({ queryKey: ["setupStatus"], queryFn: api.setupStatus });
+  // Devices on a local network (STARK_LOCAL_NETWORKS) are already signed in, so skip this page.
+  const me = useQuery({ queryKey: ["me"], queryFn: api.me, enabled: status.data?.needsSetup === false, staleTime: 0 });
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const location = useLocation();
@@ -23,6 +25,7 @@ export function LoginPage() {
   });
 
   if (status.data?.needsSetup) return <Navigate to="/setup" replace />;
+  if (me.data?.signedIn) return <Navigate to={from.startsWith("/") && !from.startsWith("//") ? from : "/"} replace />;
 
   function submit(event: FormEvent) {
     event.preventDefault();

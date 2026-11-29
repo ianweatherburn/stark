@@ -46,7 +46,8 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
 
 - Devices on your own network can use Stark without signing in. List the networks in
   `STARK_LOCAL_NETWORKS`, such as `192.168.0.0/24`. Off unless set, never through a reverse proxy,
-  and nothing wider than a /8.
+  and nothing wider than a /8. The sign-in page opens Now Playing straight away on such a device,
+  and Settings shows the address Stark sees for the device.
 
 ### Fixed
 

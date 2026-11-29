@@ -90,11 +90,12 @@ struct SessionMiddleware: RouterMiddleware {
         if let token = request.cookies[SessionStore.cookieName]?.value, !token.isEmpty {
             context.session = try await sessions.validate(token: token)
         }
-        if context.session == nil,
-           localAccess.allows(address: context.remoteAddress?.ipAddress, headerNames: request.headers.map { $0.name.canonicalName }),
+        // A local device counts as local even with a cookie left from an earlier sign-in, so the
+        // page shows the same thing either way.
+        if localAccess.allows(address: context.remoteAddress?.ipAddress, headerNames: request.headers.map { $0.name.canonicalName }),
            try await owners.hasOwner() {
-            context.session = SessionRecord.localNetwork
             context.localNetwork = true
+            if context.session == nil { context.session = SessionRecord.localNetwork }
         }
         return try await next(request, context)
     }

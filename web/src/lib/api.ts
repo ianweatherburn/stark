@@ -189,7 +189,7 @@ export const api = {
   login: (username: string, password: string) =>
     request<{ signedIn: boolean; username?: string }>("POST", "/api/auth/login", { username, password }),
   logout: () => request<void>("POST", "/api/auth/logout", {}),
-  me: () => request<{ signedIn: boolean; username?: string; localNetwork?: boolean }>("GET", "/api/auth/me"),
+  me: () => request<{ signedIn: boolean; username?: string; localNetwork?: boolean; address?: string }>("GET", "/api/auth/me"),
   changePassword: (currentPassword: string, newPassword: string) =>
     request<void>("POST", "/api/auth/password", { currentPassword, newPassword }),
 

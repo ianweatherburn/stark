@@ -32,6 +32,8 @@ struct MeResponse: ResponseCodable {
     var username: String?
     /// Signed in only because the device is on a local network, so there's nothing to sign out of.
     var localNetwork = false
+    /// The address Stark sees for this device, so the owner can check `STARK_LOCAL_NETWORKS`.
+    var address: String?
 }
 
 struct ServersResponse: ResponseCodable {

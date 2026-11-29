@@ -114,6 +114,7 @@ import Testing
                 let text = String(buffer: response.body)
                 #expect(text.contains(#""signedIn":true"#))
                 #expect(text.contains(#""localNetwork":true"#))
+                #expect(text.contains(#""address":"127.0.0.1""#))
             }
             // Through a reverse proxy the socket address is the proxy's, so sign-in is required.
             for header in ["X-Forwarded-For", "Forwarded", "X-Real-IP"] {

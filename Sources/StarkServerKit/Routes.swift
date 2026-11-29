@@ -208,7 +208,7 @@ private func addPublicRoutes(_ api: RouterGroup<StarkRequestContext>, _ services
         guard context.session != nil, let owner = try await services.owners.owner() else {
             return MeResponse(signedIn: false, username: nil)
         }
-        return MeResponse(signedIn: true, username: owner.account.username, localNetwork: context.localNetwork)
+        return MeResponse(signedIn: true, username: owner.account.username, localNetwork: context.localNetwork, address: context.clientIP)
     }
 }
 

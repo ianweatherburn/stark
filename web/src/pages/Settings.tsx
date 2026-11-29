@@ -60,6 +60,11 @@ export function SettingsPage() {
             </Button>
           </>
         )}
+        {me.data?.address ? (
+          <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">
+            Stark sees this device as <code>{me.data.address}</code>.
+          </p>
+        ) : null}
       </Card>
       <Card>
         <h2 className="text-base font-semibold">Alerts and notifications</h2>
