@@ -1,3 +1,4 @@
+import { KindMark } from "../components/ServerBits";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -243,7 +244,7 @@ export function AddPlexPage() {
       <Link to="/servers" className="mb-3 inline-flex min-h-11 items-center gap-1 text-sm text-slate-600 dark:text-slate-400">
         <ArrowLeft className="size-4" aria-hidden="true" /> Servers
       </Link>
-      <PageTitle>Add a Plex server</PageTitle>
+      <PageTitle><span className="inline-flex items-center gap-3"><KindMark kind="plex" className="size-8" /> Add a Plex server</span></PageTitle>
       <Card>
         {signInId ? (
           <ChooseServer signInId={signInId} onRestart={() => setSignInId(null)} />

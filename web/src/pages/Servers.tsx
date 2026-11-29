@@ -1,7 +1,7 @@
 import { Link } from "react-router";
 import { useState, type FormEvent } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Check, MapPin, Minus, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { Check, MapPin, Minus, Pencil, RefreshCw, Trash2 } from "lucide-react";
 import { api, type ServerStatus } from "../lib/api";
 import { setActiveServer, useActiveServer, useServers } from "../lib/hooks";
 import { capabilityLabel, healthLabel, kindLabel, requirementLabel, scopeLabel } from "../lib/labels";
@@ -12,10 +12,10 @@ function AddButtons() {
   return (
     <div className="flex flex-wrap gap-2">
       <Link to="/servers/add/plex" className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-amber-400 px-4 text-sm font-semibold text-slate-950 hover:bg-amber-300">
-        <Plus className="size-4" aria-hidden="true" /> Add Plex
+        <KindMark kind="plex" className="size-5" /> Add Plex
       </Link>
       <Link to="/servers/add/silo" className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-sky-500 px-4 text-sm font-semibold text-slate-950 hover:bg-sky-400">
-        <Plus className="size-4" aria-hidden="true" /> Add Silo
+        <KindMark kind="silo" className="size-5" /> Add Silo
       </Link>
     </div>
   );
@@ -140,7 +140,7 @@ function ServerCard({ server, active }: { server: ServerStatus; active: boolean 
   return (
     <Card className={active ? "ring-2 ring-sky-500/60" : ""}>
       <div className="flex items-start gap-3">
-        <KindMark kind={server.kind} className="size-10 text-base" />
+        <KindMark kind={server.kind} className="size-10" />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="truncate text-base font-semibold">{server.name}</h2>

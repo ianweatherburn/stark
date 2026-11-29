@@ -1,3 +1,4 @@
+import { KindMark } from "../components/ServerBits";
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -32,7 +33,7 @@ export function AddSiloPage() {
       <Link to="/servers" className="mb-3 inline-flex min-h-11 items-center gap-1 text-sm text-slate-600 dark:text-slate-400">
         <ArrowLeft className="size-4" aria-hidden="true" /> Servers
       </Link>
-      <PageTitle>Add a Silo server</PageTitle>
+      <PageTitle><span className="inline-flex items-center gap-3"><KindMark kind="silo" className="size-8" /> Add a Silo server</span></PageTitle>
 
       <Card className="mb-4">
         <h2 className="text-base font-semibold">First, create an admin API key in Silo</h2>
