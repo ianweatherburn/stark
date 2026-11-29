@@ -21,6 +21,8 @@ struct SiloPlaybackSession: Decodable {
     var file_duration: Double?
     var client_name: String?
     var client_label: String?
+    var client_version: String?
+    var source_audio_language: String?
     var device_platform: String?
     var client_ip: String?
     var stream_location: String?
@@ -101,6 +103,7 @@ extension SiloClient {
             player: .init(
                 name: item.client_label ?? item.client_name,
                 product: item.client_name,
+                version: item.client_version,
                 platform: item.device_platform,
                 address: item.client_ip,
                 local: item.stream_location.map { $0 == "local" }
@@ -110,7 +113,7 @@ extension SiloClient {
                 .init(source: $0, output: videoTranscoding ? join(item.target_resolution, item.target_video_codec?.uppercased()) : nil, transcoding: videoTranscoding)
             },
             audio: join(item.source_audio_codec?.uppercased(), item.source_audio_channels.map(channelLabel)).map {
-                .init(source: $0, output: audioTranscoding ? join(item.target_audio_codec?.uppercased(), item.target_audio_channels.map(channelLabel)) : nil, transcoding: audioTranscoding)
+                .init(source: $0, output: audioTranscoding ? join(item.target_audio_codec?.uppercased(), item.target_audio_channels.map(channelLabel)) : nil, transcoding: audioTranscoding, language: item.source_audio_language)
             },
             container: item.source_container.map {
                 .init(source: $0.uppercased(), output: item.output_container?.uppercased(), transcoding: item.output_container != nil && item.output_container != $0)

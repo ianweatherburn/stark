@@ -31,12 +31,25 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
   addresses that guess the secret, shows when each server last sent one, and re-checks Now Playing
   as soon as Plex reports a play, pause or stop.
 
+- Tap a stream on Now Playing for its details: user, server, app and version, platform
+  and version, player, quality, Direct Play, Direct Stream or Transcode (and whether the transcoder is
+  throttled), container, video and audio before and after (with hardware decoding and encoding and
+  the audio language), subtitles and whether they're burned in, location, bandwidth, and whether
+  the connection is secure or relayed. It stays live while open.
+- The Stark logo and name go to Now Playing.
 - Optional friendly name for each Plex and Silo server, set when adding it or later with Rename on
   its card. Stark shows it everywhere the server appears, with the server's own name on its card.
   Without one, Stark uses the server's own name as before.
 
 - PNG app icons alongside the SVG one, so the Stark logo shows as the browser tab icon everywhere and
   on the iPhone and iPad home screen (iOS doesn't use SVG icons).
+
+### Fixed
+
+- While Plex transcodes, Now Playing showed the transcoder's output as the source (for example
+  "SD H264" and "MP3 Stereo" instead of "1080p H264" and "DTS 5.1"). Stark now reads the source from
+  the library.
+- A throttled Plex transcode showed "0.0× speed". It now says "Throttled".
 
 ### Changed
 

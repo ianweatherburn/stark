@@ -70,46 +70,78 @@ import StarkCore
 @Suite struct PlexSessionsTests {
     static let sample = """
     {"MediaContainer":{"size":2,"Metadata":[
-      {"sessionKey":"12","type":"episode","title":"Pilot","grandparentTitle":"Severance","parentIndex":1,"index":1,
+      {"sessionKey":"12","ratingKey":"5","type":"episode","title":"Pilot","grandparentTitle":"Severance","parentIndex":1,"index":1,
        "viewOffset":600000,"duration":3000000,"grandparentThumb":"/library/metadata/5/thumb/1700",
        "User":{"title":"ian"},
        "Player":{"title":"Living Room","product":"Plex for Apple TV","platform":"tvOS","state":"paused","address":"192.168.0.20","local":true},
        "Session":{"id":"s-1","bandwidth":21000,"location":"lan"},
-       "Media":[{"videoResolution":"4k","videoCodec":"hevc","audioCodec":"eac3","audioChannels":6,"bitrate":20000,"container":"mkv"}]},
-      {"sessionKey":"13","type":"movie","title":"Heat","year":1995,"thumb":"/library/metadata/9/thumb/1",
-       "User":{"title":"friend"},
-       "Player":{"title":"iPhone","product":"Plex for iOS","state":"playing","address":"10.0.0.2","remotePublicAddress":"198.51.100.4","local":"0"},
-       "Session":{"id":"s-2","bandwidth":"4000","location":"wan"},
-       "TranscodeSession":{"videoDecision":"transcode","audioDecision":"copy","speed":"2.5","transcodeHwFullPipeline":true,"height":720,"videoCodec":"h264","container":"mpegts"},
-       "Media":[{"videoResolution":"1080","videoCodec":"h264","audioCodec":"aac","audioChannels":2,"bitrate":8000,"container":"mp4"}]}
+       "Media":[{"id":7,"videoResolution":"4k","videoCodec":"hevc","audioCodec":"eac3","audioChannels":6,"bitrate":20000,"container":"mkv",
+         "Part":[{"Stream":[{"streamType":2,"codec":"eac3","language":"English","selected":true}]}]}]},
+      {"sessionKey":"13","ratingKey":"9","type":"movie","title":"The Odyssey","year":2026,"thumb":"/library/metadata/9/thumb/1",
+       "User":{"title":"Salma Chan"},
+       "Player":{"title":"AI PONT","product":"Plex for Android (TV)","version":"2026.23.1","platform":"Android","platformVersion":"14",
+         "state":"paused","address":"10.0.0.2","remotePublicAddress":"41.60.131.22","local":"0","secure":true,"relayed":false},
+       "Session":{"id":"s-2","bandwidth":"1500","location":"wan"},
+       "TranscodeSession":{"videoDecision":"transcode","audioDecision":"transcode","throttled":true,"speed":"0","transcodeHwDecoding":"vaapi",
+         "transcodeHwEncoding":"vaapi","transcodeHwFullPipeline":false,"sourceVideoCodec":"h264","sourceAudioCodec":"dca","videoCodec":"h264",
+         "audioCodec":"mp3","audioChannels":2,"container":"mkv"},
+       "Media":[{"id":11,"videoResolution":"sd","videoCodec":"h264","audioCodec":"mp3","audioChannels":2,"bitrate":1500,"container":"mkv",
+         "Part":[{"Stream":[{"streamType":2,"codec":"mp3","language":"English","selected":true},{"streamType":3,"codec":"srt","language":"English","selected":true,"burn":"1"}]}]}]}
     ]}}
+    """
+
+    static let library = """
+    {"MediaContainer":{"Metadata":[{"Media":[
+      {"id":10,"videoResolution":"4k","videoCodec":"hevc","audioCodec":"truehd","audioChannels":8,"container":"mkv"},
+      {"id":11,"videoResolution":"1080","videoCodec":"h264","audioCodec":"dca","audioChannels":6,"container":"mkv"}
+    ]}]}}
     """
 
     @Test func mapsSessions() throws {
         let items = try JSONDecoder().decode(PlexSessionsEnvelope.self, from: Data(Self.sample.utf8)).MediaContainer.Metadata ?? []
-        let sessions = items.map { PlexMediaServerClient.session(from: $0, serverID: "srv", posterPath: { "/poster?p=\($0)" }) }
-        #expect(sessions.count == 2)
-        let episode = sessions[0]
+        let library = try JSONDecoder().decode(PlexMetadataEnvelope.self, from: Data(Self.library.utf8)).MediaContainer.Metadata?.first?.Media ?? []
+        let source = library.first { $0.id?.value == items[1].Media?.first?.id?.value }
+        let poster: (String) -> String? = { "/poster?p=\($0)" }
+        let episode = PlexMediaServerClient.session(from: items[0], serverID: "srv", posterPath: poster)
         #expect(episode.id == "srv:s-1")
         #expect(episode.state == .paused)
         #expect(episode.subtitle == "Severance · S1 E1")
         #expect(episode.decision == .directPlay)
         #expect(episode.video?.source == "4K HEVC")
         #expect(episode.audio?.source == "EAC3 5.1")
+        #expect(episode.audio?.language == "English")
+        #expect(episode.container?.transcoding == false)
         #expect(episode.positionSeconds == 600)
         #expect(episode.player.local == true)
         #expect(episode.posterPath == "/poster?p=/library/metadata/5/thumb/1700")
-        let movie = sessions[1]
-        #expect(movie.subtitle == "1995")
+
+        // While transcoding, Plex's session describes the output; the source comes from the library.
+        let movie = PlexMediaServerClient.session(from: items[1], source: source, serverID: "srv", posterPath: poster)
+        #expect(movie.subtitle == "2026")
         #expect(movie.decision == .transcode)
-        #expect(movie.video?.output == "720p H264")
-        #expect(movie.video?.transcoding == true)
-        #expect(movie.audio?.transcoding == false)
-        #expect(movie.transcodeSpeed == 2.5)
+        #expect(movie.video?.source == "1080p H264")
+        #expect(movie.video?.output == "SD H264")
+        #expect(movie.video?.hardwareDecode == true)
+        #expect(movie.video?.hardwareEncode == true)
+        #expect(movie.audio?.source == "DCA 5.1")
+        #expect(movie.audio?.output == "MP3 Stereo")
+        #expect(movie.audio?.transcoding == true)
+        #expect(movie.container?.source == "MKV")
+        #expect(movie.container?.output == "MKV")
+        #expect(movie.subtitles?.output == "Burned in")
+        #expect(movie.throttled == true)
         #expect(movie.hardwareTranscode == true)
         #expect(movie.player.local == false)
-        #expect(movie.player.address == "198.51.100.4")
-        #expect(movie.bitrateKbps == 4000)
+        #expect(movie.player.address == "41.60.131.22")
+        #expect(movie.player.version == "2026.23.1")
+        #expect(movie.player.platformVersion == "14")
+        #expect(movie.player.secure == true)
+        #expect(movie.bitrateKbps == 1500)
+
+        // Without the library details, the transcoder's own source codecs are used.
+        let fallback = PlexMediaServerClient.session(from: items[1], serverID: "srv", posterPath: poster)
+        #expect(fallback.video?.source == "H264")
+        #expect(fallback.audio?.source == "DCA")
     }
 
     @Test(arguments: [

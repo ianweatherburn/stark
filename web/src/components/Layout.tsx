@@ -39,10 +39,10 @@ export function Layout() {
     <div className="flex min-h-dvh">
       {/* Sidebar: tablets in landscape and desktops. */}
       <aside className="hidden w-60 shrink-0 flex-col border-r border-slate-200 bg-white px-3 py-4 lg:flex dark:border-slate-800 dark:bg-slate-900">
-        <div className="mb-6 flex items-center gap-2 px-2">
+        <NavLink to="/" className="mb-6 flex min-h-11 items-center gap-2 rounded-lg px-2" aria-label="Stark, go to Now Playing">
           <img src="/icon.svg" alt="" className="size-8" />
           <span className="text-lg font-semibold">Stark</span>
-        </div>
+        </NavLink>
         <nav className="flex flex-col gap-1">
           {navItems.map(({ to, label, icon: Icon, end }) => (
             <NavLink
@@ -74,7 +74,9 @@ export function Layout() {
         {/* Header: always shows which server is active and how Stark reaches it. */}
         <header className="sticky top-0 z-10 border-b border-slate-200 bg-white/90 px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))] backdrop-blur dark:border-slate-800 dark:bg-slate-900/90">
           <div className="flex items-center gap-3">
-            <img src="/icon.svg" alt="" className="size-7 lg:hidden" />
+            <NavLink to="/" className="shrink-0 lg:hidden" aria-label="Go to Now Playing">
+              <img src="/icon.svg" alt="" className="size-7" />
+            </NavLink>
             {active ? (
               <label className="flex min-w-0 flex-1 items-center gap-2">
                 <KindMark kind={active.kind} />

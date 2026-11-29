@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router";
-import { Cpu, Film, Gauge, MonitorPlay, Music, Pause, Play, Tv, Wifi } from "lucide-react";
+import { Cpu, Film, Gauge, Globe, Lock, LockOpen, MonitorPlay, Music, Pause, Play, Tv, Wifi, X } from "lucide-react";
 import type { NowPlayingSession, PlaybackDecision, ServerStatus, Track } from "../lib/api";
 import { useActiveServer, useActivity, useServers } from "../lib/hooks";
 import { Card, PageTitle } from "../components/Form";
@@ -57,23 +57,54 @@ function Poster({ session }: { session: NowPlayingSession }) {
   );
 }
 
+function trackText(track: Track): { source: string; output?: string } {
+  const hw = (on?: boolean) => (on ? " (HW)" : "");
+  const source = `${track.source ?? ""}${hw(track.hardwareDecode)}`;
+  const output = track.transcoding && track.output ? `${track.output}${hw(track.hardwareEncode)}` : undefined;
+  return { source, output };
+}
+
+function TrackValue({ track }: { track: Track }) {
+  const { source, output } = trackText(track);
+  return (
+    <>
+      {source}
+      {output ? (
+        <span className="text-amber-700 dark:text-amber-300"> → {output}</span>
+      ) : (
+        <span className="text-slate-500"> (direct)</span>
+      )}
+      {track.language && <span className="text-slate-500">, {track.language}</span>}
+    </>
+  );
+}
+
 function TrackRow({ label, track }: { label: string; track?: Track }) {
   if (!track?.source) return null;
   return (
     <div className="flex gap-2">
       <dt className="w-16 shrink-0 text-slate-500">{label}</dt>
       <dd className="min-w-0">
-        {track.source}
-        {track.transcoding && track.output && (
-          <span className="text-amber-700 dark:text-amber-300"> → {track.output}</span>
-        )}
-        {!track.transcoding && <span className="text-slate-500"> (direct)</span>}
+        <TrackValue track={track} />
       </dd>
     </div>
   );
 }
 
-function SessionCard({ session }: { session: NowPlayingSession }) {
+function streamLabel(session: NowPlayingSession): string {
+  const base = decisionStyle[session.decision].label;
+  if (session.throttled) return `${base} (throttled)`;
+  if (session.transcodeSpeed && session.transcodeSpeed > 0) return `${base} (${session.transcodeSpeed.toFixed(1)}× speed)`;
+  return base;
+}
+
+function endTime(session: NowPlayingSession): string | undefined {
+  if (session.durationSeconds === undefined || session.positionSeconds === undefined) return undefined;
+  const remaining = session.durationSeconds - session.positionSeconds;
+  return new Date(Date.now() + remaining * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+}
+
+function SessionCard({ session, onOpen }: { session: NowPlayingSession; onOpen: () => void }) {
   const progress = session.durationSeconds && session.positionSeconds !== undefined
     ? Math.min(100, Math.max(0, (session.positionSeconds / session.durationSeconds) * 100))
     : undefined;
@@ -87,8 +118,20 @@ function SessionCard({ session }: { session: NowPlayingSession }) {
   const location = session.player.local === true ? "On your network" : session.player.local === false ? "Remote" : undefined;
 
   return (
-    <Card className="flex flex-col gap-3">
-      <div className="flex gap-3">
+    <Card className="flex cursor-pointer flex-col gap-3 transition hover:border-sky-400 focus-within:border-sky-400 dark:hover:border-sky-500/60">
+      <div
+        className="flex gap-3 rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
+        role="button"
+        tabIndex={0}
+        aria-label={`Details for ${session.title}, ${session.user}`}
+        onClick={onOpen}
+        onKeyDown={(event) => {
+          if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            onOpen();
+          }
+        }}
+      >
         <Poster session={session} />
         <div className="min-w-0 flex-1">
           <div className="flex items-start justify-between gap-2">
@@ -149,18 +192,19 @@ function SessionCard({ session }: { session: NowPlayingSession }) {
         </div>
       </div>
 
-      <dl className="space-y-1 text-sm">
+      <dl className="space-y-1 text-sm" onClick={onOpen}>
         <TrackRow label="Video" track={session.video} />
         <TrackRow label="Audio" track={session.audio} />
         <TrackRow label="Container" track={session.container} />
-        {(session.bitrateKbps || session.transcodeSpeed) && (
+        {session.bitrateKbps !== undefined && (
           <div className="flex gap-2">
             <dt className="w-16 shrink-0 text-slate-500">Stream</dt>
             <dd className="flex flex-wrap items-center gap-x-2">
               {formatBitrate(session.bitrateKbps)}
-              {session.transcodeSpeed !== undefined && (
+              {(session.throttled || (session.transcodeSpeed ?? 0) > 0) && (
                 <span className="inline-flex items-center gap-1 text-slate-600 dark:text-slate-400">
-                  <Gauge className="size-3.5" aria-hidden="true" /> {session.transcodeSpeed.toFixed(1)}× speed
+                  <Gauge className="size-3.5" aria-hidden="true" />
+                  {session.throttled ? "Throttled" : `${session.transcodeSpeed!.toFixed(1)}× speed`}
                 </span>
               )}
             </dd>
@@ -177,7 +221,130 @@ function SessionCard({ session }: { session: NowPlayingSession }) {
   );
 }
 
-function ServerSessions({ server, sessions, problem, showName }: { server: ServerStatus; sessions: NowPlayingSession[]; problem?: string; showName: boolean }) {
+function DetailRow({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="grid grid-cols-[6.5rem_1fr] gap-3 py-2 sm:grid-cols-[8rem_1fr]">
+      <dt className="text-right text-xs font-medium uppercase tracking-wide text-slate-500 leading-6">{label}</dt>
+      <dd className="min-w-0 break-words">{children}</dd>
+    </div>
+  );
+}
+
+/// Everything Stark knows about one stream. Stays live while open.
+function SessionDetails({ session, server, onClose }: { session: NowPlayingSession; server?: ServerStatus; onClose: () => void }) {
+  const closeRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    closeRef.current?.focus();
+    const onKey = (event: KeyboardEvent) => event.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.body.style.overflow = overflow;
+    };
+  }, [onClose]);
+
+  const progress = session.durationSeconds && session.positionSeconds !== undefined
+    ? Math.min(100, Math.max(0, (session.positionSeconds / session.durationSeconds) * 100))
+    : 0;
+  const eta = endTime(session);
+  const withVersion = (name?: string, version?: string) => (name ? (version ? `${name} (${version})` : name) : undefined);
+  const quality = [formatBitrate(session.bitrateKbps), session.decision === "transcode" ? session.video?.output?.split(" ")[0] : session.video?.source?.split(" ")[0]]
+    .filter(Boolean)
+    .join(" ");
+  const container = session.container?.source
+    ? session.container.output ? `${session.container.source} → ${session.container.output}` : `${session.container.source} (direct)`
+    : undefined;
+
+  return (
+    <div className="fixed inset-0 z-30 flex items-end justify-center bg-slate-950/60 sm:items-center sm:p-6" onClick={onClose}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="stream-details-title"
+        onClick={(event) => event.stopPropagation()}
+        className="max-h-[92dvh] w-full max-w-xl overflow-y-auto rounded-t-2xl bg-white pb-[env(safe-area-inset-bottom)] shadow-xl sm:rounded-2xl dark:bg-slate-900"
+      >
+        <div className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-slate-200 bg-white/95 px-4 py-3 backdrop-blur dark:border-slate-800 dark:bg-slate-900/95">
+          <h2 id="stream-details-title" className="text-lg font-semibold">Stream details</h2>
+          <button ref={closeRef} onClick={onClose} className="inline-flex size-11 items-center justify-center rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800" aria-label="Close">
+            <X className="size-5" aria-hidden="true" />
+          </button>
+        </div>
+        <div className="flex gap-4 p-4">
+          <Poster session={session} />
+          <div className="min-w-0 flex-1">
+            <p className="text-lg font-semibold">{session.title}</p>
+            {session.subtitle && <p className="text-sm text-slate-600 dark:text-slate-400">{session.subtitle}</p>}
+            <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
+              <div className="h-full rounded-full bg-sky-500" style={{ width: `${progress}%` }} />
+            </div>
+            <div className="mt-1 flex flex-wrap justify-between gap-x-3 text-sm text-slate-600 dark:text-slate-400">
+              <span className="inline-flex items-center gap-1">
+                {session.state === "paused" ? <Pause className="size-3.5" aria-label="Paused" /> : <Play className="size-3.5" aria-label="Playing" />}
+                {formatTime(session.positionSeconds)} / {formatTime(session.durationSeconds)}
+              </span>
+              {eta && <span>Ends {eta}</span>}
+            </div>
+          </div>
+        </div>
+        <dl className="divide-y divide-slate-200 px-4 pb-4 text-sm dark:divide-slate-800">
+          <DetailRow label="User">{session.user}</DetailRow>
+          {server && <DetailRow label="Server">{server.name}</DetailRow>}
+          {session.player.product && <DetailRow label="Product">{withVersion(session.player.product, session.player.version)}</DetailRow>}
+          {session.player.platform && <DetailRow label="Platform">{[session.player.platform, session.player.platformVersion].filter(Boolean).join(" ")}</DetailRow>}
+          {session.player.name && <DetailRow label="Player">{session.player.name}</DetailRow>}
+          {quality && <DetailRow label="Quality">{quality}</DetailRow>}
+          <DetailRow label="Stream">
+            <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${decisionStyle[session.decision].className}`}>{streamLabel(session)}</span>
+            {session.hardwareTranscode && <span className="ml-2 text-xs text-violet-700 dark:text-violet-300">Hardware</span>}
+          </DetailRow>
+          {container && <DetailRow label="Container">{container}</DetailRow>}
+          {session.video?.source && <DetailRow label="Video"><TrackValue track={session.video} /></DetailRow>}
+          {session.audio?.source && <DetailRow label="Audio"><TrackValue track={session.audio} /></DetailRow>}
+          {session.subtitles?.source && (
+            <DetailRow label="Subtitles">
+              {session.subtitles.source}
+              {session.subtitles.language && `, ${session.subtitles.language}`}
+              {session.subtitles.output && <span className="text-amber-700 dark:text-amber-300"> ({session.subtitles.output.toLowerCase()})</span>}
+            </DetailRow>
+          )}
+          {(session.player.address || session.player.local !== undefined) && (
+            <DetailRow label="Location">
+              <span className="inline-flex items-center gap-1.5">
+                {session.player.local ? <Wifi className="size-4 text-slate-500" aria-hidden="true" /> : <Globe className="size-4 text-slate-500" aria-hidden="true" />}
+                <span className="font-mono">{session.player.address ?? ""}</span>
+                <span className="text-slate-500">{session.player.local === true ? "on your network" : session.player.local === false ? "remote" : ""}</span>
+              </span>
+            </DetailRow>
+          )}
+          {session.bitrateKbps !== undefined && <DetailRow label="Bandwidth">{formatBitrate(session.bitrateKbps)}</DetailRow>}
+          {(session.player.secure !== undefined || session.player.relayed) && (
+            <DetailRow label="Connection">
+              <span className="inline-flex items-center gap-1.5">
+                {session.player.secure ? <Lock className="size-4 text-emerald-600 dark:text-emerald-400" aria-hidden="true" /> : <LockOpen className="size-4 text-amber-600 dark:text-amber-400" aria-hidden="true" />}
+                {session.player.secure ? "Secure connection" : "Not encrypted"}
+                {session.player.relayed && <span className="text-amber-700 dark:text-amber-300"> · through Plex relay</span>}
+              </span>
+            </DetailRow>
+          )}
+          {session.startedAt && (
+            <DetailRow label="Started">{new Date(session.startedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</DetailRow>
+          )}
+        </dl>
+      </div>
+    </div>
+  );
+}
+
+function ServerSessions({ server, sessions, problem, showName, onOpen }: {
+  server: ServerStatus;
+  sessions: NowPlayingSession[];
+  problem?: string;
+  showName: boolean;
+  onOpen: (id: string) => void;
+}) {
   const totalBitrate = sessions.reduce((sum, session) => sum + (session.bitrateKbps ?? 0), 0);
   const transcodes = sessions.filter((session) => session.decision === "transcode").length;
   return (
@@ -203,7 +370,7 @@ function ServerSessions({ server, sessions, problem, showName }: { server: Serve
       {sessions.length > 0 && (
         <div className="grid gap-3 md:grid-cols-2 2xl:grid-cols-3">
           {sessions.map((session) => (
-            <SessionCard key={session.id} session={session} />
+            <SessionCard key={session.id} session={session} onOpen={() => onOpen(session.id)} />
           ))}
         </div>
       )}
@@ -216,6 +383,8 @@ export function NowPlayingPage() {
   const active = useActiveServer(servers.data?.servers);
   const activity = useActivity();
   const [showAll, setShowAll] = useState(false);
+  const [openID, setOpenID] = useState<string | null>(null);
+  const closeDetails = useCallback(() => setOpenID(null), []);
   const byServer = new Map((activity.data?.servers ?? []).map((entry) => [entry.serverID, entry]));
   const list = servers.data?.servers ?? [];
 
@@ -231,6 +400,9 @@ export function NowPlayingPage() {
   }
 
   const shown = showAll ? list : active ? [active] : [];
+  const openSession = openID
+    ? (activity.data?.servers ?? []).flatMap((entry) => entry.sessions).find((session) => session.id === openID)
+    : undefined;
   const others = list.filter((server) => server.id !== active?.id);
   const otherStreams = others.reduce((sum, server) => sum + (byServer.get(server.id)?.sessions.length ?? 0), 0);
 
@@ -260,14 +432,15 @@ export function NowPlayingPage() {
       </PageTitle>
       {shown.map((server) => {
         const entry = byServer.get(server.id);
-        return <ServerSessions key={server.id} server={server} sessions={entry?.sessions ?? []} problem={entry?.problem} showName={showAll} />;
+        return <ServerSessions key={server.id} server={server} sessions={entry?.sessions ?? []} problem={entry?.problem} showName={showAll} onOpen={setOpenID} />;
       })}
       {!showAll && otherStreams > 0 && (
         <button onClick={() => setShowAll(true)} className="min-h-11 text-sm font-medium text-sky-600 dark:text-sky-400">
           {otherStreams} more {otherStreams === 1 ? "stream" : "streams"} on your other servers
         </button>
       )}
-      <p className="text-xs text-slate-500">Updates every few seconds while something plays.</p>
+      <p className="text-xs text-slate-500">Updates every few seconds while something plays. Tap a stream for its details.</p>
+      {openSession && <SessionDetails session={openSession} server={list.find((server) => server.id === openSession.serverID)} onClose={closeDetails} />}
     </div>
   );
 }

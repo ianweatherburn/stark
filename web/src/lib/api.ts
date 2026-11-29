@@ -68,6 +68,9 @@ export interface Track {
   source?: string;
   output?: string;
   transcoding: boolean;
+  language?: string;
+  hardwareDecode?: boolean;
+  hardwareEncode?: boolean;
 }
 
 export type PlaybackState = "playing" | "paused" | "buffering";
@@ -83,15 +86,27 @@ export interface NowPlayingSession {
   state: PlaybackState;
   positionSeconds?: number;
   durationSeconds?: number;
-  player: { name?: string; product?: string; platform?: string; address?: string; local?: boolean };
+  player: {
+    name?: string;
+    product?: string;
+    version?: string;
+    platform?: string;
+    platformVersion?: string;
+    address?: string;
+    local?: boolean;
+    secure?: boolean;
+    relayed?: boolean;
+  };
   decision: PlaybackDecision;
   video?: Track;
   audio?: Track;
   container?: Track;
+  subtitles?: Track;
   bitrateKbps?: number;
   location?: string;
   transcodeSpeed?: number;
   hardwareTranscode?: boolean;
+  throttled?: boolean;
   posterPath?: string;
   startedAt?: string;
 }
