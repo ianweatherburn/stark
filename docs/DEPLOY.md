@@ -23,7 +23,8 @@ docker build \
   -t stark:latest .
 ```
 
-The build arguments are optional. They make the About page show exactly which build you run.
+The build arguments are optional. They make the About page show exactly which build you run. With
+`docker compose build`, set `STARK_COMMIT` and `STARK_BUILD_DATE` in `.env` instead.
 
 ## 2. Create the secret key
 
@@ -44,22 +45,29 @@ credentials. Supplying the key separately avoids that.
 
 ## 3. Start Stark
 
-Copy `docker-compose.example.yml` to `docker-compose.yml` and adjust it:
+Copy the Compose file and the settings file:
 
 ```sh
 cp docker-compose.example.yml docker-compose.yml
+cp .env.example .env
 ```
 
 ### Port and user
 
-Set these in a `.env` file next to `docker-compose.yml`. Compose reads it automatically, and git
-ignores it.
+Settings go in a `.env` file next to `docker-compose.yml`. Start from the documented example; Compose
+reads `.env` automatically, and git ignores it:
 
 ```sh
-# .env
+cp .env.example .env
+```
+
+The ones most installs change:
+
+```sh
 STARK_HOST_PORT=8080   # the port you open in the browser: http://<server>:8080
 STARK_UID=1000         # user that runs Stark
 STARK_GID=1000         # that user's group
+TZ=Africa/Johannesburg
 ```
 
 - **Port.** Change `STARK_HOST_PORT` if 8080 is taken on your server. `STARK_PORT` is the port
@@ -164,6 +172,8 @@ in another Compose project, put both containers on a shared Docker network inste
 commented `networks` lines in `docker-compose.example.yml`).
 
 ## Settings
+
+All of these except the secret key can be set in `.env` (see `.env.example`).
 
 | Variable | Default | What it does |
 |---|---|---|

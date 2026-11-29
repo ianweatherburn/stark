@@ -1,15 +1,11 @@
-# Example Docker Compose setup for Stark. Copy it to docker-compose.yml and adjust.
-# See docs/DEPLOY.md for every setting.
+# Example Docker Compose setup for Stark. Copy it to docker-compose.yml, and copy
+# .env.example to .env for the settings (port, user, time zone, Apprise and so on):
 #
-# Port and user are set with variables. Put them in a .env file next to docker-compose.yml
-# (Compose reads it automatically), or edit the defaults after ":-" below:
+#   cp docker-compose.example.yml docker-compose.yml
+#   cp .env.example .env
 #
-#   STARK_HOST_PORT=8080   # port on your server that you open in the browser
-#   STARK_PORT=8080        # port Stark listens on inside the container (rarely needs changing)
-#   STARK_UID=1000         # user that runs Stark and owns ./config and the key file
-#   STARK_GID=1000         # that user's group
-#
-# Find your own IDs with: id -u && id -g
+# Every ${...:-default} below falls back to its default when .env doesn't set it.
+# See docs/DEPLOY.md for details.
 
 services:
   stark:
@@ -28,15 +24,13 @@ services:
       - ./config:/config
     environment:
       STARK_PORT: ${STARK_PORT:-8080}
-      # Encrypts stored Plex tokens and Silo keys. Generate one with: openssl rand -base64 32
-      # The file must be readable by STARK_UID. Never lose it.
+      STARK_LOG_LEVEL: ${STARK_LOG_LEVEL:-info}
+      STARK_APPRISE_URL: ${STARK_APPRISE_URL:-}
+      STARK_PUBLIC_ORIGIN: ${STARK_PUBLIC_ORIGIN:-}
+      STARK_COOKIE_SECURE: ${STARK_COOKIE_SECURE:-false}
+      TZ: ${TZ:-UTC}
+      # Encrypts stored Plex tokens and Silo keys; kept in a file, not in .env.
       STARK_SECRET_KEY_FILE: /run/secrets/stark_secret_key
-      # Optional. Turns on Apprise notifications (see docs/DEPLOY.md).
-      # STARK_APPRISE_URL: http://apprise:8000
-      # Set both when Stark sits behind an HTTPS reverse proxy.
-      # STARK_PUBLIC_ORIGIN: https://stark.example.com
-      # STARK_COOKIE_SECURE: "true"
-      TZ: Africa/Johannesburg
     secrets:
       - stark_secret_key
     # Join the network your Apprise container is on, if you use Apprise.
