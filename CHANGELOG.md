@@ -35,6 +35,9 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
   its card. Stark shows it everywhere the server appears, with the server's own name on its card.
   Without one, Stark uses the server's own name as before.
 
+- PNG app icons alongside the SVG one, so the Stark logo shows as the browser tab icon everywhere and
+  on the iPhone and iPad home screen (iOS doesn't use SVG icons).
+
 ### Changed
 
 - Now Playing is the first page. Servers moved to its own tab, and on phones About and Changelog are
