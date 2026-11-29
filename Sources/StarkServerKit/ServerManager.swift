@@ -20,6 +20,8 @@ struct ServerDetails: Codable, Sendable {
     var accountName: String?
     var hasPlexPass: Bool?
     var siloBuild: String?
+    /// Addresses the person entered for a Plex server, probed before the ones plex.tv reports.
+    var manualConnections: [ServerConnection]?
 }
 
 struct StoredServer: Sendable {
@@ -30,6 +32,13 @@ struct StoredServer: Sendable {
     var connections: [ServerConnection]
     var credentialSealed: String
     var details: ServerDetails
+
+    /// Everything to probe: addresses the person entered first, then the reported ones.
+    var probeCandidates: [ServerConnection] {
+        let manual = details.manualConnections ?? []
+        let manualURLs = Set(manual.map(\.url))
+        return manual + connections.filter { !manualURLs.contains($0.url) }
+    }
 }
 
 /// A problem a person can act on, returned to the web app as a 4xx with this message.
@@ -116,7 +125,7 @@ actor ServerManager {
 
     // MARK: Adding servers
 
-    func addPlex(resource: PlexResource, accountToken: String, account: PlexAccount) async throws -> ServerStatus {
+    func addPlex(resource: PlexResource, accountToken: String, account: PlexAccount, manualAddress: String? = nil) async throws -> ServerStatus {
         guard resource.owned == true else {
             throw UserFacingError(status: 400, message: "\(resource.name) is shared with this Plex account, not owned by it. Stark needs the server owner's account to read activity, logs and statistics.")
         }
@@ -124,17 +133,79 @@ actor ServerManager {
             throw UserFacingError(status: 409, message: "\(resource.name) is already added to Stark (id \(existing)).")
         }
         let credential = PlexCredential(serverToken: resource.accessToken ?? accountToken, accountToken: accountToken)
+        let reported = PlexConnectionPlanner.candidates(for: resource)
+        var manual: [ServerConnection]?
+        if let manualAddress, !manualAddress.trimmingCharacters(in: .whitespaces).isEmpty {
+            manual = try await verifiedManualConnections(
+                manualAddress, known: reported, token: credential.serverToken,
+                machineIdentifier: resource.clientIdentifier, serverName: resource.name
+            )
+        }
         let server = StoredServer(
             id: UUID().uuidString.lowercased(),
             kind: .plex,
             name: resource.name,
             remoteID: resource.clientIdentifier,
-            connections: PlexConnectionPlanner.candidates(for: resource),
+            connections: reported,
             credentialSealed: try secrets.seal(json: credential),
-            details: ServerDetails(accountName: account.displayName, hasPlexPass: account.hasPlexPass)
+            details: ServerDetails(accountName: account.displayName, hasPlexPass: account.hasPlexPass, manualConnections: manual)
         )
         try await insert(server)
         return await refresh(server)
+    }
+
+    /// Sets or clears the address the person entered for a Plex server. Checks that the right
+    /// server answers there before saving.
+    func setPlexAddress(id: String, address: String?) async throws -> ServerStatus? {
+        guard var server = try await server(id: id) else { return nil }
+        guard server.kind == .plex else {
+            throw UserFacingError(status: 400, message: "Only Plex servers take an extra address. To change a Silo address, remove the server and add it again.")
+        }
+        guard let credential = try? secrets.open(json: PlexCredential.self, from: server.credentialSealed) else {
+            throw UserFacingError(status: 400, message: "Stored credentials could not be decrypted. Was STARK_SECRET_KEY changed?")
+        }
+        if let address, !address.trimmingCharacters(in: .whitespaces).isEmpty {
+            server.details.manualConnections = try await verifiedManualConnections(
+                address, known: server.connections, token: credential.serverToken,
+                machineIdentifier: server.remoteID, serverName: server.name
+            )
+        } else {
+            server.details.manualConnections = nil
+        }
+        let details = String(decoding: try JSONEncoder().encode(server.details), as: UTF8.self)
+        try await database.query("UPDATE servers SET details_json = ? WHERE id = ?", [.text(details), .text(id)])
+        return await refresh(server)
+    }
+
+    /// Parses a typed Plex address and confirms this Plex server answers there with the token.
+    private func verifiedManualConnections(
+        _ address: String, known: [ServerConnection], token: String, machineIdentifier: String?, serverName: String
+    ) async throws -> [ServerConnection] {
+        let url: URL
+        do {
+            url = try PlexManualAddress.url(from: address)
+        } catch {
+            throw UserFacingError(status: 400, message: String(describing: error))
+        }
+        let candidates = PlexManualAddress.connections(for: url, scope: Self.scope(for: url), knownConnections: known)
+        let transport = self.transport, identity = self.plexIdentity
+        let result = await ConnectionProber.probe(candidates) { connection in
+            let client = PlexMediaServerClient(transport: transport, identity: identity, baseURL: connection.url, token: token)
+            let found = try await client.identityCheck()
+            if let machineIdentifier, found.machineIdentifier != machineIdentifier {
+                throw ServerClientError.invalidResponse("a different Plex server answered at this address")
+            }
+            try await client.verifyToken()
+        }
+        guard result.best != nil else {
+            let details = result.probes.map { "\($0.connection.url.absoluteString): \($0.failure ?? "no answer")" }.joined(separator: "; ")
+            throw UserFacingError(status: 400, message: """
+            Stark couldn't reach \(serverName) at \(url.absoluteString). Check the address and port (Plex uses 32400 unless you changed it), \
+            and that the Stark container can reach it. If Plex is set to require secure connections, set it to "Preferred". Detail: \(details)
+            """)
+        }
+        // Keep every candidate; the prober picks whichever answers best on each check.
+        return candidates
     }
 
     /// Verifies a Silo address and admin API key, then stores them.
@@ -239,7 +310,8 @@ actor ServerManager {
             return status
         }
         let transport = self.transport, identity = self.plexIdentity, expected = server.remoteID
-        let result = await ConnectionProber.probe(server.connections) { connection in
+        let candidates = server.probeCandidates
+        let result = await ConnectionProber.probe(candidates) { connection in
             let client = PlexMediaServerClient(transport: transport, identity: identity, baseURL: connection.url, token: credential.serverToken)
             let found = try await client.identityCheck()
             if let expected, found.machineIdentifier != expected {
@@ -249,7 +321,7 @@ actor ServerManager {
         status.probes = result.probes
         guard let best = result.best else {
             status.health = .offline
-            status.message = "No connection answered. Stark tried \(server.connections.count) addresses."
+            status.message = "No connection answered. Stark tried \(candidates.count) addresses. You can enter the server's address on your network with Set address."
             return status
         }
         status.activeConnection = best.connection
@@ -260,7 +332,7 @@ actor ServerManager {
             try await client.verifyToken()
             status.health = best.connection.scope == .relay ? .degraded : .online
             if best.connection.scope == .relay {
-                status.message = "Connected through Plex relay, which limits bandwidth. Stark could not reach the server directly."
+                status.message = "Connected through Plex relay, which limits bandwidth. Stark could not reach the server directly. Use Set address to enter the server's IP address and port on your network."
             }
         } catch ServerClientError.unauthorized {
             status.health = .unauthorized

@@ -5,6 +5,7 @@ import { api } from "../lib/api";
 import { setActiveServer, useActiveServer, useServers } from "../lib/hooks";
 import { kindLabel } from "../lib/labels";
 import { ConnectionBadge, HealthIcon, KindMark } from "./ServerBits";
+import { ThemeCycleButton } from "./ThemePicker";
 
 const navItems = [
   { to: "/", label: "Servers", icon: Server, end: true },
@@ -93,6 +94,7 @@ export function Layout() {
             ) : (
               <span className="flex-1 text-base font-semibold">No server connected</span>
             )}
+            <ThemeCycleButton />
           </div>
           {active && (
             <div className="mt-2 sm:hidden">

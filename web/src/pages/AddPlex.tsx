@@ -140,8 +140,9 @@ function ChooseServer({ signInId, onRestart }: { signInId: string; onRestart: ()
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const choices = useQuery({ queryKey: ["plexServers", signInId], queryFn: () => api.plexServers(signInId), gcTime: 0 });
+  const [address, setAddress] = useState("");
   const add = useMutation({
-    mutationFn: (clientIdentifier: string) => api.addPlexServer(signInId, clientIdentifier),
+    mutationFn: (clientIdentifier: string) => api.addPlexServer(signInId, clientIdentifier, address.trim() || undefined),
     onSuccess: async (result) => {
       setActiveServer(result.server.id);
       await queryClient.invalidateQueries({ queryKey: ["servers"] });
@@ -173,6 +174,18 @@ function ChooseServer({ signInId, onRestart }: { signInId: string; onRestart: ()
         </p>
       )}
       {servers.length === 0 && <p className="text-sm text-slate-600 dark:text-slate-400">No Plex servers were found on this account.</p>}
+      {servers.length > 0 && (
+        <Field
+          label="Server address on your network (optional)"
+          value={address}
+          onChange={(event) => setAddress(event.target.value)}
+          placeholder="192.168.1.50:32400"
+          autoCapitalize="none"
+          spellCheck={false}
+          inputMode="url"
+          hint="Fill this in if Stark would otherwise end up on Plex's relay, which is common when Plex runs in Docker. Enter the IP address or host name Stark can reach Plex at, and the port (32400 by default). Stark checks it before adding the server."
+        />
+      )}
       <ul className="space-y-3">
         {servers.map((server) => {
           const disabled = !server.owned || server.alreadyAdded || add.isPending;
@@ -203,8 +216,8 @@ function ChooseServer({ signInId, onRestart }: { signInId: string; onRestart: ()
       </ul>
       <ErrorText error={add.error} />
       <p className="text-xs text-slate-500">
-        Stark tries your server's local addresses first, then remote ones, and uses Plex's relay only if nothing else answers. Its card shows which
-        one it picked.
+        Stark tries the address you entered first, then your server's local and remote addresses, and uses Plex's relay only if nothing else
+        answers. Its card shows which one it picked, and you can change the address there later.
       </p>
     </div>
   );

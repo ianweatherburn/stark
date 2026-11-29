@@ -123,8 +123,16 @@ Then pick a server. Stark needs a server you own, because monitoring uses the ow
 
 Stark tries the server's local addresses first, then its remote addresses, and uses Plex's relay
 only when nothing else answers. Each server card shows which one it picked and how quick it was.
-If Stark ends up on relay, check that the Stark container can reach the Plex server's LAN address
-and port 32400.
+
+**Plex in Docker, or Stark stuck on relay.** Plex in a Docker container often reports its internal
+container address (such as `172.17.0.2`) to plex.tv, which Stark can't reach, so Stark falls back to
+relay. Give Stark the address yourself: when adding the server, fill in **Server address on your
+network**, or later choose **Set address** on the server card. Enter the IP address or host name of
+the machine running Plex and its port, for example `192.168.1.50:32400`. Stark checks that this Plex
+server answers there before saving, and the card then shows "Your address" as the connection.
+If Plex's **Secure connections** setting is **Required**, Stark uses the server's secure
+`plex.direct` name for that address instead; if that is blocked by your router's DNS rebinding
+protection, set Secure connections to **Preferred**.
 
 **Plex Pass.** Without Plex Pass, Stark still shows what's playing, history and logs. Stopping
 streams, messaging viewers, and CPU and bandwidth statistics need Plex Pass, and the server card

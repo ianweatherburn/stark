@@ -3,13 +3,10 @@ import { createRoot } from "react-dom/client";
 import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter } from "react-router";
 import { App } from "./App";
+import { startTheme } from "./lib/theme";
 import "./index.css";
 
-// Follow the system appearance. Tailwind's dark variant keys off the class on <html>.
-const media = window.matchMedia("(prefers-color-scheme: dark)");
-const applyTheme = () => document.documentElement.classList.toggle("dark", media.matches);
-applyTheme();
-media.addEventListener("change", applyTheme);
+startTheme();
 
 // A 401 from any call means the session ended (expired, revoked or signed out elsewhere). Marking
 // the person signed out makes the auth gate send them to the sign-in page.

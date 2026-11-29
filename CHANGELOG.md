@@ -33,6 +33,12 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
   deployment, so they can't be committed by mistake.
 - The Compose example takes its settings (ports, user and group IDs, time zone, log level, Apprise,
   reverse proxy) from a `.env` file, documented in `.env.example`.
+- Light, dark and auto appearance, chosen in Settings or with the header button. Auto follows the
+  device. The choice is remembered per browser and applied before the page draws.
+- Enter a Plex server's address on your network (such as `192.168.1.50:32400`) when adding it or
+  later with Set address. Stark checks the right server answers there, prefers that address, and
+  also tries the server's secure `plex.direct` name for it. This avoids relay when Plex runs in
+  Docker and reports an address Stark can't reach.
 
 ### Fixed
 

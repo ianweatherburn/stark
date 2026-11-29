@@ -232,6 +232,14 @@ private func addServerRoutes(_ group: RouterGroup<StarkRequestContext>, _ servic
         return ServerResponse(server: status)
     }
 
+    group.put("servers/{id}/address") { request, context in
+        let id = try context.parameters.require("id")
+        let body = try await request.decode(as: SetServerAddressRequest.self, context: context)
+        guard let status = try await services.servers.setPlexAddress(id: id, address: body.address) else { throw HTTPError(.notFound) }
+        await services.audit.record("server.address_changed", detail: id, ip: context.clientIP)
+        return ServerResponse(server: status)
+    }
+
     group.delete("servers/{id}") { _, context -> Response in
         let id = try context.parameters.require("id")
         guard try await services.servers.remove(id: id) else { throw HTTPError(.notFound) }
@@ -330,7 +338,7 @@ private func addPlexRoutes(_ group: RouterGroup<StarkRequestContext>, _ services
         guard let resource = try await plexTV.servers(token: token).first(where: { $0.clientIdentifier == body.clientIdentifier }) else {
             throw HTTPError(.notFound, message: "That server is no longer on this Plex account.")
         }
-        let status = try await services.servers.addPlex(resource: resource, accountToken: token, account: signIn.account)
+        let status = try await services.servers.addPlex(resource: resource, accountToken: token, account: signIn.account, manualAddress: body.address)
         await services.audit.record("server.added", detail: "plex \(resource.name)", ip: context.clientIP)
         var response = try ServerResponse(server: status).response(from: request, context: context)
         response.status = .created

@@ -97,6 +97,13 @@ struct PlexServerChoicesResponse: ResponseCodable {
 
 struct AddPlexServerRequest: Decodable {
     var clientIdentifier: String
+    /// Optional address on the person's network, such as `192.168.1.50:32400`.
+    var address: String?
+}
+
+struct SetServerAddressRequest: Decodable {
+    /// Address to use, or nil or empty to clear it.
+    var address: String?
 }
 
 struct AddSiloServerRequest: Decodable {

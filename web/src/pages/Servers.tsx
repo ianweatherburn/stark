@@ -1,10 +1,11 @@
 import { Link } from "react-router";
+import { useState, type FormEvent } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Check, Minus, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { Check, MapPin, Minus, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { api, type ServerStatus } from "../lib/api";
 import { setActiveServer, useActiveServer, useServers } from "../lib/hooks";
 import { capabilityLabel, healthLabel, kindLabel, requirementLabel, scopeLabel } from "../lib/labels";
-import { Button, Card, ErrorText, PageTitle } from "../components/Form";
+import { Button, Card, ErrorText, Field, PageTitle } from "../components/Form";
 import { ConnectionBadge, HealthIcon, KindMark } from "../components/ServerBits";
 
 function AddButtons() {
@@ -20,7 +21,58 @@ function AddButtons() {
   );
 }
 
+/// Lets the person give Stark the Plex server's address on their network, so it doesn't fall
+/// back to relay (common when Plex runs in Docker and reports an address Stark can't reach).
+function PlexAddressForm({ server, onDone }: { server: ServerStatus; onDone: () => void }) {
+  const queryClient = useQueryClient();
+  const current = server.probes.find((probe) => probe.connection.manual && probe.connection.url.startsWith("http:"))?.connection.url
+    ?? server.probes.find((probe) => probe.connection.manual)?.connection.url;
+  const [address, setAddress] = useState(current ?? "");
+  const save = useMutation({
+    mutationFn: (value: string | null) => api.setServerAddress(server.id, value),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["servers"] });
+      onDone();
+    },
+  });
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    save.mutate(address.trim() || null);
+  }
+
+  return (
+    <form onSubmit={submit} className="mt-4 space-y-3 rounded-lg border border-slate-200 p-3 dark:border-slate-800">
+      <Field
+        label="Address on your network"
+        value={address}
+        onChange={(event) => setAddress(event.target.value)}
+        placeholder="192.168.1.50:32400"
+        autoCapitalize="none"
+        spellCheck={false}
+        inputMode="url"
+        hint="The IP address or host name Stark can reach Plex at, with the port (32400 by default). Stark checks that this server answers there before saving."
+      />
+      <ErrorText error={save.error} />
+      <div className="flex flex-wrap gap-2">
+        <Button type="submit" disabled={save.isPending}>
+          {save.isPending ? "Checking…" : "Save address"}
+        </Button>
+        {current && (
+          <Button type="button" variant="secondary" disabled={save.isPending} onClick={() => save.mutate(null)}>
+            Remove address
+          </Button>
+        )}
+        <Button type="button" variant="secondary" onClick={onDone}>
+          Cancel
+        </Button>
+      </div>
+    </form>
+  );
+}
+
 function ServerCard({ server, active }: { server: ServerStatus; active: boolean }) {
+  const [editingAddress, setEditingAddress] = useState(false);
   const queryClient = useQueryClient();
   const refresh = useMutation({
     mutationFn: () => api.refreshServer(server.id),
@@ -99,7 +151,9 @@ function ServerCard({ server, active }: { server: ServerStatus; active: boolean 
           <ul className="mt-2 space-y-1.5">
             {server.probes.map((probe) => (
               <li key={probe.connection.url} className="flex flex-wrap items-baseline gap-x-2 break-all">
-                <span className="font-medium">{scopeLabel[probe.connection.scope]}</span>
+                <span className="font-medium">
+                  {probe.connection.manual ? "Your address" : scopeLabel[probe.connection.scope]}
+                </span>
                 <code className="text-xs text-slate-600 dark:text-slate-400">{probe.connection.url}</code>
                 <span className={probe.latencyMilliseconds !== undefined ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"}>
                   {probe.latencyMilliseconds !== undefined ? `${probe.latencyMilliseconds} ms` : probe.failure ?? "Failed"}
@@ -110,12 +164,19 @@ function ServerCard({ server, active }: { server: ServerStatus; active: boolean 
         </details>
       )}
 
+      {editingAddress && <PlexAddressForm server={server} onDone={() => setEditingAddress(false)} />}
+
       <ErrorText error={refresh.error ?? remove.error} />
 
       <div className="mt-4 flex flex-wrap gap-2">
         {!active && (
           <Button variant="secondary" onClick={() => setActiveServer(server.id)}>
             Make active
+          </Button>
+        )}
+        {server.kind === "plex" && !editingAddress && (
+          <Button variant="secondary" onClick={() => setEditingAddress(true)}>
+            <MapPin className="size-4" aria-hidden="true" /> Set address
           </Button>
         )}
         <Button variant="secondary" onClick={() => refresh.mutate()} disabled={refresh.isPending}>

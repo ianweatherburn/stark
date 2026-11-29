@@ -38,10 +38,13 @@ public enum ConnectionScope: String, Codable, Sendable, Comparable {
 public struct ServerConnection: Codable, Sendable, Hashable {
     public var url: URL
     public var scope: ConnectionScope
+    /// True for an address the person typed in, rather than one the server or plex.tv reported.
+    public var manual: Bool?
 
-    public init(url: URL, scope: ConnectionScope) {
+    public init(url: URL, scope: ConnectionScope, manual: Bool? = nil) {
         self.url = url
         self.scope = scope
+        self.manual = manual
     }
 }
 

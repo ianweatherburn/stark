@@ -9,6 +9,8 @@ export type CapabilityRequirement = "plexPass" | "adminCredential" | "notSupport
 export interface ServerConnection {
   url: string;
   scope: ConnectionScope;
+  /** True for an address the person entered. */
+  manual?: boolean;
 }
 
 export interface ConnectionProbe {
@@ -115,8 +117,10 @@ export const api = {
     request<{ account: { name: string; hasPlexPass: boolean }; servers: PlexServerChoice[] }>(
       "GET", `/api/plex/signins/${encodeURIComponent(signInId)}/servers`,
     ),
-  addPlexServer: (signInId: string, clientIdentifier: string) =>
-    request<{ server: ServerStatus }>("POST", `/api/plex/signins/${encodeURIComponent(signInId)}/servers`, { clientIdentifier }),
+  addPlexServer: (signInId: string, clientIdentifier: string, address?: string) =>
+    request<{ server: ServerStatus }>("POST", `/api/plex/signins/${encodeURIComponent(signInId)}/servers`, { clientIdentifier, address }),
+  setServerAddress: (id: string, address: string | null) =>
+    request<{ server: ServerStatus }>("PUT", `/api/servers/${encodeURIComponent(id)}/address`, { address }),
 
   addSiloServer: (url: string, apiKey: string, name?: string) =>
     request<{ server: ServerStatus }>("POST", "/api/silo/servers", { url, apiKey, name }),

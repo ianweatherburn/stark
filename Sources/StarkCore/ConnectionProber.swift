@@ -43,6 +43,9 @@ public enum ConnectionProber {
                 if lhs.connection.scope != rhs.connection.scope {
                     return lhs.connection.scope < rhs.connection.scope
                 }
+                // Within a scope, an address the person entered wins over reported ones.
+                let lhsManual = lhs.connection.manual ?? false, rhsManual = rhs.connection.manual ?? false
+                if lhsManual != rhsManual { return lhsManual }
                 return (lhs.latencyMilliseconds ?? .max) < (rhs.latencyMilliseconds ?? .max)
             }
     }

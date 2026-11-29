@@ -3,6 +3,7 @@ import { useNavigate } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../lib/api";
 import { Button, Card, ErrorText, Field, PageTitle } from "../components/Form";
+import { ThemePicker } from "../components/ThemePicker";
 
 export function SettingsPage() {
   const me = useQuery({ queryKey: ["me"], queryFn: api.me });
@@ -50,6 +51,11 @@ export function SettingsPage() {
         <Button variant="secondary" onClick={signOut} className="mt-3">
           Sign out
         </Button>
+      </Card>
+      <Card>
+        <h2 className="text-base font-semibold">Appearance</h2>
+        <p className="mt-1 mb-3 text-sm text-slate-600 dark:text-slate-400">Auto follows your device's light or dark setting. Saved for this browser.</p>
+        <ThemePicker />
       </Card>
       <Card>
         <h2 className="mb-3 text-base font-semibold">Change password</h2>
