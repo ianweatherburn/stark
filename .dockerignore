@@ -1,0 +1,12 @@
+.build
+.swiftpm
+.git
+web/node_modules
+web/dist
+config
+*.sqlite*
+.env
+secret.key
+stark_secret_key.txt
+docker-compose.yml
+apprise-config

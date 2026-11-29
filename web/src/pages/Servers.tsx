@@ -1,0 +1,222 @@
+import { Link } from "react-router";
+import { useState, type FormEvent } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { Check, MapPin, Minus, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { api, type ServerStatus } from "../lib/api";
+import { setActiveServer, useActiveServer, useServers } from "../lib/hooks";
+import { capabilityLabel, healthLabel, kindLabel, requirementLabel, scopeLabel } from "../lib/labels";
+import { Button, Card, ErrorText, Field, PageTitle } from "../components/Form";
+import { ConnectionBadge, HealthIcon, KindMark } from "../components/ServerBits";
+
+function AddButtons() {
+  return (
+    <div className="flex flex-wrap gap-2">
+      <Link to="/servers/add/plex" className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-amber-400 px-4 text-sm font-semibold text-slate-950 hover:bg-amber-300">
+        <Plus className="size-4" aria-hidden="true" /> Add Plex
+      </Link>
+      <Link to="/servers/add/silo" className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-sky-500 px-4 text-sm font-semibold text-slate-950 hover:bg-sky-400">
+        <Plus className="size-4" aria-hidden="true" /> Add Silo
+      </Link>
+    </div>
+  );
+}
+
+/// Lets the person give Stark the Plex server's address on their network, so it doesn't fall
+/// back to relay (common when Plex runs in Docker and reports an address Stark can't reach).
+function PlexAddressForm({ server, onDone }: { server: ServerStatus; onDone: () => void }) {
+  const queryClient = useQueryClient();
+  const current = server.probes.find((probe) => probe.connection.manual && probe.connection.url.startsWith("http:"))?.connection.url
+    ?? server.probes.find((probe) => probe.connection.manual)?.connection.url;
+  const [address, setAddress] = useState(current ?? "");
+  const save = useMutation({
+    mutationFn: (value: string | null) => api.setServerAddress(server.id, value),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["servers"] });
+      onDone();
+    },
+  });
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    save.mutate(address.trim() || null);
+  }
+
+  return (
+    <form onSubmit={submit} className="mt-4 space-y-3 rounded-lg border border-slate-200 p-3 dark:border-slate-800">
+      <Field
+        label="Address on your network"
+        value={address}
+        onChange={(event) => setAddress(event.target.value)}
+        placeholder="192.168.1.50:32400"
+        autoCapitalize="none"
+        spellCheck={false}
+        inputMode="url"
+        hint="The IP address or host name Stark can reach Plex at, with the port (32400 by default). Stark checks that this server answers there before saving."
+      />
+      <ErrorText error={save.error} />
+      <div className="flex flex-wrap gap-2">
+        <Button type="submit" disabled={save.isPending}>
+          {save.isPending ? "Checking…" : "Save address"}
+        </Button>
+        {current && (
+          <Button type="button" variant="secondary" disabled={save.isPending} onClick={() => save.mutate(null)}>
+            Remove address
+          </Button>
+        )}
+        <Button type="button" variant="secondary" onClick={onDone}>
+          Cancel
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+function ServerCard({ server, active }: { server: ServerStatus; active: boolean }) {
+  const [editingAddress, setEditingAddress] = useState(false);
+  const queryClient = useQueryClient();
+  const refresh = useMutation({
+    mutationFn: () => api.refreshServer(server.id),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["servers"] }),
+  });
+  const remove = useMutation({
+    mutationFn: () => api.removeServer(server.id),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["servers"] }),
+  });
+
+  function confirmRemove() {
+    // A native confirm is fine here: it blocks only this tab, and removal cannot be undone.
+    if (window.confirm(`Remove ${server.name} from Stark? Its stored credential is deleted.`)) remove.mutate();
+  }
+
+  const checked = server.checkedAt ? new Date(server.checkedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : null;
+
+  return (
+    <Card className={active ? "ring-2 ring-sky-500/60" : ""}>
+      <div className="flex items-start gap-3">
+        <KindMark kind={server.kind} className="size-10 text-base" />
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="truncate text-base font-semibold">{server.name}</h2>
+            {active && <span className="rounded-full bg-sky-100 px-2 py-0.5 text-xs font-medium text-sky-900 dark:bg-sky-500/20 dark:text-sky-200">Active</span>}
+          </div>
+          <p className="text-sm text-slate-600 dark:text-slate-400">
+            {kindLabel[server.kind]}
+            {server.version ? ` ${server.version}` : ""}
+          </p>
+          <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
+            <HealthIcon health={server.health} />
+            <span>{healthLabel[server.health]}</span>
+            <ConnectionBadge server={server} />
+            {checked && <span className="text-xs text-slate-500">Checked {checked}</span>}
+          </div>
+        </div>
+      </div>
+
+      {server.message && <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-500/10 dark:text-amber-200">{server.message}</p>}
+
+      {server.capabilities.length > 0 && (
+        <div className="mt-4">
+          <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">What Stark can do here</h3>
+          <ul className="grid gap-x-4 gap-y-1.5 sm:grid-cols-2">
+            {server.capabilities.map((capability) => (
+              <li key={capability.capability} className="flex items-start gap-2 text-sm">
+                {capability.available ? (
+                  <Check className="mt-0.5 size-4 shrink-0 text-emerald-500" aria-label="Available" />
+                ) : (
+                  <Minus className="mt-0.5 size-4 shrink-0 text-slate-400" aria-label="Unavailable" />
+                )}
+                <span className={capability.available ? "" : "text-slate-500"}>
+                  {capabilityLabel[capability.capability] ?? capability.capability}
+                  {!capability.available && capability.requirement && (
+                    <span
+                      className={`ml-2 rounded-full px-2 py-0.5 text-xs font-medium ${
+                        capability.requirement === "plexPass"
+                          ? "bg-amber-100 text-amber-900 dark:bg-amber-500/20 dark:text-amber-200"
+                          : "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300"
+                      }`}
+                    >
+                      {requirementLabel[capability.requirement]}
+                    </span>
+                  )}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {server.probes.length > 0 && (
+        <details className="mt-4 text-sm">
+          <summary className="cursor-pointer select-none py-1 font-medium text-slate-600 dark:text-slate-400">Connections tried ({server.probes.length})</summary>
+          <ul className="mt-2 space-y-1.5">
+            {server.probes.map((probe) => (
+              <li key={probe.connection.url} className="flex flex-wrap items-baseline gap-x-2 break-all">
+                <span className="font-medium">
+                  {probe.connection.manual ? "Your address" : scopeLabel[probe.connection.scope]}
+                </span>
+                <code className="text-xs text-slate-600 dark:text-slate-400">{probe.connection.url}</code>
+                <span className={probe.latencyMilliseconds !== undefined ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"}>
+                  {probe.latencyMilliseconds !== undefined ? `${probe.latencyMilliseconds} ms` : probe.failure ?? "Failed"}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+
+      {editingAddress && <PlexAddressForm server={server} onDone={() => setEditingAddress(false)} />}
+
+      <ErrorText error={refresh.error ?? remove.error} />
+
+      <div className="mt-4 flex flex-wrap gap-2">
+        {!active && (
+          <Button variant="secondary" onClick={() => setActiveServer(server.id)}>
+            Make active
+          </Button>
+        )}
+        {server.kind === "plex" && !editingAddress && (
+          <Button variant="secondary" onClick={() => setEditingAddress(true)}>
+            <MapPin className="size-4" aria-hidden="true" /> Set address
+          </Button>
+        )}
+        <Button variant="secondary" onClick={() => refresh.mutate()} disabled={refresh.isPending}>
+          <RefreshCw className={`size-4 ${refresh.isPending ? "animate-spin" : ""}`} aria-hidden="true" /> Check now
+        </Button>
+        <Button variant="danger" onClick={confirmRemove} disabled={remove.isPending}>
+          <Trash2 className="size-4" aria-hidden="true" /> Remove
+        </Button>
+      </div>
+    </Card>
+  );
+}
+
+export function ServersPage() {
+  const servers = useServers();
+  const active = useActiveServer(servers.data?.servers);
+  const list = servers.data?.servers ?? [];
+
+  return (
+    <div className="mx-auto max-w-5xl">
+      <PageTitle action={list.length > 0 ? <AddButtons /> : undefined}>Servers</PageTitle>
+      <ErrorText error={servers.error} />
+      {servers.isPending && <p className="text-sm text-slate-500">Loading servers…</p>}
+      {servers.isSuccess && list.length === 0 && (
+        <Card>
+          <h2 className="text-base font-semibold">Connect your first server</h2>
+          <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
+            Stark watches Plex and Silo servers. For Plex, sign in with your Plex account; Stark then connects to your server directly on your network
+            and only uses Plex's relay as a last resort. For Silo, you'll need an admin API key so Stark can read logs and CPU statistics.
+          </p>
+          <div className="mt-4">
+            <AddButtons />
+          </div>
+        </Card>
+      )}
+      <div className="grid gap-4 xl:grid-cols-2">
+        {list.map((server) => (
+          <ServerCard key={server.id} server={server} active={server.id === active?.id} />
+        ))}
+      </div>
+    </div>
+  );
+}

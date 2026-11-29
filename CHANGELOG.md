@@ -9,6 +9,43 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-11-29
+
 ### Added
 
 - Project documentation: README, roadmap, changelog, version file and decision records.
+- Swift server (Hummingbird 2, Swift 6.4) with shared StarkCore, PlexKit and SiloKit packages that a
+  future iOS app can reuse.
+- Owner account created with a one-time setup code from the container log, sign-in and sign-out,
+  password change, and 30-day sessions that end after 7 days without use.
+- Security basics: origin checks, a content security policy, `HttpOnly` and `SameSite=Strict`
+  cookies, sign-in lockout after repeated failures, an audit log, and encrypted storage of Plex
+  tokens and Silo keys.
+- Add a Plex server by signing in with Plex, a plex.tv/link code, or a Plex password. Stark prefers
+  local, then remote connections, and uses relay only as a last resort.
+- Add a Silo server with an unscoped admin API key. Stark checks the key can read admin routes and
+  logs before saving it.
+- Server cards show health, how Stark reaches each server and how fast, which features work, and
+  which ones need Plex Pass or an admin key. Status updates live and is re-checked every minute.
+- Web app for desktop, iPhone and iPad in portrait and landscape, with the active server always in
+  the header, plus About and Changelog pages showing the running version.
+- Docker image (non-root, with a health check), Compose example, deployment guide including
+  optional Apprise setup, and CI.
+- Git and Docker ignore the secret key file, `docker-compose.yml` and Apprise config created during
+  deployment, so they can't be committed by mistake.
+- The Compose example takes its settings (ports, user and group IDs, time zone, log level, Apprise,
+  reverse proxy) from a `.env` file, documented in `.env.example`.
+- Light, dark and auto appearance, chosen in Settings or with the header button. Auto follows the
+  device. The choice is remembered per browser and applied before the page draws.
+- Enter a Plex server's address on your network (such as `192.168.1.50:32400`) when adding it or
+  later with Set address. Stark checks the right server answers there, prefers that address, and
+  also tries the server's secure `plex.direct` name for it. This avoids relay when Plex runs in
+  Docker and reports an address Stark can't reach. The sign-in step says where to enter it.
+- A build number that goes up with every commit, shown with the version in the sidebar and on the
+  About page alongside the commit and build time. `scripts/deploy.sh` pulls, stamps the build and
+  restarts Stark in one step.
+
+### Fixed
+
+- Stark explains how to fix a data folder it can't write to (usually a `config` folder Docker
+  created as root), instead of crashing with a stack trace.

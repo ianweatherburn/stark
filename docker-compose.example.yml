@@ -1,0 +1,50 @@
+# Example Docker Compose setup for Stark. Copy it to docker-compose.yml, and copy
+# .env.example to .env for the settings (port, user, time zone, Apprise and so on):
+#
+#   cp docker-compose.example.yml docker-compose.yml
+#   cp .env.example .env
+#
+# Every ${...:-default} below falls back to its default when .env doesn't set it.
+# See docs/DEPLOY.md for details.
+
+services:
+  stark:
+    image: stark:latest
+    # Stark isn't on a registry: build from this folder instead of trying to pull. Each
+    # "docker compose up -d" rebuilds, so a "git pull" is picked up; unchanged steps come from cache.
+    pull_policy: build
+    build:
+      context: .
+      # Set by scripts/deploy.sh from git, so each build shows its own number on the About page.
+      args:
+        STARK_BUILD_NUMBER: ${STARK_BUILD_NUMBER:-}
+        STARK_COMMIT: ${STARK_COMMIT:-}
+        STARK_BUILD_DATE: ${STARK_BUILD_DATE:-}
+    container_name: stark
+    restart: unless-stopped
+    user: "${STARK_UID:-1000}:${STARK_GID:-1000}"
+    ports:
+      - "${STARK_HOST_PORT:-8080}:${STARK_PORT:-8080}"
+    volumes:
+      - ./config:/config
+    environment:
+      STARK_PORT: ${STARK_PORT:-8080}
+      STARK_LOG_LEVEL: ${STARK_LOG_LEVEL:-info}
+      STARK_APPRISE_URL: ${STARK_APPRISE_URL:-}
+      STARK_PUBLIC_ORIGIN: ${STARK_PUBLIC_ORIGIN:-}
+      STARK_COOKIE_SECURE: ${STARK_COOKIE_SECURE:-false}
+      TZ: ${TZ:-UTC}
+      # Encrypts stored Plex tokens and Silo keys; kept in a file, not in .env.
+      STARK_SECRET_KEY_FILE: /run/secrets/stark_secret_key
+    secrets:
+      - stark_secret_key
+    # Join the network your Apprise container is on, if you use Apprise.
+    # networks: [media]
+
+secrets:
+  stark_secret_key:
+    file: ./stark_secret_key.txt
+
+# networks:
+#   media:
+#     external: true

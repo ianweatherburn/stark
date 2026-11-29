@@ -1,0 +1,64 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  swift:
+    name: Swift build and tests
+    runs-on: ubuntu-24.04
+    container: swift:6.4.3-noble
+    steps:
+      - uses: actions/checkout@v4
+      - name: Cache SwiftPM
+        uses: actions/cache@v4
+        with:
+          path: .build
+          key: swiftpm-${{ hashFiles('Package.resolved') }}
+      - run: swift build
+      - run: swift test
+
+  web:
+    name: Web type check and build
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+
+  docker:
+    name: Docker image
+    runs-on: ubuntu-24.04
+    needs: [swift, web]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # full history, so the build number is the real commit count
+      - name: Build image
+        run: |
+          docker build \
+            --build-arg STARK_BUILD_NUMBER=$(git rev-list --count HEAD) \
+            --build-arg STARK_COMMIT=$(git rev-parse --short HEAD) \
+            --build-arg STARK_BUILD_DATE=$(date -u +%Y-%m-%d) \
+            -t stark:ci .
+      - name: Start and check health
+        run: |
+          docker run -d --name stark -p 8080:8080 -e STARK_SECRET_KEY=$(openssl rand -base64 32) stark:ci
+          for i in $(seq 1 20); do
+            if curl -fsS http://127.0.0.1:8080/api/health; then exit 0; fi
+            sleep 1
+          done
+          docker logs stark
+          exit 1

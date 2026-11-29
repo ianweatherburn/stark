@@ -20,6 +20,7 @@ support is planned.
 
 ## Documentation
 
+- [Deployment guide](docs/DEPLOY.md)
 - [Roadmap](docs/ROADMAP.md)
 - [Changelog](CHANGELOG.md)
 - [Decision records](docs/decisions/README.md)
