@@ -111,6 +111,12 @@ struct PlexStreamInfo: Decodable {
     var channels: Lenient<Int>?
     var height: Lenient<Int>?
     var burn: String?
+    /// Audio: hertz and bits per sample, such as 48000 and 24.
+    var samplingRate: Lenient<Int>?
+    var bitDepth: Lenient<Int>?
+    /// Video: transfer characteristics (`smpte2084` is HDR10 or PQ, `arib-std-b67` is HLG) and Dolby Vision.
+    var colorTrc: String?
+    var DOVIPresent: Lenient<Bool>?
 }
 
 /// `GET /library/metadata/<ratingKey>`: the file as it is in the library.
@@ -215,15 +221,19 @@ extension PlexMediaServerClient {
         // transcoder reports about its input.
         let sourceVideoCodec = (source != nil || transcode == nil ? file?.videoCodec : nil) ?? transcode?.sourceVideoCodec ?? file?.videoCodec
         let sourceResolution = source != nil || transcode == nil ? file?.videoResolution : nil
-        let sourceVideo = join(sourceResolution.map(resolutionLabel), sourceVideoCodec?.uppercased())
+        // Stream details of the file, known only from the library while transcoding.
+        let fileStreamsKnown = source != nil || transcode == nil
+        let sourceVideoStream = fileStreamsKnown ? file?.stream(type: 1) : nil
+        let sourceAudioStream = fileStreamsKnown ? file?.stream(type: 2) : nil
+        let sourceVideo = join(sourceResolution.map(resolutionLabel), sourceVideoCodec?.uppercased(), sourceVideoStream.flatMap(dynamicRange))
         let outputVideo = videoTranscoding
             ? join(output?.videoResolution.map(resolutionLabel) ?? transcode?.height?.value.map { "\($0)p" }, (transcode?.videoCodec ?? output?.videoCodec)?.uppercased())
             : nil
         let sourceAudioCodec = (source != nil || transcode == nil ? file?.audioCodec : nil) ?? transcode?.sourceAudioCodec ?? file?.audioCodec
         let sourceChannels = source != nil || transcode == nil ? file?.audioChannels?.value : nil
-        let sourceAudio = join(sourceAudioCodec?.uppercased(), sourceChannels.map(channelLabel))
+        let sourceAudio = join(sourceAudioCodec.map(audioCodecLabel), sourceAudioStream.flatMap(sampleLabel), sourceChannels.map(channelLabel))
         let outputAudio = audioTranscoding
-            ? join((transcode?.audioCodec ?? output?.audioCodec)?.uppercased(), (transcode?.audioChannels?.value ?? output?.audioChannels?.value).map(channelLabel))
+            ? join((transcode?.audioCodec ?? output?.audioCodec).map(audioCodecLabel), (transcode?.audioChannels?.value ?? output?.audioChannels?.value).map(channelLabel))
             : nil
         let audioStream = output?.stream(type: 2)
         let subtitleStream = output?.stream(type: 3, selectedOnly: true)
@@ -279,6 +289,34 @@ extension PlexMediaServerClient {
     }
 
     /// Joins the non-empty parts with spaces, or nil when there are none.
+    /// Plex's codec ids as people know them: `dca` is DTS.
+    static func audioCodecLabel(_ codec: String) -> String {
+        switch codec.lowercased() {
+        case "dca": "DTS"
+        case "dca-ma": "DTS-HD MA"
+        case "truehd": "TrueHD"
+        default: codec.uppercased()
+        }
+    }
+
+    /// "Dolby Vision", "HDR10" or "HLG"; nil for SDR or when Plex doesn't say.
+    static func dynamicRange(_ stream: PlexStreamInfo) -> String? {
+        if stream.DOVIPresent?.value == true { return "Dolby Vision" }
+        switch stream.colorTrc?.lowercased() {
+        case "smpte2084": return "HDR10"
+        case "arib-std-b67": return "HLG"
+        default: return nil
+        }
+    }
+
+    /// "48/24" for 48 kHz at 24 bits, or "48 kHz" when the bit depth is unknown.
+    static func sampleLabel(_ stream: PlexStreamInfo) -> String? {
+        guard let rate = stream.samplingRate?.value, rate > 0 else { return nil }
+        let khz = rate % 1000 == 0 ? "\(rate / 1000)" : String(format: "%.1f", Double(rate) / 1000)
+        if let depth = stream.bitDepth?.value, depth > 0 { return "\(khz)/\(depth)" }
+        return "\(khz) kHz"
+    }
+
     static func join(_ parts: String?...) -> String? {
         let joined = parts.compactMap { $0?.isEmpty == false ? $0 : nil }.joined(separator: " ")
         return joined.isEmpty ? nil : joined

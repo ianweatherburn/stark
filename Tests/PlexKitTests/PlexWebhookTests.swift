@@ -93,7 +93,8 @@ import StarkCore
     static let library = """
     {"MediaContainer":{"Metadata":[{"Media":[
       {"id":10,"videoResolution":"4k","videoCodec":"hevc","audioCodec":"truehd","audioChannels":8,"container":"mkv"},
-      {"id":11,"videoResolution":"1080","videoCodec":"h264","audioCodec":"dca","audioChannels":6,"container":"mkv"}
+      {"id":11,"videoResolution":"1080","videoCodec":"h264","audioCodec":"dca","audioChannels":6,"container":"mkv",
+       "Part":[{"Stream":[{"streamType":1,"codec":"h264","colorTrc":"smpte2084"},{"streamType":2,"codec":"dca","samplingRate":48000,"bitDepth":24,"selected":true}]}]}
     ]}]}}
     """
 
@@ -119,11 +120,11 @@ import StarkCore
         let movie = PlexMediaServerClient.session(from: items[1], source: source, serverID: "srv", posterPath: poster)
         #expect(movie.subtitle == "2026")
         #expect(movie.decision == .transcode)
-        #expect(movie.video?.source == "1080p H264")
+        #expect(movie.video?.source == "1080p H264 HDR10")
         #expect(movie.video?.output == "SD H264")
         #expect(movie.video?.hardwareDecode == true)
         #expect(movie.video?.hardwareEncode == true)
-        #expect(movie.audio?.source == "DCA 5.1")
+        #expect(movie.audio?.source == "DTS 48/24 5.1")
         #expect(movie.audio?.output == "MP3 Stereo")
         #expect(movie.audio?.transcoding == true)
         #expect(movie.container?.source == "MKV")
@@ -141,7 +142,7 @@ import StarkCore
         // Without the library details, the transcoder's own source codecs are used.
         let fallback = PlexMediaServerClient.session(from: items[1], serverID: "srv", posterPath: poster)
         #expect(fallback.video?.source == "H264")
-        #expect(fallback.audio?.source == "DCA")
+        #expect(fallback.audio?.source == "DTS")
     }
 
     @Test(arguments: [

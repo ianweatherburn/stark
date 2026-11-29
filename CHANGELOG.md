@@ -60,6 +60,11 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
 
 ### Changed
 
+- Stream details are more compact: rows are grouped with space between groups,
+  instead of a line under every row. Plex audio now shows the sample rate and bit depth (for
+  example "DTS 48/24 5.1"), video shows HDR10, HLG or Dolby Vision, and DTS and TrueHD use
+  their usual names instead of Plex's codec ids.
+
 - Now Playing is the first page. Servers moved to its own tab, and on phones About and Changelog are
   reached from Settings.
 - Plex and Silo servers show their own logos, the same size and rounded shape, instead of the letters

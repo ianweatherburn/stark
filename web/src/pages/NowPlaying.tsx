@@ -221,11 +221,16 @@ function SessionCard({ session, onOpen }: { session: NowPlayingSession; onOpen: 
   );
 }
 
+/// A group of rows, set apart by space instead of lines.
+function DetailGroup({ children }: { children: ReactNode }) {
+  return <div className="py-1.5">{children}</div>;
+}
+
 function DetailRow({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="grid grid-cols-[6.5rem_1fr] gap-3 py-2 sm:grid-cols-[8rem_1fr]">
-      <dt className="text-right text-xs font-medium uppercase tracking-wide text-slate-500 leading-6">{label}</dt>
-      <dd className="min-w-0 break-words">{children}</dd>
+    <div className="grid grid-cols-[6.5rem_1fr] gap-x-3 py-0.5 sm:grid-cols-[8rem_1fr]">
+      <dt className="text-right text-xs font-medium uppercase leading-6 tracking-wide text-slate-500">{label}</dt>
+      <dd className="min-w-0 break-words leading-6">{children}</dd>
     </div>
   );
 }
@@ -289,49 +294,57 @@ function SessionDetails({ session, server, onClose }: { session: NowPlayingSessi
             </div>
           </div>
         </div>
-        <dl className="divide-y divide-slate-200 px-4 pb-4 text-sm dark:divide-slate-800">
-          <DetailRow label="User">{session.user}</DetailRow>
-          {server && <DetailRow label="Server">{server.name}</DetailRow>}
-          {session.player.product && <DetailRow label="Product">{withVersion(session.player.product, session.player.version)}</DetailRow>}
-          {session.player.platform && <DetailRow label="Platform">{[session.player.platform, session.player.platformVersion].filter(Boolean).join(" ")}</DetailRow>}
-          {session.player.name && <DetailRow label="Player">{session.player.name}</DetailRow>}
-          {quality && <DetailRow label="Quality">{quality}</DetailRow>}
-          <DetailRow label="Stream">
-            <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${decisionStyle[session.decision].className}`}>{streamLabel(session)}</span>
-            {session.hardwareTranscode && <span className="ml-2 text-xs text-violet-700 dark:text-violet-300">Hardware</span>}
-          </DetailRow>
-          {container && <DetailRow label="Container">{container}</DetailRow>}
-          {session.video?.source && <DetailRow label="Video"><TrackValue track={session.video} /></DetailRow>}
-          {session.audio?.source && <DetailRow label="Audio"><TrackValue track={session.audio} /></DetailRow>}
-          {session.subtitles?.source && (
-            <DetailRow label="Subtitles">
-              {session.subtitles.source}
-              {session.subtitles.language && `, ${session.subtitles.language}`}
-              {session.subtitles.output && <span className="text-amber-700 dark:text-amber-300"> ({session.subtitles.output.toLowerCase()})</span>}
+        <dl className="px-4 pb-4 text-sm">
+          <DetailGroup>
+            <DetailRow label="User">{session.user}</DetailRow>
+            {server && <DetailRow label="Server">{server.name}</DetailRow>}
+          </DetailGroup>
+          <DetailGroup>
+            {session.player.product && <DetailRow label="Product">{withVersion(session.player.product, session.player.version)}</DetailRow>}
+            {session.player.platform && <DetailRow label="Platform">{[session.player.platform, session.player.platformVersion].filter(Boolean).join(" ")}</DetailRow>}
+            {session.player.name && <DetailRow label="Player">{session.player.name}</DetailRow>}
+            {quality && <DetailRow label="Quality">{quality}</DetailRow>}
+          </DetailGroup>
+          <DetailGroup>
+            <DetailRow label="Stream">
+              <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${decisionStyle[session.decision].className}`}>{streamLabel(session)}</span>
+              {session.hardwareTranscode && <span className="ml-2 text-xs text-violet-700 dark:text-violet-300">Hardware</span>}
             </DetailRow>
-          )}
-          {(session.player.address || session.player.local !== undefined) && (
-            <DetailRow label="Location">
-              <span className="inline-flex items-center gap-1.5">
-                {session.player.local ? <Wifi className="size-4 text-slate-500" aria-hidden="true" /> : <Globe className="size-4 text-slate-500" aria-hidden="true" />}
-                <span className="font-mono">{session.player.address ?? ""}</span>
-                <span className="text-slate-500">{session.player.local === true ? "on your network" : session.player.local === false ? "remote" : ""}</span>
-              </span>
-            </DetailRow>
-          )}
-          {session.bitrateKbps !== undefined && <DetailRow label="Bandwidth">{formatBitrate(session.bitrateKbps)}</DetailRow>}
-          {(session.player.secure !== undefined || session.player.relayed) && (
-            <DetailRow label="Connection">
-              <span className="inline-flex items-center gap-1.5">
-                {session.player.secure ? <Lock className="size-4 text-emerald-600 dark:text-emerald-400" aria-hidden="true" /> : <LockOpen className="size-4 text-amber-600 dark:text-amber-400" aria-hidden="true" />}
-                {session.player.secure ? "Secure connection" : "Not encrypted"}
-                {session.player.relayed && <span className="text-amber-700 dark:text-amber-300"> · through Plex relay</span>}
-              </span>
-            </DetailRow>
-          )}
-          {session.startedAt && (
-            <DetailRow label="Started">{new Date(session.startedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</DetailRow>
-          )}
+            {container && <DetailRow label="Container">{container}</DetailRow>}
+            {session.video?.source && <DetailRow label="Video"><TrackValue track={session.video} /></DetailRow>}
+            {session.audio?.source && <DetailRow label="Audio"><TrackValue track={session.audio} /></DetailRow>}
+            {session.subtitles?.source && (
+              <DetailRow label="Subtitles">
+                {session.subtitles.source}
+                {session.subtitles.language && `, ${session.subtitles.language}`}
+                {session.subtitles.output && <span className="text-amber-700 dark:text-amber-300"> ({session.subtitles.output.toLowerCase()})</span>}
+              </DetailRow>
+            )}
+          </DetailGroup>
+          <DetailGroup>
+            {(session.player.address || session.player.local !== undefined) && (
+              <DetailRow label="Location">
+                <span className="inline-flex items-center gap-1.5">
+                  {session.player.local ? <Wifi className="size-4 text-slate-500" aria-hidden="true" /> : <Globe className="size-4 text-slate-500" aria-hidden="true" />}
+                  <span className="font-mono">{session.player.address ?? ""}</span>
+                  <span className="text-slate-500">{session.player.local === true ? "on your network" : session.player.local === false ? "remote" : ""}</span>
+                </span>
+              </DetailRow>
+            )}
+            {session.bitrateKbps !== undefined && <DetailRow label="Bandwidth">{formatBitrate(session.bitrateKbps)}</DetailRow>}
+            {(session.player.secure !== undefined || session.player.relayed) && (
+              <DetailRow label="Connection">
+                <span className="inline-flex items-center gap-1.5">
+                  {session.player.secure ? <Lock className="size-4 text-emerald-600 dark:text-emerald-400" aria-hidden="true" /> : <LockOpen className="size-4 text-amber-600 dark:text-amber-400" aria-hidden="true" />}
+                  {session.player.secure ? "Secure connection" : "Not encrypted"}
+                  {session.player.relayed && <span className="text-amber-700 dark:text-amber-300"> · through Plex relay</span>}
+                </span>
+              </DetailRow>
+            )}
+            {session.startedAt && (
+              <DetailRow label="Started">{new Date(session.startedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</DetailRow>
+            )}
+          </DetailGroup>
         </dl>
       </div>
     </div>
