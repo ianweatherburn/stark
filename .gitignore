@@ -15,3 +15,7 @@ web/dist/
 secret.key
 # OS
 .DS_Store
+# Deployment files created by following docs/DEPLOY.md
+stark_secret_key.txt
+docker-compose.yml
+apprise-config/

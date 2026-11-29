@@ -29,3 +29,5 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
   the header, plus About and Changelog pages showing the running version.
 - Docker image (non-root, with a health check), Compose example, deployment guide including
   optional Apprise setup, and CI.
+- Git and Docker ignore the secret key file, `docker-compose.yml` and Apprise config created during
+  deployment, so they can't be committed by mistake.
