@@ -50,6 +50,8 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
 
 ### Fixed
 
+- The startup log no longer says stream alerts arrive in a later release; they are in this one.
+
 - While Plex transcodes, Now Playing showed the transcoder's output as the source (for example
   "SD H264" and "MP3 Stereo" instead of "1080p H264" and "DTS 5.1"). Stark now reads the source from
   the library.

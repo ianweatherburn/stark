@@ -87,7 +87,7 @@ public enum StarkApplication {
         )
         let notifier = Notifier(appriseURL: configuration.appriseURL, database: database, transport: transport, logger: logger)
         if let apprise = configuration.appriseURL {
-            logger.info("Apprise is set to \(apprise). Plex webhook alerts are sent through it; stream alerts arrive in a later Stark release.")
+            logger.info("Apprise is set to \(apprise). Alerts you switch on for Apprise are sent through it.")
         }
         let eventFeed = await EventFeed()
         let alerts = AlertCenter(database: database, notifier: notifier, feed: eventFeed, logger: logger)
