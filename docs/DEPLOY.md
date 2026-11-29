@@ -1,0 +1,181 @@
+# Deploying Stark
+
+Stark runs as one Docker container on Linux. It listens on port 8080 and keeps its data in
+`/config`. This guide covers a LAN install, which is what release 0.1.0 is built for.
+
+## What you need
+
+- Docker with Docker Compose.
+- A Plex Media Server you own, and/or a Silo server.
+- For Silo: an admin account, so you can create the API key Stark needs (see below).
+- Optional: an Apprise API server, if you want notifications (see [Apprise](#apprise-optional)).
+
+## 1. Build the image
+
+Stark has no published image yet. Build it from the repository:
+
+```sh
+git clone https://github.com/ianweatherburn/stark.git
+cd stark
+docker build \
+  --build-arg STARK_COMMIT=$(git rev-parse --short HEAD) \
+  --build-arg STARK_BUILD_DATE=$(date -u +%Y-%m-%d) \
+  -t stark:latest .
+```
+
+The build arguments are optional. They make the About page show exactly which build you run.
+
+## 2. Create the secret key
+
+Stark encrypts the Plex tokens and Silo API keys it stores with a 32-byte key. Create one and keep
+a copy somewhere safe, such as your password manager:
+
+```sh
+openssl rand -base64 32 > stark_secret_key.txt
+chmod 600 stark_secret_key.txt
+```
+
+If you lose this key, Stark can't read its stored credentials, and you'll need to add your servers
+again. Your Stark account is not affected.
+
+If you don't supply a key, Stark generates one in `/config/secret.key` and logs a warning. That
+works, but then anyone with a copy of the config folder (a backup, for example) can decrypt the
+credentials. Supplying the key separately avoids that.
+
+## 3. Start Stark
+
+Copy `docker-compose.example.yml` to `docker-compose.yml`, adjust it, and start it:
+
+```sh
+cp docker-compose.example.yml docker-compose.yml
+docker compose up -d
+```
+
+The container runs as user and group 1000. If your `config` folder belongs to someone else, either
+change its owner (`sudo chown -R 1000:1000 config`) or add `user: "UID:GID"` to the service.
+
+## 4. Create the owner account
+
+On first start, Stark prints a one-time setup code in its log:
+
+```sh
+docker logs stark
+```
+
+Open `http://<your-server>:8080`, enter the code, and choose a username and a password of at
+least 12 characters. The code proves that the person creating the account can see the server's
+logs. A new code is printed each time Stark restarts until setup is done.
+
+This release has one account, the owner. If you forget the password, stop Stark, delete
+`config/stark.sqlite`, and start again. You'll get a new setup code, and you'll need to add your
+servers again.
+
+## 5. Add your servers
+
+### Plex
+
+Choose **Add Plex** and sign in with your Plex account in one of three ways:
+
+- **Sign in with Plex** opens Plex's own sign-in page in a new tab.
+- **Link code** shows a 4-character code to enter at [plex.tv/link](https://plex.tv/link) on any
+  device that is already signed in to Plex.
+- **Plex password** sends your Plex email and password, plus your two-factor code if you use one,
+  to plex.tv once. Stark doesn't store the password.
+
+Then pick a server. Stark needs a server you own, because monitoring uses the owner's access.
+
+Stark tries the server's local addresses first, then its remote addresses, and uses Plex's relay
+only when nothing else answers. Each server card shows which one it picked and how quick it was.
+If Stark ends up on relay, check that the Stark container can reach the Plex server's LAN address
+and port 32400.
+
+**Plex Pass.** Without Plex Pass, Stark still shows what's playing, history and logs. Stopping
+streams, messaging viewers, and CPU and bandwidth statistics need Plex Pass, and the server card
+marks each of these.
+
+### Silo
+
+Stark needs an **unscoped admin API key** from Silo. Without admin access, Silo won't share its
+logs or CPU and memory statistics, or let Stark stop and pause streams.
+
+1. Sign in to Silo with an administrator account.
+2. Find API keys in Silo's settings and create a key named "Stark".
+3. Make it an account key, not a profile key. Silo never gives a profile key admin access.
+4. Leave the scopes empty, so the key is unscoped.
+5. Copy the key. It starts with `sa_` and Silo shows it only once.
+
+In Stark, choose **Add Silo** and enter Silo's address (for example `http://192.168.1.20:8096`,
+or `http://silo:8096` if both containers share a Docker network) and the key. Stark checks the key
+can read the admin routes and the logs before saving it, and tells you what's missing if not.
+
+You can revoke the key in Silo at any time; Stark then shows the server as needing sign-in.
+
+## Apprise (optional)
+
+Stark can send notifications, such as a stream starting, pausing or stopping, through an
+[Apprise API](https://github.com/caronc/apprise-api) server. Apprise turns one notification into
+messages for Pushover, Telegram, Discord, email and many other services. It is a separate container
+and Stark works without it.
+
+> Release 0.1.0 reads the Apprise setting but doesn't send notifications yet. Stream notifications
+> arrive with the activity release (see the [roadmap](ROADMAP.md)). You can set Apprise up now.
+
+To run Apprise next to Stark, add it to the same Compose file:
+
+```yaml
+services:
+  apprise:
+    image: caronc/apprise:latest
+    container_name: apprise
+    restart: unless-stopped
+    volumes:
+      - ./apprise-config:/config
+    # No ports needed: Stark reaches it over the Compose network.
+```
+
+Then set `STARK_APPRISE_URL: http://apprise:8000` on the Stark service. If you already run Apprise
+in another Compose project, put both containers on a shared Docker network instead (see the
+commented `networks` lines in `docker-compose.example.yml`).
+
+## Settings
+
+| Variable | Default | What it does |
+|---|---|---|
+| `STARK_SECRET_KEY` | none | Base64 32-byte key that encrypts stored credentials. |
+| `STARK_SECRET_KEY_FILE` | none | Path to a file holding that key, for Docker secrets. |
+| `STARK_PORT` | `8080` | Port inside the container. |
+| `STARK_HOST` | `0.0.0.0` | Address to listen on. |
+| `STARK_CONFIG_DIR` | `/config` | Database and, if generated, the secret key. |
+| `STARK_APPRISE_URL` | none | Apprise API server, such as `http://apprise:8000`. |
+| `STARK_PUBLIC_ORIGIN` | none | The address people use behind a reverse proxy, such as `https://stark.example.com`. |
+| `STARK_COOKIE_SECURE` | `false` | Set `true` when Stark is served over HTTPS. |
+| `STARK_LOG_LEVEL` | `info` | `trace`, `debug`, `info`, `notice`, `warning` or `error`. |
+| `TZ` | UTC | Time zone for log timestamps. |
+
+## Reverse proxy (later)
+
+Stark is built to sit behind an HTTPS reverse proxy, which is the planned route for access from
+outside your network. When you add one, set `STARK_PUBLIC_ORIGIN` to the public address and
+`STARK_COOKIE_SECURE=true`, and have the proxy pass the `Host` header through unchanged. Until a
+release documents and tests this, keep Stark on your LAN and don't forward its port on your router.
+
+## Security notes
+
+- Stark refuses requests from other websites (origin checks), sets a strict content security
+  policy, and uses `HttpOnly`, `SameSite=Strict` session cookies.
+- Five wrong passwords in 15 minutes lock sign-in from that address for 15 minutes.
+- Sessions last up to 30 days, and end after 7 days without use. Changing the password signs out
+  every other browser.
+- Plex tokens and Silo keys are encrypted at rest and never sent to the browser.
+
+## Updating
+
+Pull the latest code, rebuild the image, and restart:
+
+```sh
+git pull
+docker build -t stark:latest .
+docker compose up -d
+```
+
+The database is migrated automatically on start. The Changelog page in Stark shows what changed.

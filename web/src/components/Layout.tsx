@@ -1,0 +1,129 @@
+import { NavLink, Outlet, useNavigate } from "react-router";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Info, ListOrdered, LogOut, Server, Settings } from "lucide-react";
+import { api } from "../lib/api";
+import { setActiveServer, useActiveServer, useServers } from "../lib/hooks";
+import { kindLabel } from "../lib/labels";
+import { ConnectionBadge, HealthIcon, KindMark } from "./ServerBits";
+
+const navItems = [
+  { to: "/", label: "Servers", icon: Server, end: true },
+  { to: "/changelog", label: "Changelog", icon: ListOrdered, end: false },
+  { to: "/about", label: "About", icon: Info, end: false },
+  { to: "/settings", label: "Settings", icon: Settings, end: false },
+];
+
+export function Layout() {
+  const servers = useServers();
+  const active = useActiveServer(servers.data?.servers);
+  const version = useQuery({ queryKey: ["version"], queryFn: api.version, staleTime: Infinity });
+  const queryClient = useQueryClient();
+  const navigate = useNavigate();
+
+  async function signOut() {
+    await api.logout().catch(() => undefined);
+    queryClient.clear();
+    navigate("/login", { replace: true });
+  }
+
+  const versionText = version.data
+    ? `Stark ${version.data.version}${version.data.commit ? ` (${version.data.commit.slice(0, 7)})` : ""}`
+    : "Stark";
+
+  return (
+    <div className="flex min-h-dvh">
+      {/* Sidebar: tablets in landscape and desktops. */}
+      <aside className="hidden w-60 shrink-0 flex-col border-r border-slate-200 bg-white px-3 py-4 lg:flex dark:border-slate-800 dark:bg-slate-900">
+        <div className="mb-6 flex items-center gap-2 px-2">
+          <img src="/icon.svg" alt="" className="size-8" />
+          <span className="text-lg font-semibold">Stark</span>
+        </div>
+        <nav className="flex flex-col gap-1">
+          {navItems.map(({ to, label, icon: Icon, end }) => (
+            <NavLink
+              key={to}
+              to={to}
+              end={end}
+              className={({ isActive }) =>
+                `flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm font-medium ${
+                  isActive ? "bg-slate-100 text-slate-950 dark:bg-slate-800 dark:text-white" : "text-slate-600 hover:bg-slate-50 dark:text-slate-400 dark:hover:bg-slate-800/60"
+                }`
+              }
+            >
+              <Icon className="size-4" aria-hidden="true" />
+              {label}
+            </NavLink>
+          ))}
+        </nav>
+        <div className="mt-auto space-y-2 px-2">
+          <button onClick={signOut} className="flex min-h-11 w-full items-center gap-3 rounded-lg px-1 text-sm text-slate-600 hover:text-slate-950 dark:text-slate-400 dark:hover:text-white">
+            <LogOut className="size-4" aria-hidden="true" /> Sign out
+          </button>
+          <NavLink to="/about" className="block text-xs text-slate-500">
+            {versionText}
+          </NavLink>
+        </div>
+      </aside>
+
+      <div className="flex min-w-0 flex-1 flex-col">
+        {/* Header: always shows which server is active and how Stark reaches it. */}
+        <header className="sticky top-0 z-10 border-b border-slate-200 bg-white/90 px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))] backdrop-blur dark:border-slate-800 dark:bg-slate-900/90">
+          <div className="flex items-center gap-3">
+            <img src="/icon.svg" alt="" className="size-7 lg:hidden" />
+            {active ? (
+              <label className="flex min-w-0 flex-1 items-center gap-2">
+                <KindMark kind={active.kind} />
+                <span className="sr-only">Active server</span>
+                <select
+                  value={active.id}
+                  onChange={(event) => setActiveServer(event.target.value)}
+                  className="min-h-11 min-w-0 flex-1 truncate rounded-lg border-0 bg-transparent text-base font-semibold focus:ring-2 focus:ring-sky-500 sm:flex-none"
+                >
+                  {servers.data?.servers.map((server) => (
+                    <option key={server.id} value={server.id}>
+                      {server.name} ({kindLabel[server.kind]})
+                    </option>
+                  ))}
+                </select>
+                <HealthIcon health={active.health} />
+                <span className="hidden sm:inline">
+                  <ConnectionBadge server={active} />
+                </span>
+              </label>
+            ) : (
+              <span className="flex-1 text-base font-semibold">No server connected</span>
+            )}
+          </div>
+          {active && (
+            <div className="mt-2 sm:hidden">
+              <ConnectionBadge server={active} />
+            </div>
+          )}
+        </header>
+
+        <main className="flex-1 px-4 py-5 pb-[calc(5rem+env(safe-area-inset-bottom))] lg:px-8 lg:pb-8">
+          <Outlet />
+        </main>
+
+        {/* Bottom tab bar: phones and tablets in portrait. */}
+        <nav className="fixed inset-x-0 bottom-0 z-10 flex border-t border-slate-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden dark:border-slate-800 dark:bg-slate-900/95">
+          {navItems.map(({ to, label, icon: Icon, end }) => (
+            <NavLink
+              key={to}
+              to={to}
+              end={end}
+              className={({ isActive }) =>
+                `flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 text-[11px] font-medium ${
+                  isActive ? "text-sky-600 dark:text-sky-400" : "text-slate-500"
+                }`
+              }
+            >
+              <Icon className="size-5" aria-hidden="true" />
+              {label}
+            </NavLink>
+          ))}
+        </nav>
+      </div>
+    </div>
+  );
+}

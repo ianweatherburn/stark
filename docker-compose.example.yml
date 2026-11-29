@@ -1,0 +1,39 @@
+# Example Docker Compose setup for Stark. Copy it to docker-compose.yml and adjust.
+# See docs/DEPLOY.md for every setting.
+
+services:
+  stark:
+    image: stark:latest
+    build:
+      context: .
+      args:
+        STARK_COMMIT: ${STARK_COMMIT:-}
+        STARK_BUILD_DATE: ${STARK_BUILD_DATE:-}
+    container_name: stark
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./config:/config
+    environment:
+      # Encrypts stored Plex tokens and Silo keys. Generate one with: openssl rand -base64 32
+      # Keep it out of the config folder's backups if you can, and never lose it.
+      STARK_SECRET_KEY_FILE: /run/secrets/stark_secret_key
+      # Optional. Turns on Apprise notifications (see docs/DEPLOY.md).
+      # STARK_APPRISE_URL: http://apprise:8000
+      # Set both when Stark sits behind an HTTPS reverse proxy.
+      # STARK_PUBLIC_ORIGIN: https://stark.example.com
+      # STARK_COOKIE_SECURE: "true"
+      TZ: Europe/London
+    secrets:
+      - stark_secret_key
+    # Join the network your Apprise container is on, if you use Apprise.
+    # networks: [media]
+
+secrets:
+  stark_secret_key:
+    file: ./stark_secret_key.txt
+
+# networks:
+#   media:
+#     external: true

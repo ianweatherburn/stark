@@ -1,0 +1,327 @@
+import Foundation
+import Logging
+import PlexKit
+import SiloKit
+import SQLiteNIO
+import StarkCore
+
+struct PlexCredential: Codable, Sendable {
+    /// Token for the Plex Media Server (from the account's resources list).
+    var serverToken: String
+    /// plex.tv account token, used to re-check Plex Pass and refresh the connection list.
+    var accountToken: String
+}
+
+struct SiloCredential: Codable, Sendable {
+    var apiKey: String
+}
+
+struct ServerDetails: Codable, Sendable {
+    var accountName: String?
+    var hasPlexPass: Bool?
+    var siloBuild: String?
+}
+
+struct StoredServer: Sendable {
+    var id: String
+    var kind: ServerKind
+    var name: String
+    var remoteID: String?
+    var connections: [ServerConnection]
+    var credentialSealed: String
+    var details: ServerDetails
+}
+
+/// A problem a person can act on, returned to the web app as a 4xx with this message.
+struct UserFacingError: Error, CustomStringConvertible {
+    var status: Int
+    var message: String
+    var description: String { message }
+}
+
+/// Owns the configured servers: storage, encrypted credentials, probing and live status.
+actor ServerManager {
+    let database: Database
+    let secrets: SecretBox
+    let transport: any HTTPTransport
+    let plexIdentity: PlexClientIdentity
+    let board: StatusBoard
+    let logger: Logger
+
+    init(database: Database, secrets: SecretBox, transport: any HTTPTransport, plexIdentity: PlexClientIdentity, board: StatusBoard, logger: Logger) {
+        self.database = database
+        self.secrets = secrets
+        self.transport = transport
+        self.plexIdentity = plexIdentity
+        self.board = board
+        self.logger = logger
+    }
+
+    // MARK: Storage
+
+    func all() async throws -> [StoredServer] {
+        try await database.query(
+            "SELECT id, kind, name, remote_id, connections_json, credential_sealed, details_json FROM servers ORDER BY name"
+        ).compactMap(Self.decode)
+    }
+
+    func server(id: String) async throws -> StoredServer? {
+        try await database.query(
+            "SELECT id, kind, name, remote_id, connections_json, credential_sealed, details_json FROM servers WHERE id = ?",
+            [.text(id)]
+        ).first.flatMap(Self.decode)
+    }
+
+    private static func decode(_ row: SQLiteRow) -> StoredServer? {
+        guard let id = row.column("id")?.string,
+              let kind = row.column("kind")?.string.flatMap(ServerKind.init(rawValue:)),
+              let name = row.column("name")?.string,
+              let connectionsJSON = row.column("connections_json")?.string,
+              let sealed = row.column("credential_sealed")?.string,
+              let detailsJSON = row.column("details_json")?.string,
+              let connections = try? JSONDecoder().decode([ServerConnection].self, from: Data(connectionsJSON.utf8)),
+              let details = try? JSONDecoder().decode(ServerDetails.self, from: Data(detailsJSON.utf8))
+        else { return nil }
+        return StoredServer(
+            id: id, kind: kind, name: name, remoteID: row.column("remote_id")?.string,
+            connections: connections, credentialSealed: sealed, details: details
+        )
+    }
+
+    private func insert(_ server: StoredServer) async throws {
+        let connections = String(decoding: try JSONEncoder().encode(server.connections), as: UTF8.self)
+        let details = String(decoding: try JSONEncoder().encode(server.details), as: UTF8.self)
+        try await database.query(
+            "INSERT INTO servers (id, kind, name, remote_id, connections_json, credential_sealed, details_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            [
+                .text(server.id), .text(server.kind.rawValue), .text(server.name),
+                server.remoteID.map { .text($0) } ?? .null,
+                .text(connections), .text(server.credentialSealed), .text(details),
+                .float(Date().timeIntervalSince1970),
+            ]
+        )
+    }
+
+    private func existingID(kind: ServerKind, remoteID: String) async throws -> String? {
+        try await database.query(
+            "SELECT id FROM servers WHERE kind = ? AND remote_id = ?", [.text(kind.rawValue), .text(remoteID)]
+        ).first?.column("id")?.string
+    }
+
+    func remove(id: String) async throws -> Bool {
+        let rows = try await database.query("DELETE FROM servers WHERE id = ? RETURNING id", [.text(id)])
+        await board.remove(id: id)
+        return !rows.isEmpty
+    }
+
+    // MARK: Adding servers
+
+    func addPlex(resource: PlexResource, accountToken: String, account: PlexAccount) async throws -> ServerStatus {
+        guard resource.owned == true else {
+            throw UserFacingError(status: 400, message: "\(resource.name) is shared with this Plex account, not owned by it. Stark needs the server owner's account to read activity, logs and statistics.")
+        }
+        if let existing = try await existingID(kind: .plex, remoteID: resource.clientIdentifier) {
+            throw UserFacingError(status: 409, message: "\(resource.name) is already added to Stark (id \(existing)).")
+        }
+        let credential = PlexCredential(serverToken: resource.accessToken ?? accountToken, accountToken: accountToken)
+        let server = StoredServer(
+            id: UUID().uuidString.lowercased(),
+            kind: .plex,
+            name: resource.name,
+            remoteID: resource.clientIdentifier,
+            connections: PlexConnectionPlanner.candidates(for: resource),
+            credentialSealed: try secrets.seal(json: credential),
+            details: ServerDetails(accountName: account.displayName, hasPlexPass: account.hasPlexPass)
+        )
+        try await insert(server)
+        return await refresh(server)
+    }
+
+    /// Verifies a Silo address and admin API key, then stores them.
+    func addSilo(url: URL, apiKey: String, name: String?) async throws -> ServerStatus {
+        let client = SiloClient(transport: transport, baseURL: url, apiKey: apiKey)
+        let info: SiloClient.SystemInfo
+        do {
+            info = try await client.systemInfo()
+        } catch {
+            throw UserFacingError(status: 400, message: "Stark could not reach Silo at \(url.absoluteString). Check the address and that Silo is running. Detail: \(error)")
+        }
+        guard info.apiMajor == nil || info.apiMajor == 2 else {
+            throw UserFacingError(status: 400, message: "This Silo server serves API version \(info.apiMajor ?? 0); Stark needs version 2.")
+        }
+        let identity = try await client.identity()
+        let build: SiloClient.BuildInfo
+        do {
+            build = try await client.buildInfo()
+        } catch ServerClientError.unauthorized {
+            throw UserFacingError(status: 400, message: "Silo rejected the API key. Create a new key in Silo and paste it exactly.")
+        } catch ServerClientError.forbidden {
+            throw UserFacingError(status: 400, message: "This API key is not an admin key. Stark needs a key with no scope restrictions, created by a Silo admin account, to read activity, logs and CPU statistics.")
+        }
+        do {
+            try await client.checkLogAccess()
+        } catch {
+            throw UserFacingError(status: 400, message: "The API key cannot read Silo's logs. Create a key with no scope restrictions from a Silo admin account. Detail: \(error)")
+        }
+        if let existing = try await existingID(kind: .silo, remoteID: identity.serverID) {
+            throw UserFacingError(status: 409, message: "This Silo server is already added to Stark (id \(existing)).")
+        }
+        let server = StoredServer(
+            id: UUID().uuidString.lowercased(),
+            kind: .silo,
+            name: name?.isEmpty == false ? name! : (url.host() ?? "Silo"),
+            remoteID: identity.serverID,
+            connections: [ServerConnection(url: url, scope: Self.scope(for: url))],
+            credentialSealed: try secrets.seal(json: SiloCredential(apiKey: apiKey)),
+            details: ServerDetails(siloBuild: build.display ?? info.serverVersion)
+        )
+        try await insert(server)
+        return await refresh(server)
+    }
+
+    /// Classifies a user-entered address as local, overlay or remote.
+    static func scope(for url: URL) -> ConnectionScope {
+        guard let host = url.host()?.lowercased() else { return .remote }
+        if host.hasSuffix(".ts.net") { return .overlay }
+        if host == "localhost" || host.hasSuffix(".local") || host.hasSuffix(".lan") || host.hasSuffix(".home.arpa") || !host.contains(".") {
+            return .local
+        }
+        let octets = host.split(separator: ".").compactMap { UInt8($0) }
+        if octets.count == 4 {
+            switch (octets[0], octets[1]) {
+            case (10, _), (127, _), (192, 168), (169, 254): return .local
+            case (172, 16...31): return .local
+            case (100, 64...127): return .overlay
+            default: return .remote
+            }
+        }
+        return .remote
+    }
+
+    // MARK: Probing
+
+    func refreshAll() async {
+        guard let servers = try? await all() else { return }
+        await withTaskGroup(of: Void.self) { group in
+            for server in servers {
+                group.addTask { _ = await self.refresh(server) }
+            }
+        }
+    }
+
+    func refresh(id: String) async throws -> ServerStatus? {
+        guard let server = try await server(id: id) else { return nil }
+        return await refresh(server)
+    }
+
+    @discardableResult
+    func refresh(_ server: StoredServer) async -> ServerStatus {
+        let status: ServerStatus
+        switch server.kind {
+        case .plex: status = await refreshPlex(server)
+        case .silo: status = await refreshSilo(server)
+        case .jellyfin:
+            status = ServerStatus(id: server.id, kind: .jellyfin, name: server.name, health: .unknown, message: "Jellyfin is not supported yet.")
+        }
+        await board.update(status)
+        return status
+    }
+
+    private func refreshPlex(_ server: StoredServer) async -> ServerStatus {
+        var status = ServerStatus(
+            id: server.id, kind: .plex, name: server.name,
+            capabilities: PlexCapabilities.states(hasPlexPass: server.details.hasPlexPass ?? false),
+            checkedAt: Date()
+        )
+        guard let credential = try? secrets.open(json: PlexCredential.self, from: server.credentialSealed) else {
+            status.health = .unauthorized
+            status.message = "Stored credentials could not be decrypted. Was STARK_SECRET_KEY changed?"
+            return status
+        }
+        let transport = self.transport, identity = self.plexIdentity, expected = server.remoteID
+        let result = await ConnectionProber.probe(server.connections) { connection in
+            let client = PlexMediaServerClient(transport: transport, identity: identity, baseURL: connection.url, token: credential.serverToken)
+            let found = try await client.identityCheck()
+            if let expected, found.machineIdentifier != expected {
+                throw ServerClientError.invalidResponse("a different Plex server answered at this address")
+            }
+        }
+        status.probes = result.probes
+        guard let best = result.best else {
+            status.health = .offline
+            status.message = "No connection answered. Stark tried \(server.connections.count) addresses."
+            return status
+        }
+        status.activeConnection = best.connection
+        status.latencyMilliseconds = best.latencyMilliseconds
+        let client = PlexMediaServerClient(transport: transport, identity: identity, baseURL: best.connection.url, token: credential.serverToken)
+        if let found = try? await client.identityCheck() { status.version = found.version }
+        do {
+            try await client.verifyToken()
+            status.health = best.connection.scope == .relay ? .degraded : .online
+            if best.connection.scope == .relay {
+                status.message = "Connected through Plex relay, which limits bandwidth. Stark could not reach the server directly."
+            }
+        } catch ServerClientError.unauthorized {
+            status.health = .unauthorized
+            status.message = "Plex rejected the stored token. Remove this server and sign in to Plex again."
+        } catch {
+            status.health = .degraded
+            status.message = "The server answered but the token check failed: \(error)"
+        }
+        if server.details.hasPlexPass != true {
+            status.message = [status.message, "This Plex account has no active Plex Pass. Stopping streams and CPU, memory and bandwidth statistics need Plex Pass."]
+                .compactMap { $0 }.joined(separator: " ")
+        }
+        return status
+    }
+
+    private func refreshSilo(_ server: StoredServer) async -> ServerStatus {
+        var status = ServerStatus(id: server.id, kind: .silo, name: server.name, checkedAt: Date())
+        guard let credential = try? secrets.open(json: SiloCredential.self, from: server.credentialSealed) else {
+            status.health = .unauthorized
+            status.message = "Stored credentials could not be decrypted. Was STARK_SECRET_KEY changed?"
+            status.capabilities = SiloClient.capabilities(adminVerified: false, logsReadable: false, resourcesAvailable: false)
+            return status
+        }
+        let transport = self.transport
+        let result = await ConnectionProber.probe(server.connections) { connection in
+            _ = try await SiloClient(transport: transport, baseURL: connection.url, apiKey: nil).systemInfo()
+        }
+        status.probes = result.probes
+        guard let best = result.best else {
+            status.health = .offline
+            status.message = "Silo did not answer at \(server.connections.first?.url.absoluteString ?? "its address")."
+            status.capabilities = SiloClient.capabilities(adminVerified: false, logsReadable: false, resourcesAvailable: false)
+            return status
+        }
+        status.activeConnection = best.connection
+        status.latencyMilliseconds = best.latencyMilliseconds
+        let client = SiloClient(transport: transport, baseURL: best.connection.url, apiKey: credential.apiKey)
+        var adminVerified = false, logsReadable = false, resourcesAvailable = false
+        do {
+            let build = try await client.buildInfo()
+            adminVerified = true
+            status.version = build.display ?? build.buildNumber.map { "build \($0)" }
+        } catch ServerClientError.unauthorized {
+            status.health = .unauthorized
+            status.message = "Silo rejected the API key. It may have been deleted. Remove this server and add it again with a new admin key."
+        } catch ServerClientError.forbidden {
+            status.health = .unauthorized
+            status.message = "The API key is no longer an admin key. Stark needs an admin key for activity, logs and CPU statistics."
+        } catch {
+            status.health = .degraded
+            status.message = "Silo answered but the admin check failed: \(error)"
+        }
+        if adminVerified {
+            logsReadable = (try? await client.checkLogAccess()) != nil
+            resourcesAvailable = (try? await client.systemResources())?.available ?? false
+            status.health = .online
+            if !logsReadable {
+                status.message = "The API key cannot read Silo's logs. Use a key with no scope restrictions."
+            }
+        }
+        status.capabilities = SiloClient.capabilities(adminVerified: adminVerified, logsReadable: logsReadable, resourcesAvailable: resourcesAvailable)
+        return status
+    }
+}
