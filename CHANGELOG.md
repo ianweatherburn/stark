@@ -52,10 +52,11 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
 - A throttled Plex transcode showed "0.0× speed". It now says "Throttled".
 
 ### Changed
-- Plex and Silo servers show their own logos, the same size and rounded shape, instead of the letters P and S: in the header, on Servers, on Now Playing and on the Add server buttons and pages.
 
 - Now Playing is the first page. Servers moved to its own tab, and on phones About and Changelog are
   reached from Settings.
+- Plex and Silo servers show their own logos, the same size and rounded shape, instead of the letters
+  P and S: in the header, on Servers, on Now Playing, and on the Add server buttons and pages.
 ## [0.1.0] - 2026-11-29
 
 ### Added
