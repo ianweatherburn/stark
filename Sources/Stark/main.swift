@@ -12,5 +12,13 @@ if CommandLine.arguments.dropFirst().first == "healthcheck" {
 var logger = Logger(label: "stark")
 logger.logLevel = ProcessInfo.processInfo.environment["STARK_LOG_LEVEL"].flatMap(Logger.Level.init(rawValue:)) ?? .info
 let configuration = StarkConfiguration.fromEnvironment()
-let app = try await StarkApplication.build(configuration: configuration, logger: logger)
-try await app.runService()
+do {
+    let app = try await StarkApplication.build(configuration: configuration, logger: logger)
+    try await app.runService()
+} catch let error as StartupError {
+    logger.critical("\(error.description)")
+    exit(1)
+} catch {
+    logger.critical("Stark stopped: \(String(describing: error))")
+    exit(1)
+}

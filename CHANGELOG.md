@@ -33,3 +33,8 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
   deployment, so they can't be committed by mistake.
 - The Compose example takes its settings (ports, user and group IDs, time zone, log level, Apprise,
   reverse proxy) from a `.env` file, documented in `.env.example`.
+
+### Fixed
+
+- Stark explains how to fix a data folder it can't write to (usually a `config` folder Docker
+  created as root), instead of crashing with a stack trace.

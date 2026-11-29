@@ -45,7 +45,7 @@ public enum StarkApplication {
         inMemoryDatabase: Bool
     ) async throws -> StarkServices {
         if !inMemoryDatabase {
-            try FileManager.default.createDirectory(atPath: configuration.configDirectory, withIntermediateDirectories: true)
+            try checkConfigDirectory(configuration.configDirectory)
         }
         let buildInfo = BuildInfo.load(resourcesDirectory: configuration.resourcesDirectory)
         logger.notice("Stark \(buildInfo.display) starting")
@@ -100,6 +100,26 @@ public enum StarkApplication {
         )
     }
 
+    /// Fails with a readable explanation when the data folder is missing or not writable, the
+    /// usual cause being a bind mount that Docker created as root.
+    static func checkConfigDirectory(_ path: String) throws {
+        let files = FileManager.default
+        do {
+            try files.createDirectory(atPath: path, withIntermediateDirectories: true)
+        } catch {
+            throw StartupError("Stark can't create its data folder \(path): \(error.localizedDescription)")
+        }
+        guard files.isWritableFile(atPath: path) else {
+            let uid = getuid(), gid = getgid()
+            throw StartupError("""
+            Stark can't write to its data folder \(path). It runs as user \(uid) and group \(gid), \
+            and that user needs to own the folder. On the Docker host, run: \
+            sudo chown -R \(uid):\(gid) <your config folder>, then restart Stark. \
+            (Docker creates a missing bind-mount folder as root, which is the usual cause.)
+            """)
+        }
+    }
+
     /// A stable id for this Stark installation, shown on plex.tv as a device.
     static func plexClientIdentifier(database: Database) async throws -> String {
         if let existing = try await database.query("SELECT value FROM settings WHERE key = 'plex_client_identifier'").first?.column("value")?.string {
@@ -109,4 +129,10 @@ public enum StarkApplication {
         try await database.query("INSERT INTO settings (key, value) VALUES ('plex_client_identifier', ?)", [.text(id)])
         return id
     }
+}
+
+/// A startup problem the person running Stark can fix, printed without a stack trace.
+public struct StartupError: Error, CustomStringConvertible {
+    public let description: String
+    init(_ description: String) { self.description = description }
 }
