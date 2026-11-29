@@ -10,6 +10,9 @@
 services:
   stark:
     image: stark:latest
+    # Stark isn't on a registry: build from this folder instead of trying to pull. Each
+    # "docker compose up -d" rebuilds, so a "git pull" is picked up; unchanged steps come from cache.
+    pull_policy: build
     build:
       context: .
       args:

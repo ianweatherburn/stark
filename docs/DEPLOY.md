@@ -82,11 +82,14 @@ mkdir -p config
 sudo chown -R "$(id -u):$(id -g)" config stark_secret_key.txt
 ```
 
-Then start Stark:
+Then build and start Stark:
 
 ```sh
 docker compose up -d
 ```
+
+Compose builds the image from the repository (Stark isn't published to a registry), so the
+first run takes several minutes. Later runs reuse the cached steps.
 
 ## 4. Create the owner account
 
@@ -210,7 +213,6 @@ Pull the latest code, rebuild the image, and restart:
 
 ```sh
 git pull
-docker build -t stark:latest .
 docker compose up -d
 ```
 
