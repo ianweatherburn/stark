@@ -1,0 +1,17 @@
+# Swift
+.build/
+.swiftpm/
+*.xcodeproj
+Package.resolved.orig
+# Node
+node_modules/
+web/dist/
+# Runtime data
+/config/
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+.env
+secret.key
+# OS
+.DS_Store
