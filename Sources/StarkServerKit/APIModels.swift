@@ -30,6 +30,8 @@ struct ChangePasswordRequest: Decodable {
 struct MeResponse: ResponseCodable {
     var signedIn: Bool
     var username: String?
+    /// Signed in only because the device is on a local network, so there's nothing to sign out of.
+    var localNetwork = false
 }
 
 struct ServersResponse: ResponseCodable {

@@ -45,12 +45,21 @@ export function SettingsPage() {
       <PageTitle>Settings</PageTitle>
       <Card>
         <h2 className="text-base font-semibold">Account</h2>
-        <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-          Signed in as <strong>{me.data?.username ?? "…"}</strong> (owner).
-        </p>
-        <Button variant="secondary" onClick={signOut} className="mt-3">
-          Sign out
-        </Button>
+        {me.data?.localNetwork ? (
+          <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
+            This device is on your local network, so it uses Stark as <strong>{me.data.username ?? "the owner"}</strong> without
+            signing in. Devices elsewhere still sign in. Change the networks with <code>STARK_LOCAL_NETWORKS</code>.
+          </p>
+        ) : (
+          <>
+            <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
+              Signed in as <strong>{me.data?.username ?? "…"}</strong> (owner).
+            </p>
+            <Button variant="secondary" onClick={signOut} className="mt-3">
+              Sign out
+            </Button>
+          </>
+        )}
       </Card>
       <Card>
         <h2 className="text-base font-semibold">Alerts and notifications</h2>

@@ -53,6 +53,12 @@ public enum StarkApplication {
         }
         let buildInfo = BuildInfo.load(resourcesDirectory: configuration.resourcesDirectory)
         logger.notice("Stark \(buildInfo.display) starting")
+        if !configuration.localNetworks.isEmpty {
+            logger.notice("Devices on \(configuration.localNetworks.map(\.description).joined(separator: ", ")) use Stark without signing in (STARK_LOCAL_NETWORKS)")
+        }
+        if !configuration.invalidLocalNetworks.isEmpty {
+            logger.error("STARK_LOCAL_NETWORKS: ignored \(configuration.invalidLocalNetworks.joined(separator: ", ")). Use networks such as 192.168.0.0/24, no wider than /8.")
+        }
         let database = try await Database.open(path: inMemoryDatabase ? nil : configuration.databasePath, logger: logger)
         let secrets = try SecretBox.load(configuration: configuration, logger: logger)
         let owners = OwnerStore(database: database)

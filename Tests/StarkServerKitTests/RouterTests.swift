@@ -19,8 +19,8 @@ import Testing
     }
 
     /// Runs a test against a fresh app and closes its database afterwards, as SQLiteNIO requires.
-    func withHarness(_ body: (Harness) async throws -> Void) async throws {
-        let harness = try await makeHarness()
+    func withHarness(localNetworks: [IPNetwork] = [], _ body: (Harness) async throws -> Void) async throws {
+        let harness = try await makeHarness(localNetworks: localNetworks)
         do {
             try await body(harness)
         } catch {
@@ -30,13 +30,14 @@ import Testing
         try await harness.services.database.close()
     }
 
-    func makeHarness() async throws -> Harness {
+    func makeHarness(localNetworks: [IPNetwork] = []) async throws -> Harness {
         let configuration = StarkConfiguration(
             host: "127.0.0.1", port: 0,
             configDirectory: NSTemporaryDirectory(),
             resourcesDirectory: Self.repositoryRoot,
             webDirectory: "/nonexistent",
-            secretKeyBase64: Data(repeating: 7, count: 32).base64EncodedString()
+            secretKeyBase64: Data(repeating: 7, count: 32).base64EncodedString(),
+            localNetworks: localNetworks
         )
         var logger = Logger(label: "stark-test")
         logger.logLevel = .critical
@@ -85,6 +86,57 @@ import Testing
             // A missing file is a 404, never the web app's HTML (which would break module scripts).
             try await client.execute(uri: "/assets/missing.js", method: .get) { response in
                 #expect(response.status == .notFound)
+            }
+        }
+        }
+    }
+
+    /// The test client connects from 127.0.0.1, so listing 127.0.0.0/8 makes it a local device.
+    @Test func localNetworkSkipsSignIn() async throws {
+        try await withHarness(localNetworks: [IPNetwork("127.0.0.0/8")!]) { harness in
+        let code = try #require(await harness.services.setupGate.code)
+        try await harness.app.test(.live) { client in
+            // Before setup there is no owner to act as, so the setup page still comes first.
+            try await client.execute(uri: "/api/servers", method: .get) { response in
+                #expect(response.status == .unauthorized)
+            }
+            try await client.execute(
+                uri: "/api/setup", method: .post, headers: Self.json,
+                body: Self.body(["setupCode": code, "username": "owner", "password": "a long enough password"])
+            ) { response in
+                #expect(response.status == .created)
+            }
+            // No cookie: signed in as the owner.
+            try await client.execute(uri: "/api/servers", method: .get) { response in
+                #expect(response.status == .ok)
+            }
+            try await client.execute(uri: "/api/auth/me", method: .get) { response in
+                let text = String(buffer: response.body)
+                #expect(text.contains(#""signedIn":true"#))
+                #expect(text.contains(#""localNetwork":true"#))
+            }
+            // Through a reverse proxy the socket address is the proxy's, so sign-in is required.
+            for header in ["X-Forwarded-For", "Forwarded", "X-Real-IP"] {
+                try await client.execute(uri: "/api/servers", method: .get, headers: [HTTPField.Name(header)!: "203.0.113.9"]) { response in
+                    #expect(response.status == .unauthorized)
+                }
+            }
+        }
+        }
+    }
+
+    @Test func otherNetworksStillSignIn() async throws {
+        try await withHarness(localNetworks: [IPNetwork("192.168.0.0/24")!]) { harness in
+        let code = try #require(await harness.services.setupGate.code)
+        try await harness.app.test(.live) { client in
+            try await client.execute(
+                uri: "/api/setup", method: .post, headers: Self.json,
+                body: Self.body(["setupCode": code, "username": "owner", "password": "a long enough password"])
+            ) { response in
+                #expect(response.status == .created)
+            }
+            try await client.execute(uri: "/api/servers", method: .get) { response in
+                #expect(response.status == .unauthorized)
             }
         }
         }

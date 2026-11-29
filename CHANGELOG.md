@@ -44,6 +44,10 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
 - PNG app icons alongside the SVG one, so the Stark logo shows as the browser tab icon everywhere and
   on the iPhone and iPad home screen (iOS doesn't use SVG icons).
 
+- Devices on your own network can use Stark without signing in. List the networks in
+  `STARK_LOCAL_NETWORKS`, such as `192.168.0.0/24`. Off unless set, never through a reverse proxy,
+  and nothing wider than a /8.
+
 ### Fixed
 
 - While Plex transcodes, Now Playing showed the transcoder's output as the source (for example

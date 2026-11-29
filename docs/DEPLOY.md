@@ -232,8 +232,33 @@ All of these except the secret key can be set in `.env` (see `.env.example`).
 | `STARK_APPRISE_URL` | none | Apprise API server, such as `http://apprise:8000`. The configuration key and tag are set in the app. |
 | `STARK_PUBLIC_ORIGIN` | none | The address people use behind a reverse proxy, such as `https://stark.example.com`. |
 | `STARK_COOKIE_SECURE` | `false` | Set `true` when Stark is served over HTTPS. |
+| `STARK_LOCAL_NETWORKS` | none | Networks whose devices use Stark without signing in, such as `192.168.0.0/24`. Comma separated. See below. |
 | `STARK_LOG_LEVEL` | `info` | `trace`, `debug`, `info`, `notice`, `warning` or `error`. |
 | `TZ` | UTC | Time zone for log timestamps. |
+
+## Skip sign-in on your home network
+
+Set `STARK_LOCAL_NETWORKS` to let devices on your own network open Stark without signing in. They
+act as the owner. Devices anywhere else still sign in.
+
+1. In `.env`, add your network, for example `STARK_LOCAL_NETWORKS=192.168.0.0/24`. Several
+   networks are separated by commas. A single address such as `192.168.0.20` also works.
+2. In `docker-compose.yml`, under `environment:`, add
+   `STARK_LOCAL_NETWORKS: ${STARK_LOCAL_NETWORKS:-}` (the example file already has it).
+3. Run `scripts/deploy.sh`. The log line `Devices on 192.168.0.0/24 use Stark without signing in`
+   confirms it.
+
+Things to know:
+
+- Anyone who can join that network, including guests on your Wi-Fi, can do what the owner can,
+  except change the password: see what everyone is watching, add, rename or remove servers, and
+  change alerts. Keep guests on a separate network if that matters.
+- Stark ignores anything wider than a `/8` and logs an error for entries it can't read.
+- A request that came through a reverse proxy (it carries `X-Forwarded-For`, `Forwarded` or
+  `X-Real-IP`) always signs in, because its address is the proxy's, not the viewer's.
+- Opening Stark on the Docker host itself comes from Docker's own network, such as `172.17.0.1`,
+  so it still signs in unless you list that address too.
+- Changing the password still asks for the current password.
 
 ## Reverse proxy (later)
 

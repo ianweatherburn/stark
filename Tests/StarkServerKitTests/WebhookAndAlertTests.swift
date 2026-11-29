@@ -246,7 +246,7 @@ final class RecordingTransport: HTTPTransport, @unchecked Sendable {
                 #expect(response.status == .badRequest)
             }
             let path = try await client.execute(uri: "/api/settings/webhooks/plex", method: .get, headers: [.cookie: session]) { response in
-                try JSONDecoder().decode([String: AnyCodableIgnored].self, from: Data(buffer: response.body))
+                _ = try JSONDecoder().decode([String: AnyCodableIgnored].self, from: Data(buffer: response.body))
                 return String(buffer: response.body)
             }
             #expect(path.contains(#"webhooks\/plex\/"#))

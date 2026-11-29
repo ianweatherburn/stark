@@ -121,3 +121,43 @@ import Testing
         #expect(info.display == "0.0.0-dev")
     }
 }
+
+@Suite struct LocalNetworkTests {
+    @Test func networksMatchTheirAddresses() throws {
+        let lan = try #require(IPNetwork("192.168.0.0/24"))
+        #expect(lan.contains("192.168.0.1"))
+        #expect(lan.contains("192.168.0.254"))
+        #expect(lan.contains("::ffff:192.168.0.20"))
+        #expect(!lan.contains("192.168.1.5"))
+        #expect(!lan.contains("10.0.0.5"))
+        #expect(!lan.contains("not an address"))
+        #expect(IPNetwork("192.168.0.17/24")?.description == "192.168.0.0/24")
+        let single = try #require(IPNetwork("192.168.0.10"))
+        #expect(single.contains("192.168.0.10"))
+        #expect(!single.contains("192.168.0.11"))
+        let v6 = try #require(IPNetwork("fd00:1234::/64"))
+        #expect(v6.contains("fd00:1234::abcd"))
+        #expect(!v6.contains("fd00:1235::1"))
+        #expect(!v6.contains("192.168.0.1"))
+    }
+
+    @Test func tooWideOrBrokenNetworksAreRejected() {
+        #expect(IPNetwork("0.0.0.0/0") == nil)
+        #expect(IPNetwork("10.0.0.0/7") == nil)
+        #expect(IPNetwork("::/0") == nil)
+        #expect(IPNetwork("192.168.0.0/33") == nil)
+        #expect(IPNetwork("192.168.0/24") == nil)
+        let parsed = LocalNetworkAccess.parse("192.168.0.0/24, 0.0.0.0/0 fd00::/64")
+        #expect(parsed.networks.count == 2)
+        #expect(parsed.invalid == ["0.0.0.0/0"])
+    }
+
+    @Test func proxiedRequestsAreNeverLocal() throws {
+        let access = LocalNetworkAccess(networks: [try #require(IPNetwork("192.168.0.0/24"))])
+        #expect(access.allows(address: "192.168.0.50", headerNames: ["Host", "Cookie"]))
+        #expect(!access.allows(address: "192.168.0.50", headerNames: ["X-Forwarded-For"]))
+        #expect(!access.allows(address: "192.168.0.50", headerNames: ["forwarded"]))
+        #expect(!access.allows(address: nil, headerNames: []))
+        #expect(!LocalNetworkAccess(networks: []).allows(address: "192.168.0.50", headerNames: []))
+    }
+}

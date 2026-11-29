@@ -25,6 +25,11 @@ public struct StarkConfiguration: Sendable {
     public var secureCookies: Bool
     /// Optional Apprise API server, for example `http://apprise:8000`. `STARK_APPRISE_URL`.
     public var appriseURL: String?
+    /// Networks whose devices use Stark without signing in, such as `192.168.0.0/24`.
+    /// `STARK_LOCAL_NETWORKS`, comma separated. Empty (the default) means everyone signs in.
+    public var localNetworks: [IPNetwork]
+    /// Entries of `STARK_LOCAL_NETWORKS` that aren't valid networks; logged at start and ignored.
+    public var invalidLocalNetworks: [String]
 
     public init(
         host: String = "0.0.0.0",
@@ -36,7 +41,9 @@ public struct StarkConfiguration: Sendable {
         secretKeyFile: String? = nil,
         publicOrigin: String? = nil,
         secureCookies: Bool = false,
-        appriseURL: String? = nil
+        appriseURL: String? = nil,
+        localNetworks: [IPNetwork] = [],
+        invalidLocalNetworks: [String] = []
     ) {
         self.host = host
         self.port = port
@@ -48,6 +55,8 @@ public struct StarkConfiguration: Sendable {
         self.publicOrigin = publicOrigin
         self.secureCookies = secureCookies
         self.appriseURL = appriseURL
+        self.localNetworks = localNetworks
+        self.invalidLocalNetworks = invalidLocalNetworks
     }
 
     public static func fromEnvironment(_ env: [String: String] = ProcessInfo.processInfo.environment) -> StarkConfiguration {
@@ -56,6 +65,7 @@ public struct StarkConfiguration: Sendable {
             return raw
         }
         let resources = value("STARK_RESOURCES_DIR") ?? "/app"
+        let local = LocalNetworkAccess.parse(value("STARK_LOCAL_NETWORKS"))
         return StarkConfiguration(
             host: value("STARK_HOST") ?? "0.0.0.0",
             port: value("STARK_PORT").flatMap(Int.init) ?? 8080,
@@ -66,7 +76,9 @@ public struct StarkConfiguration: Sendable {
             secretKeyFile: value("STARK_SECRET_KEY_FILE"),
             publicOrigin: value("STARK_PUBLIC_ORIGIN").map { $0.hasSuffix("/") ? String($0.dropLast()) : $0 },
             secureCookies: ["1", "true", "yes"].contains(value("STARK_COOKIE_SECURE")?.lowercased() ?? ""),
-            appriseURL: value("STARK_APPRISE_URL")
+            appriseURL: value("STARK_APPRISE_URL"),
+            localNetworks: local.networks,
+            invalidLocalNetworks: local.invalid
         )
     }
 

@@ -77,15 +77,24 @@ struct OriginCheckMiddleware<Context: RequestContext>: RouterMiddleware {
     }
 }
 
-/// Loads the session from the cookie when present. Does not require one.
+/// Loads the session from the cookie when present. Does not require one. Without a session, a
+/// request straight from a listed local network counts as the owner, once the owner exists.
 struct SessionMiddleware: RouterMiddleware {
     typealias Context = StarkRequestContext
     let sessions: SessionStore
+    let owners: OwnerStore
+    let localAccess: LocalNetworkAccess
 
     func handle(_ request: Request, context: Context, next: (Request, Context) async throws -> Response) async throws -> Response {
         var context = context
         if let token = request.cookies[SessionStore.cookieName]?.value, !token.isEmpty {
             context.session = try await sessions.validate(token: token)
+        }
+        if context.session == nil,
+           localAccess.allows(address: context.remoteAddress?.ipAddress, headerNames: request.headers.map { $0.name.canonicalName }),
+           try await owners.hasOwner() {
+            context.session = SessionRecord.localNetwork
+            context.localNetwork = true
         }
         return try await next(request, context)
     }

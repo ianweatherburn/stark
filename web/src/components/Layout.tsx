@@ -24,6 +24,7 @@ export function Layout() {
   const version = useQuery({ queryKey: ["version"], queryFn: api.version, staleTime: Infinity });
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const me = useQuery({ queryKey: ["me"], queryFn: api.me });
 
   async function signOut() {
     await api.logout().catch(() => undefined);
@@ -61,9 +62,12 @@ export function Layout() {
           ))}
         </nav>
         <div className="mt-auto space-y-2 px-2">
-          <button onClick={signOut} className="flex min-h-11 w-full items-center gap-3 rounded-lg px-1 text-sm text-slate-600 hover:text-slate-950 dark:text-slate-400 dark:hover:text-white">
-            <LogOut className="size-4" aria-hidden="true" /> Sign out
-          </button>
+          {/* On a local network there is no sign-in to end. */}
+          {me.data?.localNetwork ? null : (
+            <button onClick={signOut} className="flex min-h-11 w-full items-center gap-3 rounded-lg px-1 text-sm text-slate-600 hover:text-slate-950 dark:text-slate-400 dark:hover:text-white">
+              <LogOut className="size-4" aria-hidden="true" /> Sign out
+            </button>
+          )}
           <NavLink to="/about" className="block text-xs text-slate-500">
             {versionText}
           </NavLink>

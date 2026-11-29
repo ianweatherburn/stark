@@ -63,7 +63,11 @@ func buildRouter(_ services: StarkServices) -> Router<StarkRequestContext> {
         searchForIndexHtml: true,
         logger: services.logger
     ))
-    router.add(middleware: SessionMiddleware(sessions: services.sessions))
+    router.add(middleware: SessionMiddleware(
+        sessions: services.sessions,
+        owners: services.owners,
+        localAccess: LocalNetworkAccess(networks: services.configuration.localNetworks)
+    ))
 
     let api = router.group("api")
     addPublicRoutes(api, services)
@@ -204,7 +208,7 @@ private func addPublicRoutes(_ api: RouterGroup<StarkRequestContext>, _ services
         guard context.session != nil, let owner = try await services.owners.owner() else {
             return MeResponse(signedIn: false, username: nil)
         }
-        return MeResponse(signedIn: true, username: owner.account.username)
+        return MeResponse(signedIn: true, username: owner.account.username, localNetwork: context.localNetwork)
     }
 }
 
@@ -393,7 +397,9 @@ private func addEventRoutes(_ group: RouterGroup<StarkRequestContext>, _ service
     /// and a comment every 25 seconds to keep proxies from closing the stream. The stream ends
     /// when the session is revoked or expires.
     group.get("events") { request, context -> Response in
-        guard let token = request.cookies[SessionStore.cookieName]?.value else { throw HTTPError(.unauthorized) }
+        // A local-network viewer has no cookie; its stream lasts until the page closes it.
+        let token = context.localNetwork ? nil : request.cookies[SessionStore.cookieName]?.value
+        guard token != nil || context.localNetwork else { throw HTTPError(.unauthorized) }
         let board = services.board
         let sessions = services.sessions
         let encoder = JSONEncoder()
@@ -423,7 +429,7 @@ private func addEventRoutes(_ group: RouterGroup<StarkRequestContext>, _ service
             let heartbeat = Task {
                 while !Task.isCancelled {
                     try? await Task.sleep(for: .seconds(25))
-                    guard (try? await sessions.validate(token: token)) != nil else { break }
+                    if let token, (try? await sessions.validate(token: token)) == nil { break }
                     continuation.yield(": keep-alive\n\n")
                 }
                 continuation.finish()
