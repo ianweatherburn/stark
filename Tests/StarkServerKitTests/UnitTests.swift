@@ -104,3 +104,20 @@ import Testing
         #expect(PasswordPolicy.problem(with: "owner-account-1", username: "OWNER-ACCOUNT-1") != nil)
     }
 }
+
+@Suite struct BuildInfoTests {
+    @Test func readsBuildStampFromEnvironment() {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let info = BuildInfo.load(resourcesDirectory: root.path, environment: [
+            "STARK_BUILD_NUMBER": "42", "STARK_COMMIT": "abc1234def", "STARK_BUILD_DATE": "2026-11-29T13:00:00Z",
+        ])
+        #expect(info.build == "42")
+        #expect(info.display.hasSuffix("build 42 (abc1234)"))
+    }
+
+    @Test func leavesOutUnknownParts() {
+        let info = BuildInfo.load(resourcesDirectory: "/nonexistent", environment: ["STARK_BUILD_NUMBER": ""])
+        #expect(info.build == nil)
+        #expect(info.display == "0.0.0-dev")
+    }
+}

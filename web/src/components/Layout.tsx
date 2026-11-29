@@ -28,7 +28,7 @@ export function Layout() {
   }
 
   const versionText = version.data
-    ? `Stark ${version.data.version}${version.data.commit ? ` (${version.data.commit.slice(0, 7)})` : ""}`
+    ? `Stark ${version.data.version}${version.data.build ? ` build ${version.data.build}` : ""}`
     : "Stark";
 
   return (

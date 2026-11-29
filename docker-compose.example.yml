@@ -15,7 +15,9 @@ services:
     pull_policy: build
     build:
       context: .
+      # Set by scripts/deploy.sh from git, so each build shows its own number on the About page.
       args:
+        STARK_BUILD_NUMBER: ${STARK_BUILD_NUMBER:-}
         STARK_COMMIT: ${STARK_COMMIT:-}
         STARK_BUILD_DATE: ${STARK_BUILD_DATE:-}
     container_name: stark

@@ -41,6 +41,7 @@ export interface ServerStatus {
 
 export interface BuildInfo {
   version: string;
+  build?: string;
   commit?: string;
   buildDate?: string;
 }

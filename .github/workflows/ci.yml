@@ -44,9 +44,12 @@ jobs:
     needs: [swift, web]
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # full history, so the build number is the real commit count
       - name: Build image
         run: |
           docker build \
+            --build-arg STARK_BUILD_NUMBER=$(git rev-list --count HEAD) \
             --build-arg STARK_COMMIT=$(git rev-parse --short HEAD) \
             --build-arg STARK_BUILD_DATE=$(date -u +%Y-%m-%d) \
             -t stark:ci .

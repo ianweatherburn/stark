@@ -21,6 +21,7 @@ RUN swift build -c release --static-swift-stdlib --product Stark \
 
 # 3. Runtime
 FROM ubuntu:24.04
+ARG STARK_BUILD_NUMBER=""
 ARG STARK_COMMIT=""
 ARG STARK_BUILD_DATE=""
 RUN apt-get update \
@@ -39,6 +40,7 @@ ENV STARK_HOST=0.0.0.0 \
     STARK_PORT=8080 \
     STARK_CONFIG_DIR=/config \
     STARK_RESOURCES_DIR=/app \
+    STARK_BUILD_NUMBER=${STARK_BUILD_NUMBER} \
     STARK_COMMIT=${STARK_COMMIT} \
     STARK_BUILD_DATE=${STARK_BUILD_DATE}
 

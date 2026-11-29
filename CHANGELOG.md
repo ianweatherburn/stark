@@ -39,6 +39,9 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
   later with Set address. Stark checks the right server answers there, prefers that address, and
   also tries the server's secure `plex.direct` name for it. This avoids relay when Plex runs in
   Docker and reports an address Stark can't reach.
+- A build number that goes up with every commit, shown with the version in the sidebar and on the
+  About page alongside the commit and build time. `scripts/deploy.sh` pulls, stamps the build and
+  restarts Stark in one step.
 
 ### Fixed
 

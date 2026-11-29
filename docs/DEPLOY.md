@@ -10,21 +10,14 @@ Stark runs as one Docker container on Linux. It listens on port 8080 and keeps i
 - For Silo: an admin account, so you can create the API key Stark needs (see below).
 - Optional: an Apprise API server, if you want notifications (see [Apprise](#apprise-optional)).
 
-## 1. Build the image
+## 1. Get the code
 
-Stark has no published image yet. Build it from the repository:
+Stark has no published image yet; Docker Compose builds it from the repository:
 
 ```sh
 git clone https://github.com/ianweatherburn/stark.git
 cd stark
-docker build \
-  --build-arg STARK_COMMIT=$(git rev-parse --short HEAD) \
-  --build-arg STARK_BUILD_DATE=$(date -u +%Y-%m-%d) \
-  -t stark:latest .
 ```
-
-The build arguments are optional. They make the About page show exactly which build you run. With
-`docker compose build`, set `STARK_COMMIT` and `STARK_BUILD_DATE` in `.env` instead.
 
 ## 2. Create the secret key
 
@@ -82,16 +75,21 @@ mkdir -p config
 sudo chown -R "$(id -u):$(id -g)" config stark_secret_key.txt
 ```
 
-Then build and start Stark:
+Then build and start Stark with the deploy script:
 
 ```sh
-docker compose up -d
+scripts/deploy.sh --no-pull
 ```
 
-Compose builds the image from the repository (Stark isn't published to a registry), so the
-first run takes several minutes. Later runs reuse the cached steps.
+The script builds the image, stamps it with the build number (the number of commits, which goes
+up with every change), commit and build time, starts the container and shows its log. The first
+build takes several minutes; later ones reuse cached steps. A plain `docker compose up -d` also
+works, but then the About page can't show which build is running.
 
 ## 4. Create the owner account
+
+This is a one-time step. The account lives in `config/stark.sqlite`, so rebuilding or updating
+Stark keeps it. You only see a setup code again if that file is deleted.
 
 On first start, Stark prints a one-time setup code in its log:
 
@@ -217,11 +215,14 @@ release documents and tests this, keep Stark on your LAN and don't forward its p
 
 ## Updating
 
-Pull the latest code, rebuild the image, and restart:
+Run the deploy script. It pulls the latest code, rebuilds, and restarts Stark:
 
 ```sh
-git pull
-docker compose up -d
+scripts/deploy.sh
 ```
 
-The database is migrated automatically on start. The Changelog page in Stark shows what changed.
+Your account, servers and settings are kept. The database is migrated automatically on start.
+
+**Version and build.** The version (such as 0.1.0) changes only when a release is made, and the
+Changelog page shows what each release contains. The build number goes up with every change pushed
+to git. Both are shown in the sidebar and on the About page, with the commit and build time.

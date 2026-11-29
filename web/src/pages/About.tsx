@@ -3,13 +3,20 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "../lib/api";
 import { Card, PageTitle } from "../components/Form";
 
+function formatDate(value?: string): string | undefined {
+  if (!value) return undefined;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? value : date.toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
+}
+
 export function AboutPage() {
   const version = useQuery({ queryKey: ["version"], queryFn: api.version, staleTime: Infinity });
 
   const rows: [string, string | undefined][] = [
     ["Version", version.data?.version],
+    ["Build", version.data?.build],
     ["Commit", version.data?.commit],
-    ["Built", version.data?.buildDate],
+    ["Built", formatDate(version.data?.buildDate)],
   ];
 
   return (
@@ -19,7 +26,10 @@ export function AboutPage() {
         <div className="flex items-center gap-3">
           <img src="/icon.svg" alt="" className="size-12" />
           <div>
-            <p className="text-lg font-semibold">Stark {version.data?.version ?? ""}</p>
+            <p className="text-lg font-semibold">
+              Stark {version.data?.version ?? ""}
+              {version.data?.build && <span className="font-normal text-slate-500"> build {version.data.build}</span>}
+            </p>
             <p className="text-sm text-slate-600 dark:text-slate-400">Monitor and manage your Plex and Silo servers.</p>
           </div>
         </div>
