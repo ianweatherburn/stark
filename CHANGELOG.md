@@ -9,6 +9,8 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-11-29
+
 ### Added
 
 - Project documentation: README, roadmap, changelog, version file and decision records.

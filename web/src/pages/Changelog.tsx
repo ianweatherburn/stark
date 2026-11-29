@@ -12,7 +12,7 @@ export function ChangelogPage() {
       <ErrorText error={changelog.error} />
       {changelog.isPending && <p className="text-sm text-slate-500">Loading…</p>}
       <div className="space-y-4">
-        {changelog.data?.releases.map((release) => {
+        {changelog.data?.releases.filter((release) => release.sections.length > 0).map((release) => {
           const current = release.version === version.data?.version;
           return (
             <Card key={release.version}>
