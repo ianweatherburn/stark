@@ -9,7 +9,7 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
 
 ## [Unreleased]
 
-## [0.2.0] - 2026-11-29
+## [0.2.0] - 2026-11-30
 
 ### Added
 
