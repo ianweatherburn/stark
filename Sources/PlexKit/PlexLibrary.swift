@@ -44,6 +44,8 @@ struct PlexLibraryItem: Decodable {
     var thumb: String?
     var parentThumb: String?
     var grandparentThumb: String?
+    var art: String?
+    var grandparentArt: String?
     var duration: Lenient<Double>?
     var originallyAvailableAt: String?
     var addedAt: Lenient<Int>?
@@ -82,6 +84,7 @@ struct PlexSectionsEnvelope: Decodable {
             var key: String?
             var type: String?
             var title: String?
+            var createdAt: Lenient<Double>?
         }
         var Directory: [Directory]?
     }

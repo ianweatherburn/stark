@@ -45,6 +45,18 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
   transcodes and bandwidth come from what Stark already knows. Conversions are Plex's background
   transcodes (Optimize, Downloads and Sync), read every 30 seconds only while Servers is open; Silo
   has none and shows Not available.
+- New Features menu, after Monitor, for the server in the header:
+  - Graphs: plays or watch time, movies and TV stacked, by date, month and day of the week, and
+    the top 10 users, over 30 days, 90 days or a year.
+  - Libraries: each movie and TV library as a card with its counts, such as "240 shows (8,912
+    episodes)", size on disk, age and a faint backdrop, with search. Order and hide lets you
+    reorder and hide libraries; Stark keeps that, not the server. Plex's age is when the library
+    was created; Silo's is when its oldest item was added.
+  - Recently Added: the newest movies and episodes (All, Movies or TV); tap one for Media details.
+  - Top Played: movies or shows by plays, with how many people played each, for Everyone,
+    Others or Me (the server's owner account), over 7, 30 or 90 days, a year or all time.
+- Phones: the tab bar is now Now Playing, Monitor, Features, Servers and Settings. Logs opens from
+  the Logs button on Monitor.
 - Stream details no longer shows the cast. The cast is on the Info screen (the i button), and
   opening Stream details no longer asks the server for the title's details.
 - Stark keeps its own play history, forever: it records every play as it happens, imports Silo's

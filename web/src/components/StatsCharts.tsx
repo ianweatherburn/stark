@@ -279,3 +279,123 @@ export function RankedBars({ items, color, unit, empty }: { items: { name: strin
     </ul>
   );
 }
+
+export interface StackPart {
+  key: string;
+  label: string;
+  color: string;
+  values: number[];
+}
+
+/// Bars with one segment per part (such as Movies and TV), stacked. The legend shows the values
+/// at the pointer, or the totals without one.
+export function StackedBarChart({ labels, parts, format, label, tick, hoverLabel }: {
+  labels: string[];
+  parts: StackPart[];
+  format: (value: number) => string;
+  label: string;
+  tick?: (index: number) => boolean;
+  /** The bucket's name in the legend, when it differs from its tick label. */
+  hoverLabel?: (index: number) => string;
+}) {
+  const [ref, width] = useWidth<HTMLDivElement>();
+  const [hover, setHover] = useState<number | null>(null);
+  const height = 170;
+  const pad = { top: 8, right: 4, bottom: 22, left: 40 };
+  const plotWidth = width - pad.left - pad.right;
+  const plotHeight = height - pad.top - pad.bottom;
+  const totals = labels.map((_, index) => parts.reduce((sum, part) => sum + (part.values[index] ?? 0), 0));
+  const top = niceMax(Math.max(0, ...totals));
+  const slot = plotWidth / Math.max(1, labels.length);
+  const bar = Math.max(1.5, Math.min(32, slot * 0.7));
+  const scale = (value: number) => (value / top) * plotHeight;
+  const sums = parts.map((part) => part.values.reduce((sum, value) => sum + value, 0));
+  return (
+    <div ref={ref}>
+      <ul className="mb-1 flex min-h-5 flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600 dark:text-slate-400" aria-live="polite">
+        {hover !== null && <li className="font-medium text-slate-900 dark:text-slate-100">{hoverLabel ? hoverLabel(hover) : labels[hover]}</li>}
+        {parts.map((part, index) => (
+          <li key={part.key} className="inline-flex items-center gap-1.5">
+            <span className="inline-block size-2.5 rounded-sm" style={{ background: part.color }} aria-hidden="true" />
+            {part.label}
+            <span className="font-semibold tabular-nums text-slate-900 dark:text-slate-100">{format(hover !== null ? part.values[hover] ?? 0 : sums[index])}</span>
+          </li>
+        ))}
+      </ul>
+      <svg width={width} height={height} role="img" aria-label={label} className="block">
+        {(Number.isInteger(top / 2) || top > 1000 ? [0, top / 2, top] : [0, top]).map((value) => (
+          <g key={value}>
+            <line x1={pad.left} x2={width - pad.right} y1={pad.top + plotHeight - scale(value)} y2={pad.top + plotHeight - scale(value)} className="stroke-slate-200 dark:stroke-slate-800" strokeWidth={1} />
+            <text x={pad.left - 6} y={pad.top + plotHeight - scale(value)} dy="0.32em" textAnchor="end" className="fill-slate-500 text-[10px] tabular-nums">
+              {format(value)}
+            </text>
+          </g>
+        ))}
+        {labels.map((text, index) => {
+          const center = pad.left + slot * index + slot / 2;
+          let base = pad.top + plotHeight;
+          return (
+            <g key={index} onPointerEnter={() => setHover(index)} onPointerDown={() => setHover(index)} onPointerLeave={() => setHover(null)}>
+              <rect x={center - slot / 2} y={pad.top} width={slot} height={plotHeight} fill="transparent" />
+              {parts.map((part) => {
+                const value = part.values[index] ?? 0;
+                if (value <= 0) return null;
+                const h = scale(value);
+                base -= h;
+                return <rect key={part.key} x={center - bar / 2} y={base} width={bar} height={h} fill={part.color} opacity={hover === null || hover === index ? 1 : 0.55} />;
+              })}
+              {(tick ? tick(index) : true) && (
+                <text x={center} y={height - 6} textAnchor="middle" className="fill-slate-500 text-[10px]">
+                  {text}
+                </text>
+              )}
+            </g>
+          );
+        })}
+      </svg>
+    </div>
+  );
+}
+
+/// Horizontal stacked bars, one row per name, longest first.
+export function StackedRows({ rows, parts, format, empty }: {
+  rows: { name: string; values: number[] }[];
+  parts: { key: string; label: string; color: string }[];
+  format: (value: number) => string;
+  empty: string;
+}) {
+  if (rows.length === 0) return <p className="text-sm text-slate-500">{empty}</p>;
+  const max = Math.max(1, ...rows.map((row) => row.values.reduce((sum, value) => sum + value, 0)));
+  return (
+    <div>
+      <ul className="mb-2 flex flex-wrap gap-x-4 text-xs text-slate-600 dark:text-slate-400">
+        {parts.map((part) => (
+          <li key={part.key} className="inline-flex items-center gap-1.5">
+            <span className="inline-block size-2.5 rounded-sm" style={{ background: part.color }} aria-hidden="true" />
+            {part.label}
+          </li>
+        ))}
+      </ul>
+      <ol className="space-y-2">
+        {rows.map((row) => {
+          const total = row.values.reduce((sum, value) => sum + value, 0);
+          return (
+            <li key={row.name} className="text-sm">
+              <div className="flex items-baseline justify-between gap-2">
+                <span className="truncate">{row.name}</span>
+                <span className="shrink-0 text-xs tabular-nums text-slate-500">
+                  {parts.map((part, index) => `${part.label} ${format(row.values[index] ?? 0)}`).join(" · ")}
+                </span>
+              </div>
+              <div className="mt-1 flex h-2.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800" role="img" aria-label={`${row.name}: ${format(total)}`}>
+                {parts.map((part, index) => (
+                  <span key={part.key} style={{ width: `${((row.values[index] ?? 0) / max) * 100}%`, background: part.color }} />
+                ))}
+              </div>
+            </li>
+          );
+        })}
+      </ol>
+    </div>
+  );
+}

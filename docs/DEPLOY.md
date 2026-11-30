@@ -245,7 +245,7 @@ All of these except the secret key can be set in `.env` (see `.env.example`).
 | `STARK_COOKIE_SECURE` | `false` | Set `true` when Stark is served over HTTPS. |
 | `STARK_LOCAL_NETWORKS` | none | Networks whose devices use Stark without signing in, such as `192.168.0.0/24`. Comma separated. See below. |
 | `STARK_LOG_LEVEL` | `info` | `trace`, `debug`, `info`, `notice`, `warning` or `error`. |
-| `TZ` | UTC | Time zone for log timestamps. |
+| `TZ` | UTC | Time zone for log timestamps and the 4 AM library count. |
 
 ## Load on your Plex and Silo servers
 
@@ -280,6 +280,15 @@ Stark is built to stay out of your servers' way:
   branch, so Stark needs outbound HTTPS to those two hosts for it to work.
 - **Conversions** on the Servers overview: Stark asks each Plex server for its transcode sessions
   (`/transcode/sessions`) every 30 seconds, only while the Servers page is open. Silo is not asked.
+- **Features** asks the server shown in the header, only while that tab is open:
+  - **Graphs and Top Played** page through the server's own play history (Plex
+    `/status/sessions/history/all`, Silo `/admin/playback-history`) and keep it for 10 minutes, so
+    switching filters asks again only after that. On Plex, Graphs' watch time also reads the
+    length of each title played, 50 titles a request, once per title while Stark runs.
+  - **Recently Added** reads the newest 40 movies and episodes each time you open it.
+  - **Libraries** reads the list of libraries when opened. Counts and sizes need every movie and
+    episode read once (Plex 500 a request, Silo 200), so Stark does it the first time you open
+    Libraries, then once a day from 4 AM in Stark's time zone (`TZ`), and when you press Count now.
 - **Resource alerts** (high CPU, high memory, nearly full Silo disk) are the one exception: while
   one is switched on, Stark reads Silo every 30 seconds and Plex every 60 seconds, even with nobody
   looking. They are all off until you turn them on.

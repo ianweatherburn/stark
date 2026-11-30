@@ -433,6 +433,72 @@ function statsQuery(period: StatsPeriod, server: StatsServers) {
   return new URLSearchParams({ period, server, tz: String(-new Date().getTimezoneOffset()) }).toString();
 }
 
+export interface LibraryCard {
+  id: string;
+  name: string;
+  kind: "movie" | "show" | "mixed";
+  hidden: boolean;
+  movies?: number;
+  shows?: number;
+  episodes?: number;
+  sizeBytes?: number;
+  since?: string;
+  backdrop?: string;
+}
+
+export interface LibrariesResponse {
+  libraries: LibraryCard[];
+  countedAt?: string;
+  counting: boolean;
+}
+
+export interface LibraryLayout {
+  order: string[];
+  hidden: string[];
+}
+
+export interface AddedItem {
+  id: string;
+  kind: "movie" | "episode";
+  title: string;
+  show?: string;
+  season?: number;
+  episode?: number;
+  year?: number;
+  posterPath?: string;
+  backdropPath?: string;
+  addedAt?: string;
+}
+
+export type TopUsers = "everyone" | "others" | "me";
+export type FeaturePeriod = "7d" | "30d" | "90d" | "year" | "all";
+
+export interface TopPlayedItem {
+  key: string;
+  title: string;
+  itemID: string;
+  poster?: string;
+  plays: number;
+  users: number;
+}
+
+export interface GraphBucket {
+  label: string;
+  movies: number;
+  tv: number;
+  movieSeconds: number;
+  tvSeconds: number;
+}
+
+export interface GraphsResponse {
+  days: GraphBucket[];
+  months: GraphBucket[];
+  weekdays: GraphBucket[];
+  users: GraphBucket[];
+  durationsEstimated: boolean;
+  readAt: string;
+}
+
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   const response = await fetch(path, {
     method,
@@ -515,6 +581,16 @@ export const api = {
       "GET",
       `/api/servers/${encodeURIComponent(serverId)}/conversions`,
     ),
+  libraries: (serverId: string) => request<LibrariesResponse>("GET", `/api/features/${encodeURIComponent(serverId)}/libraries`),
+  saveLibraryLayout: (serverId: string, layout: LibraryLayout) =>
+    request<LibraryLayout>("PUT", `/api/features/${encodeURIComponent(serverId)}/libraries/layout`, layout),
+  countLibraries: (serverId: string) => request<void>("POST", `/api/features/${encodeURIComponent(serverId)}/libraries/count`),
+  recentlyAdded: (serverId: string, type: "all" | "movie" | "show") =>
+    request<{ items: AddedItem[] }>("GET", `/api/features/${encodeURIComponent(serverId)}/recent?type=${type}`),
+  topPlayed: (serverId: string, type: "movie" | "show", users: TopUsers, period: FeaturePeriod) =>
+    request<{ items: TopPlayedItem[]; readAt: string }>("GET", `/api/features/${encodeURIComponent(serverId)}/top?type=${type}&users=${users}&period=${period}`),
+  graphs: (serverId: string, period: FeaturePeriod) =>
+    request<GraphsResponse>("GET", `/api/features/${encodeURIComponent(serverId)}/graphs?period=${period}&tz=${-new Date().getTimezoneOffset()}`),
   updates: () => request<UpdateReport>("GET", "/api/updates"),
   saveUpdateSettings: (settings: UpdateSettings) => request<UpdateReport>("PUT", "/api/updates/settings", settings),
   checkUpdates: () => request<UpdateReport>("POST", "/api/updates/check"),

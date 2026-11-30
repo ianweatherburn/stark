@@ -16,6 +16,7 @@ import { NowPlayingPage } from "./pages/NowPlaying";
 import { AlertsPage } from "./pages/Alerts";
 import { MonitorPage } from "./pages/Monitor";
 import { LogsPage } from "./pages/Logs";
+import { FeaturesPage, LibraryLayoutPage } from "./pages/Features";
 
 function Splash({ children }: { children: ReactNode }) {
   return <div className="flex min-h-dvh items-center justify-center p-6 text-sm text-slate-500">{children}</div>;
@@ -51,6 +52,8 @@ export function App() {
         <Route path="monitor" element={<MonitorPage />} />
         <Route path="monitor/stats/title" element={<TitleStatsPage />} />
         <Route path="monitor/stats/user/:id" element={<PersonStatsPage />} />
+        <Route path="features" element={<FeaturesPage />} />
+        <Route path="features/libraries/edit" element={<LibraryLayoutPage />} />
         <Route path="logs" element={<LogsPage />} />
         <Route path="servers" element={<ServersPage />} />
         <Route path="events" element={<Navigate to="/logs" replace />} />

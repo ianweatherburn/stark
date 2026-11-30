@@ -342,11 +342,17 @@ export function MonitorPage() {
     <div className="space-y-4">
       <PageTitle
         action={
-          active && tab === "system" && (
-            <Link to="/logs?tab=server" className="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-sky-600 dark:text-sky-400">
-              <ScrollText className="size-4" aria-hidden="true" /> Server log
+          <div className="flex items-center gap-4">
+            {active && tab === "system" && (
+              <Link to="/logs?tab=server" className="hidden min-h-11 items-center gap-2 text-sm font-medium text-sky-600 lg:inline-flex dark:text-sky-400">
+                <ScrollText className="size-4" aria-hidden="true" /> Server log
+              </Link>
+            )}
+            {/* Phones have no Logs tab; Logs opens from here. */}
+            <Link to="/logs" className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-slate-300 px-3 text-sm font-medium lg:hidden dark:border-slate-700">
+              <ScrollText className="size-4" aria-hidden="true" /> Logs
             </Link>
-          )
+          </div>
         }
       >
         Monitor

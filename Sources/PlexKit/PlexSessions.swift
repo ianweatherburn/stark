@@ -173,6 +173,7 @@ public struct Lenient<Value: Decodable & Sendable>: Decodable, Sendable {
         }
         if let text = try? container.decode(String.self) {
             if Value.self == Int.self { value = Int(text) as? Value; return }
+            if Value.self == Int64.self { value = Int64(text) as? Value; return }
             if Value.self == Double.self { value = Double(text) as? Value; return }
         }
         if Value.self == Int.self, let number = try? container.decode(Double.self) { value = Int(number) as? Value; return }

@@ -63,6 +63,7 @@ public struct SiloUserPage: Decodable, Sendable {
         public var id: String
         public var username: String?
         public var email: String?
+        public var is_owner: Bool?
     }
     public var items: [User]
     public var page: SiloHistoryPage.Page?
