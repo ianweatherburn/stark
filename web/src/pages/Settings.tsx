@@ -7,6 +7,77 @@ import { Section } from "../components/Section";
 import { useServers } from "../lib/hooks";
 import { streamDetailsKey, useFlag } from "../lib/preferences";
 import { ThemePicker } from "../components/ThemePicker";
+import { KindMark } from "../components/ServerBits";
+import { UpdateBadge } from "../components/UpdateBadge";
+import type { UpdateSettings } from "../lib/api";
+
+/// Settings > Update monitoring: whether Stark checks for new Plex and Silo versions.
+function UpdateMonitoring() {
+  const queryClient = useQueryClient();
+  const servers = useServers();
+  const report = useQuery({ queryKey: ["updates"], queryFn: api.updates });
+  const save = useMutation({
+    mutationFn: (settings: UpdateSettings) => api.saveUpdateSettings(settings),
+    onSuccess: (data) => queryClient.setQueryData(["updates"], data),
+  });
+  const check = useMutation({ mutationFn: api.checkUpdates, onSuccess: (data) => queryClient.setQueryData(["updates"], data) });
+  const settings = report.data?.settings ?? { enabled: false, plexChannel: "public" as const };
+  const hasPlex = servers.data?.servers.some((s) => s.kind === "plex") ?? false;
+  const byID = new Map((servers.data?.servers ?? []).map((s) => [s.id, s]));
+  const busy = save.isPending || check.isPending;
+  return (
+    <div className="space-y-3">
+      <Toggle label="Check for media server updates" checked={settings.enabled} disabled={busy} onChange={(enabled) => save.mutate({ ...settings, enabled })} />
+      <p className="text-sm text-slate-600 dark:text-slate-400">
+        Once a day, Stark checks plex.tv for a newer Plex Media Server and compares Silo's build with the newest commit on Silo's GitHub repository.
+        Neither check asks your servers anything. Turn on the Update available alert to hear about it.
+      </p>
+      {hasPlex && (
+        <fieldset disabled={!settings.enabled || busy} className="disabled:opacity-50">
+          <legend className="mb-1 text-sm font-medium">Plex release channel</legend>
+          <div className="inline-flex rounded-lg border border-slate-300 p-0.5 text-sm dark:border-slate-700" role="group">
+            {(["public", "beta"] as const).map((channel) => (
+              <button
+                key={channel}
+                type="button"
+                aria-pressed={settings.plexChannel === channel}
+                onClick={() => save.mutate({ ...settings, plexChannel: channel })}
+                className={`min-h-10 rounded-md px-3 font-medium ${settings.plexChannel === channel ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900" : "text-slate-600 dark:text-slate-400"}`}
+              >
+                {channel === "public" ? "Public" : "Beta (Plex Pass)"}
+              </button>
+            ))}
+          </div>
+        </fieldset>
+      )}
+      {settings.enabled && (
+        <>
+          <ul className="space-y-2">
+            {(report.data?.servers ?? []).map((update) => {
+              const server = byID.get(update.serverID);
+              return (
+                <li key={update.serverID} className="flex flex-wrap items-center gap-2 text-sm">
+                  {server && <KindMark kind={server.kind} />}
+                  <span className="font-medium">{server?.name ?? "Server"}</span>
+                  <span className="text-slate-500">{update.current}</span>
+                  <UpdateBadge update={update} />
+                  {update.problem && <span className="w-full text-xs text-amber-700 dark:text-amber-300">{update.problem}</span>}
+                </li>
+              );
+            })}
+          </ul>
+          <div className="flex flex-wrap items-center gap-3">
+            <Button variant="secondary" onClick={() => check.mutate()} disabled={busy}>{check.isPending ? "Checking…" : "Check now"}</Button>
+            {report.data?.lastCheck && (
+              <span className="text-xs text-slate-500">Last checked {new Date(report.data.lastCheck).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}</span>
+            )}
+          </div>
+        </>
+      )}
+      <ErrorText error={report.error ?? save.error ?? check.error} />
+    </div>
+  );
+}
 
 export function SettingsPage() {
   const me = useQuery({ queryKey: ["me"], queryFn: api.me });
@@ -69,6 +140,9 @@ export function SettingsPage() {
         <Link to="/alerts" className="inline-flex min-h-11 items-center rounded-lg border border-slate-300 px-4 text-sm font-semibold hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800">
           Alerts settings
         </Link>
+      </Section>
+      <Section id="updates" title="Update monitoring" summary="Check for new Plex and Silo versions">
+        <UpdateMonitoring />
       </Section>
       <Section id="system" title="System" summary={version.data ? `Stark ${version.data.version}${version.data.build ? ` build ${version.data.build}` : ""}` : "Version and servers"}>
         <dl className="space-y-1 text-sm">

@@ -396,6 +396,28 @@ export interface StatsPersonDetail {
   addresses: { address: string; location?: string; plays: number; lastPlayed: number }[];
 }
 
+export interface UpdateSettings {
+  enabled: boolean;
+  plexChannel: "public" | "beta";
+}
+
+export interface ServerUpdate {
+  serverID: string;
+  current?: string;
+  latest?: string;
+  upToDate?: boolean;
+  behindBy?: number;
+  releasedAt?: string;
+  checkedAt: string;
+  problem?: string;
+}
+
+export interface UpdateReport {
+  settings: UpdateSettings;
+  servers: ServerUpdate[];
+  lastCheck?: string;
+}
+
 export interface StatsLibrary {
   serverID: string;
   id?: string;
@@ -488,6 +510,9 @@ export const api = {
     request<void>("POST", `/api/servers/${encodeURIComponent(serverId)}/sessions/message`, { sessionId, message }),
   resources: (serverId: string, after?: number) =>
     request<ResourceReport>("GET", `/api/servers/${encodeURIComponent(serverId)}/resources${after !== undefined ? `?after=${after}` : ""}`),
+  updates: () => request<UpdateReport>("GET", "/api/updates"),
+  saveUpdateSettings: (settings: UpdateSettings) => request<UpdateReport>("PUT", "/api/updates/settings", settings),
+  checkUpdates: () => request<UpdateReport>("POST", "/api/updates/check"),
   resourceHistory: (serverId: string, hours: number) =>
     request<{ serverID: string; samples: ResourceSample[]; bucketSeconds: number }>(
       "GET",

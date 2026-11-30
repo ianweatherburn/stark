@@ -40,6 +40,7 @@ public enum StarkApplication {
                 ResourceService(monitor: services.resources),
                 RealtimeService(hub: services.realtime),
                 WatchHistoryService(history: services.watchHistory),
+                UpdateService(checker: services.updates),
             ],
             logger: logger
         )
@@ -136,6 +137,7 @@ public enum StarkApplication {
             realtime: realtime,
             watchHistory: watchHistory,
             watchStats: WatchStats(database: database),
+            updates: UpdateChecker(database: database, transport: transport, servers: servers, statusBoard: board, alerts: alerts, logger: logger),
             webhookLimiter: AttemptLimiter(maxFailures: 10),
             logger: logger
         )

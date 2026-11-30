@@ -1,0 +1,286 @@
+import Foundation
+import Hummingbird
+import Logging
+import ServiceLifecycle
+import StarkCore
+
+/// Settings > Update monitoring. Off until the owner turns it on.
+struct UpdateSettings: Codable, Sendable, Equatable, ResponseCodable {
+    enum PlexChannel: String, Codable, Sendable { case `public`, beta }
+    var enabled: Bool = false
+    /// Plex's beta channel needs Plex Pass.
+    var plexChannel: PlexChannel = .public
+}
+
+/// Whether one server is up to date.
+struct ServerUpdate: Codable, Sendable, Equatable {
+    var serverID: String
+    var current: String?
+    var latest: String?
+    /// nil when Stark couldn't tell.
+    var upToDate: Bool?
+    /// Silo: commits on Silo's main branch since this build.
+    var behindBy: Int?
+    var releasedAt: Date?
+    var checkedAt: Date
+    var problem: String?
+}
+
+struct UpdateReport: ResponseCodable {
+    var settings: UpdateSettings
+    var servers: [ServerUpdate]
+    var lastCheck: Date?
+}
+
+/// Checks once a day, while update monitoring is on, whether each server has a newer version.
+///
+/// - Plex: plex.tv's list of releases for Linux (public, or beta with the owner's Plex Pass
+///   token). This asks plex.tv, not your Plex server.
+/// - Silo: Silo publishes no releases or tags, so Stark compares the server's build revision with
+///   the newest commit on github.com/Silo-Server/silo-server's main branch.
+actor UpdateChecker {
+    static let settingsKey = "updates.settings"
+    static let statusKey = "updates.status"
+    static let interval: TimeInterval = 86400
+
+    let database: Database
+    let transport: any HTTPTransport
+    let servers: ServerManager
+    let statusBoard: StatusBoard
+    let alerts: AlertCenter
+    let logger: Logger
+    private var checking = false
+
+    init(database: Database, transport: any HTTPTransport, servers: ServerManager, statusBoard: StatusBoard, alerts: AlertCenter, logger: Logger) {
+        self.database = database
+        self.transport = transport
+        self.servers = servers
+        self.statusBoard = statusBoard
+        self.alerts = alerts
+        self.logger = logger
+    }
+
+    func settings() async -> UpdateSettings {
+        (try? await load(Self.settingsKey, as: UpdateSettings.self)) ?? UpdateSettings()
+    }
+
+    func save(_ settings: UpdateSettings) async throws {
+        try await store(Self.settingsKey, settings)
+    }
+
+    func report() async -> UpdateReport {
+        let stored = (try? await load(Self.statusKey, as: [String: ServerUpdate].self)) ?? [:]
+        let ids = Set(await statusBoard.snapshot.map(\.id))
+        return UpdateReport(
+            settings: await settings(), servers: stored.values.filter { ids.contains($0.serverID) }.sorted { $0.serverID < $1.serverID },
+            lastCheck: stored.values.map(\.checkedAt).max()
+        )
+    }
+
+    /// Background pass: checks when monitoring is on and the last check is a day old.
+    func tick(now: Date = Date()) async {
+        guard await settings().enabled else { return }
+        let last = await report().lastCheck
+        if last == nil || now.timeIntervalSince(last!) >= Self.interval { await checkAll(now: now) }
+    }
+
+    /// Checks every server now, and raises an alert for each newly found update.
+    func checkAll(now: Date = Date()) async {
+        guard !checking else { return }
+        checking = true
+        defer { checking = false }
+        let settings = await settings()
+        var stored = (try? await load(Self.statusKey, as: [String: ServerUpdate].self)) ?? [:]
+        for status in await statusBoard.snapshot {
+            let result: ServerUpdate
+            switch status.kind {
+            case .plex: result = await checkPlex(status, channel: settings.plexChannel, now: now)
+            case .silo: result = await checkSilo(status, now: now)
+            default: continue
+            }
+            let before = stored[status.id]
+            stored[status.id] = result
+            if result.upToDate == false, before?.latest != result.latest || before?.upToDate != false {
+                await alerts.raise(StarkAlert(
+                    kind: .serverUpdate, serverID: status.id, serverName: status.name,
+                    title: "\(status.name): update available",
+                    body: status.kind == .silo
+                        ? "Silo's main branch is \(result.behindBy.map { "\($0) \($0 == 1 ? "commit" : "commits")" } ?? "ahead") ahead of this build (\(result.current ?? "unknown"))."
+                        : "Plex Media Server \(result.latest ?? "") is out. This server runs \(result.current ?? "an older version").",
+                    severity: .info
+                ))
+            }
+        }
+        try? await store(Self.statusKey, stored)
+    }
+
+    // MARK: Plex
+
+    func checkPlex(_ status: ServerStatus, channel: UpdateSettings.PlexChannel, now: Date) async -> ServerUpdate {
+        var update = ServerUpdate(serverID: status.id, current: status.version, checkedAt: now)
+        var components = URLComponents(string: "https://plex.tv/api/downloads/5.json")!
+        var headers: [(name: String, value: String)] = [("Accept", "application/json")]
+        if channel == .beta {
+            components.queryItems = [URLQueryItem(name: "channel", value: "plexpass")]
+            if let token = try? await servers.plexAccountToken(serverID: status.id) { headers.append(("X-Plex-Token", token)) }
+        }
+        do {
+            let response = try await transport.send(HTTPRequestData(url: components.url!, headers: headers, timeout: .seconds(20)))
+            guard response.status == 200 else { throw ServerClientError.httpStatus(response.status) }
+            let release = try Self.plexRelease(response.body)
+            update.latest = release.version
+            update.releasedAt = release.releasedAt
+            if let current = status.version { update.upToDate = Self.compareVersions(current, release.version) >= 0 }
+        } catch {
+            update.problem = "Stark couldn't read plex.tv's list of releases (\(Self.short(error)))."
+        }
+        return update
+    }
+
+    /// The Linux release from plex.tv's downloads list. Docker images run the Linux build.
+    static func plexRelease(_ data: Data) throws -> (version: String, releasedAt: Date?) {
+        struct Downloads: Decodable {
+            struct Platform: Decodable {
+                var version: String
+                var release_date: Double?
+            }
+            var computer: [String: Platform]
+        }
+        let downloads = try JSONDecoder().decode(Downloads.self, from: data)
+        guard let linux = downloads.computer["Linux"] ?? downloads.computer.values.first else {
+            throw ServerClientError.invalidResponse("no Linux release listed")
+        }
+        return (linux.version, linux.release_date.map { Date(timeIntervalSince1970: $0) })
+    }
+
+    /// Compares "1.43.6.11212-abcdef" style versions by their numbers. Negative when `a` is older.
+    static func compareVersions(_ a: String, _ b: String) -> Int {
+        func numbers(_ value: String) -> [Int] {
+            let head = value.split(separator: "-").first.map(String.init) ?? value
+            return head.split(separator: ".").map { Int($0.filter(\.isNumber)) ?? 0 }
+        }
+        let left = numbers(a), right = numbers(b)
+        for index in 0..<max(left.count, right.count) {
+            let l = index < left.count ? left[index] : 0, r = index < right.count ? right[index] : 0
+            if l != r { return l < r ? -1 : 1 }
+        }
+        return 0
+    }
+
+    // MARK: Silo
+
+    func checkSilo(_ status: ServerStatus, now: Date) async -> ServerUpdate {
+        var update = ServerUpdate(serverID: status.id, current: status.version, checkedAt: now)
+        guard let revision = status.version.flatMap(Self.revision) else {
+            update.problem = "Silo didn't report which revision it was built from."
+            return update
+        }
+        let url = URL(string: "https://api.github.com/repos/Silo-Server/silo-server/compare/\(revision)...main")!
+        do {
+            let response = try await transport.send(HTTPRequestData(
+                url: url, headers: [("Accept", "application/vnd.github+json"), ("User-Agent", "Stark")], timeout: .seconds(20)
+            ))
+            guard response.status == 200 else { throw ServerClientError.httpStatus(response.status) }
+            let compare = try Self.siloCompare(response.body)
+            update.behindBy = compare.aheadBy
+            update.upToDate = compare.aheadBy == 0
+            update.latest = compare.latest.map { String($0.prefix(8)) }
+            update.releasedAt = compare.latestDate
+        } catch {
+            update.problem = "Stark couldn't compare this build with Silo's GitHub repository (\(Self.short(error)))."
+        }
+        return update
+    }
+
+    /// The hex revision in Silo's build text, such as "build 3105 (0a631fb9)".
+    static func revision(_ version: String) -> String? {
+        guard let range = version.range(of: "[0-9a-f]{7,40}", options: .regularExpression) else { return nil }
+        return String(version[range])
+    }
+
+    static func siloCompare(_ data: Data) throws -> (aheadBy: Int, latest: String?, latestDate: Date?) {
+        struct Compare: Decodable {
+            struct Commit: Decodable {
+                struct Detail: Decodable {
+                    struct Person: Decodable { var date: String? }
+                    var committer: Person?
+                }
+                var sha: String
+                var commit: Detail?
+            }
+            var ahead_by: Int
+            var commits: [Commit]?
+            var base_commit: Commit?
+        }
+        let compare = try JSONDecoder().decode(Compare.self, from: data)
+        let newest = compare.commits?.last ?? compare.base_commit
+        let date = newest?.commit?.committer?.date.flatMap { ISO8601DateFormatter().date(from: $0) }
+        return (compare.ahead_by, newest?.sha, date)
+    }
+
+    /// A short reason for a failed check, without TLS internals.
+    static func short(_ error: Error) -> String {
+        switch error as? ServerClientError {
+        case .httpStatus(403)?, .forbidden?: return "refused, possibly a rate limit; Stark tries again tomorrow"
+        case .httpStatus(404)?, .notFound?: return "not found"
+        case .httpStatus(let code)?: return "HTTP \(code)"
+        case .unreachable?: return "couldn't connect"
+        case .invalidResponse?: return "unexpected reply"
+        default: return "couldn't connect"
+        }
+    }
+
+    // MARK: Storage
+
+    private func load<T: Decodable>(_ key: String, as type: T.Type) async throws -> T? {
+        guard let raw = try await database.query("SELECT value FROM settings WHERE key = ?", [.text(key)]).first?.column("value")?.string else { return nil }
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return try decoder.decode(T.self, from: Data(raw.utf8))
+    }
+
+    private func store<T: Encodable>(_ key: String, _ value: T) async throws {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        let json = String(decoding: try encoder.encode(value), as: UTF8.self)
+        try await database.query(
+            "INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", [.text(key), .text(json)]
+        )
+    }
+}
+
+/// Checks for updates once a day while update monitoring is on.
+struct UpdateService: Service {
+    let checker: UpdateChecker
+
+    func run() async throws {
+        try? await Task.sleep(for: .seconds(60))
+        while !Task.isShuttingDownGracefully, !Task.isCancelled {
+            await checker.tick()
+            try await Task.sleep(for: .seconds(600))
+        }
+    }
+}
+
+func addUpdateRoutes(_ group: RouterGroup<StarkRequestContext>, _ services: StarkServices) {
+    group.get("updates") { _, _ -> UpdateReport in
+        await services.updates.report()
+    }
+
+    group.put("updates/settings") { request, context -> UpdateReport in
+        let settings = try await request.decode(as: UpdateSettings.self, context: context)
+        let before = await services.updates.settings()
+        try await services.updates.save(settings)
+        await services.audit.record("updates.settings", detail: "\(settings.enabled ? "on" : "off"), plex \(settings.plexChannel.rawValue)", ip: context.clientIP)
+        // Turning it on, or changing Plex's channel, checks at once.
+        if settings.enabled, !before.enabled || before.plexChannel != settings.plexChannel {
+            await services.updates.checkAll()
+        }
+        return await services.updates.report()
+    }
+
+    group.post("updates/check") { _, _ -> UpdateReport in
+        await services.updates.checkAll()
+        return await services.updates.report()
+    }
+}

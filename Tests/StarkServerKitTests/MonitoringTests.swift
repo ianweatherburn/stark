@@ -114,3 +114,26 @@ struct NoNetwork: HTTPTransport {
         try await database.close()
     }
 }
+
+@Suite struct UpdateCheckTests {
+    @Test func comparesPlexVersions() {
+        #expect(UpdateChecker.compareVersions("1.43.6.11212-0a1b2c3d", "1.43.7.11300-ffff") < 0)
+        #expect(UpdateChecker.compareVersions("1.43.6.11212-0a1b2c3d", "1.43.6.11212-ffff") == 0)
+        #expect(UpdateChecker.compareVersions("1.44.0.1", "1.43.9.9999") > 0)
+    }
+
+    @Test func readsPlexDownloads() throws {
+        let json = #"{"computer":{"Linux":{"version":"1.43.7.11300-abcd1234","release_date":1795000000,"items_added":"x"},"Windows":{"version":"1.43.7.11300-abcd1234"}},"nas":{}}"#
+        let release = try UpdateChecker.plexRelease(Data(json.utf8))
+        #expect(release.version == "1.43.7.11300-abcd1234")
+        #expect(release.releasedAt != nil)
+    }
+
+    @Test func readsSiloRevisionAndCompare() throws {
+        #expect(UpdateChecker.revision("build 3105 (0a631fb9)") == "0a631fb9")
+        #expect(UpdateChecker.revision("build 3105") == nil)
+        let json = #"{"status":"ahead","ahead_by":3,"behind_by":0,"base_commit":{"sha":"0a631fb9"},"commits":[{"sha":"aaaa1111bbbb","commit":{"committer":{"date":"2026-11-30T00:19:38Z"}}}]}"#
+        let compare = try UpdateChecker.siloCompare(Data(json.utf8))
+        #expect(compare.aheadBy == 3 && compare.latest == "aaaa1111bbbb" && compare.latestDate != nil)
+    }
+}

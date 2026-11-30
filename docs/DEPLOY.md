@@ -275,6 +275,9 @@ Stark is built to stay out of your servers' way:
   12 hours, 24 hours or 7 days. Each minute is averaged and stored in Stark's database for 7 days
   (about 10,000 small rows per server). Viewing 12 hours, 24 hours or 7 days reads only that
   database, not the server.
+- **Update monitoring** (Settings, off by default) never asks your servers. Once a day it asks
+  plex.tv for its list of Plex releases and api.github.com to compare Silo's build with Silo's main
+  branch, so Stark needs outbound HTTPS to those two hosts for it to work.
 - **Resource alerts** (high CPU, high memory, nearly full Silo disk) are the one exception: while
   one is switched on, Stark reads Silo every 30 seconds and Plex every 60 seconds, even with nobody
   looking. They are all off until you turn them on.

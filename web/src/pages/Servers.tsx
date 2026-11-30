@@ -7,6 +7,7 @@ import { setActiveServer, useActiveServer, useActivity, useServers } from "../li
 import { capabilityLabel, healthLabel, kindLabel, requirementLabel, scopeLabel } from "../lib/labels";
 import { Button, Card, ErrorText, Field, PageTitle } from "../components/Form";
 import { ConnectionBadge, HealthIcon, KindMark } from "../components/ServerBits";
+import { UpdateBadge } from "../components/UpdateBadge";
 
 function AddButtons() {
   return (
@@ -175,6 +176,8 @@ function ServerCard({ server, active }: { server: ServerStatus; active: boolean 
     enabled: server.kind === "silo" || server.kind === "plex",
     refetchInterval: 30_000,
   });
+  const updates = useQuery({ queryKey: ["updates"], queryFn: api.updates, staleTime: 5 * 60_000 });
+  const update = updates.data?.servers.find((entry) => entry.serverID === server.id);
   const refresh = useMutation({
     mutationFn: () => api.refreshServer(server.id),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["servers"] }),
@@ -202,8 +205,15 @@ function ServerCard({ server, active }: { server: ServerStatus; active: boolean 
           </div>
           <p className="text-sm text-slate-600 dark:text-slate-400">
             {kindLabel[server.kind]}
-            {server.version ? ` ${server.version}` : ""}
             {server.reportedName ? ` · ${server.reportedName}` : ""}
+          </p>
+          <p className="mt-1 flex flex-wrap items-center gap-2 text-sm">
+            <span><span className="text-slate-500">Version</span> {server.version ?? "unknown"}</span>
+            {updates.data?.settings.enabled ? (
+              <UpdateBadge update={update} />
+            ) : (
+              <Link to="/settings" className="text-xs text-slate-500 underline decoration-slate-300 underline-offset-2 dark:decoration-slate-600">Update checks are off</Link>
+            )}
           </p>
           <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
             <HealthIcon health={server.health} />

@@ -15,6 +15,7 @@ enum AlertKind: String, Codable, Sendable, CaseIterable {
     // Stark's own health checks.
     case serverOffline = "server.offline"
     case serverOnline = "server.online"
+    case serverUpdate = "server.update"
     // Resource thresholds, from the resource readings (Plex Pass on Plex; disk is Silo only).
     case resourceCPU = "resource.cpu"
     case resourceMemory = "resource.memory"
@@ -42,7 +43,7 @@ enum AlertKind: String, Codable, Sendable, CaseIterable {
     var source: Source {
         switch self {
         case .streamStarted, .streamPaused, .streamResumed, .streamStopped: .streams
-        case .serverOffline, .serverOnline: .health
+        case .serverOffline, .serverOnline, .serverUpdate: .health
         case .resourceCPU, .resourceMemory, .resourceDisk: .resources
         default: .plexWebhook
         }
@@ -56,6 +57,7 @@ enum AlertKind: String, Codable, Sendable, CaseIterable {
         case .streamStopped: "Stream stopped"
         case .serverOffline: "Server offline"
         case .serverOnline: "Server back online"
+        case .serverUpdate: "Update available"
         case .resourceCPU: "High CPU"
         case .resourceMemory: "High memory"
         case .resourceDisk: "Disk nearly full"
@@ -77,6 +79,7 @@ enum AlertKind: String, Codable, Sendable, CaseIterable {
         case .streamStopped: "A stream ends or the player closes."
         case .serverOffline: "Stark can't reach a server on two checks in a row."
         case .serverOnline: "A server that was offline answers again."
+        case .serverUpdate: "A newer Plex or Silo version is out. Needs Update monitoring on in Settings."
         case .resourceCPU: "CPU stays at \(Int(ResourceThresholds.busyPercent))% or more for \(Int(ResourceThresholds.busyMinutes)) minutes. Plex needs Plex Pass."
         case .resourceMemory: "Memory stays at \(Int(ResourceThresholds.busyPercent))% or more for \(Int(ResourceThresholds.busyMinutes)) minutes. Plex needs Plex Pass."
         case .resourceDisk: "A Silo disk (library or transcode folder) is \(Int(ResourceThresholds.diskPercent))% full or more. Plex doesn't report disk space."

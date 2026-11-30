@@ -37,6 +37,10 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
 - Monitor > System has a calendar button, top right, to show Realtime, the last 12 hours, the last
   24 hours or the last 7 days. Stark reads each server once a minute in the background for this
   and keeps 7 days of readings.
+- Settings > Update monitoring (off by default): once a day Stark checks plex.tv for a newer Plex
+  Media Server, on the public or beta (Plex Pass) channel, and compares Silo's build with the newest
+  commit on Silo's GitHub repository. Each server card shows its version and whether it's up to
+  date, and a new Update available alert can go to Apprise or Events.
 - Servers page overview: streams, transcodes and bandwidth for each server, from what Stark
   already knows, so it asks no server.
 - Stream details no longer shows the cast. The cast is on the Info screen (the i button), and
