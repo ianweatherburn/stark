@@ -19,8 +19,9 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
   Plex shows bandwidth sent to players on your network (LAN) and outside it (WAN) (Plex Pass). Silo also shows GPU use (busy, video
   engine, hardware streams, VRAM) and free space on the transcode folder and each library disk.
   Stark reads a server only while the page is open and keeps 30 minutes in memory.
-- Logs page for Plex and Silo: level filter, text filter, follows new lines, and a Live badge while
-  Plex's live feed is connected. Plex's log files can be downloaded as a zip.
+- Logs page with two tabs: Events (the alerts you send to Stark) and Server log for Plex and Silo,
+  with a level filter, a text filter, following new lines, and a Live badge while Plex's live feed
+  is connected. Plex's log files can be downloaded as a zip.
 - Pause, resume and send a message to a Silo stream from its Stream details.
 - Live connections to Plex's notifications websocket and Silo's events socket while Stark is open
   or a stream alert is on. Now Playing updates as soon as a stream starts, pauses, resumes or stops.
@@ -32,6 +33,8 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
 - Now Playing asks each server far less often while a live connection is open: on each change, and
   otherwise every 30 seconds while something plays and every 60 seconds when nothing does. The
   progress bar moves every second between checks.
+- Menu order is now Now Playing, Monitor, Logs, Servers, Settings, About. The Events page moved to
+  the Events tab of Logs, and the Changelog opens from the About page.
 - Plex no longer lists "Message viewers" as a Plex Pass feature: Plex shows a message only as the
   reason when you stop a stream.
 

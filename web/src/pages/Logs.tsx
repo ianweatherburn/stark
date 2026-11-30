@@ -1,11 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Link } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
-import { AlertOctagon, AlertTriangle, Download, Info, Radio, Bug } from "lucide-react";
+import { AlertOctagon, AlertTriangle, Bell, Download, Info, Radio, Bug, ScrollText } from "lucide-react";
 import { api, type LogLevel, type LogLine, type ServerStatus } from "../lib/api";
 import { useActiveServer, useServers } from "../lib/hooks";
 import { Card, ErrorText, PageTitle } from "../components/Form";
 import { KindMark } from "../components/ServerBits";
+import { EventsPanel } from "./Events";
 
 const levels: { value: LogLevel; label: string }[] = [
   { value: "debug", label: "All" },
@@ -151,24 +152,64 @@ function ServerLogs({ server }: { server: ServerStatus }) {
         <button onClick={() => setFollow(true)} className="min-h-11 text-sm font-medium text-sky-600 dark:text-sky-400">Jump to newest</button>
       )}
       <p className="text-xs text-slate-500">
-        {report?.note ?? `Stark reads new lines from ${server.name} every ${report?.refreshSeconds ?? 5} seconds while this page is open.`} Stark keeps the newest {keep} lines on this page.
+        {report?.note ?? `Stark reads new lines from ${server.name} every ${report?.refreshSeconds ?? 5} seconds while this tab is open.`} Stark keeps the newest {keep} lines on this page.
       </p>
     </div>
   );
 }
 
-export function LogsPage() {
+const tabs = [
+  { id: "events", label: "Events", icon: Bell },
+  { id: "server", label: "Server log", icon: ScrollText },
+] as const;
+type Tab = (typeof tabs)[number]["id"];
+
+function ServerLogPanel() {
   const servers = useServers();
   const active = useActiveServer(servers.data?.servers);
   return (
-    <div className="space-y-4">
-      <PageTitle>Logs</PageTitle>
+    <>
       {servers.isSuccess && !active && (
         <Card>
           <p className="text-sm">No servers yet. <Link to="/servers" className="font-medium text-sky-600 dark:text-sky-400">Add a Plex or Silo server</Link> to read its log.</p>
         </Card>
       )}
       {active && <ServerLogs key={active.id} server={active} />}
+    </>
+  );
+}
+
+/// Events (Stark's own alerts) and the active server's log, one tab each. The tab is in the
+/// address (`?tab=server`), so a link or a reload opens the same one. Only the open tab asks
+/// for anything, so the server log is read only while its tab is showing.
+export function LogsPage() {
+  const [params, setParams] = useSearchParams();
+  const tab: Tab = params.get("tab") === "server" ? "server" : "events";
+  return (
+    <div className="space-y-4">
+      <PageTitle>Logs</PageTitle>
+      <div role="tablist" aria-label="Logs" className="flex gap-1 border-b border-slate-200 dark:border-slate-800">
+        {tabs.map(({ id, label, icon: Icon }) => (
+          <button
+            key={id}
+            role="tab"
+            id={`logs-tab-${id}`}
+            aria-selected={tab === id}
+            aria-controls={`logs-panel-${id}`}
+            onClick={() => setParams(id === "events" ? {} : { tab: id }, { replace: true })}
+            className={`-mb-px inline-flex min-h-11 items-center gap-2 border-b-2 px-3 text-sm font-medium ${
+              tab === id
+                ? "border-sky-600 text-slate-950 dark:border-sky-400 dark:text-white"
+                : "border-transparent text-slate-600 hover:text-slate-950 dark:text-slate-400 dark:hover:text-white"
+            }`}
+          >
+            <Icon className="size-4" aria-hidden="true" /> {label}
+          </button>
+        ))}
+      </div>
+      <div role="tabpanel" id={`logs-panel-${tab}`} aria-labelledby={`logs-tab-${tab}`}>
+        {tab === "events" ? <EventsPanel /> : <ServerLogPanel />}
+      </div>
     </div>
   );
 }

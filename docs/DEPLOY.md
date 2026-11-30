@@ -192,7 +192,7 @@ test**.
 ## Alerts
 
 Every alert is off until you turn it on in **Settings**, **Alerts settings**. Each one has two
-switches: **Apprise** sends it through Apprise, and **Events page** lists it in Stark's Events tab.
+switches: **Apprise** sends it through Apprise, and **Events** lists it on the Events tab of the Logs page.
 
 | Alerts | Servers | Needs |
 |---|---|---|

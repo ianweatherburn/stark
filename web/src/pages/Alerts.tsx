@@ -50,7 +50,7 @@ function AlertRow({ alert, appriseConfigured, onChange, saving }: {
           disabled={saving || (!appriseConfigured && !alert.apprise)}
           onChange={(apprise) => onChange({ apprise, events: alert.events })}
         />
-        <Toggle label="Events page" checked={alert.events} disabled={saving} onChange={(events) => onChange({ apprise: alert.apprise, events })} />
+        <Toggle label="Events" checked={alert.events} disabled={saving} onChange={(events) => onChange({ apprise: alert.apprise, events })} />
       </div>
     </div>
   );
@@ -74,8 +74,8 @@ function AlertChoices() {
     <Card>
       <h2 className="text-base font-semibold">Alerts</h2>
       <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-        Every alert is off until you turn it on. Send it to Apprise, show it on the Events page, or both.
-        {!appriseConfigured && " Apprise isn't set up, so only the Events page is available."}
+        Every alert is off until you turn it on. Send it to Apprise, list it under Logs, Events, or both.
+        {!appriseConfigured && " Apprise isn't set up, so only Events is available."}
       </p>
       <ErrorText error={settings.error ?? update.error} />
       {(["streams", "health", "resources", "plexWebhook"] as AlertSource[]).map((source) => {

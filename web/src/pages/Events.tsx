@@ -3,7 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { AlertOctagon, AlertTriangle, BellOff, CheckCircle2, Info, Send, SlidersHorizontal } from "lucide-react";
 import { api, type EventRecord } from "../lib/api";
 import { useEvents } from "../lib/hooks";
-import { Button, Card, ErrorText, PageTitle } from "../components/Form";
+import { Button, Card, ErrorText } from "../components/Form";
 
 function SeverityIcon({ severity }: { severity: EventRecord["severity"] }) {
   const className = "mt-0.5 size-5 shrink-0";
@@ -36,7 +36,8 @@ function dayLabel(date: Date): string {
   return date.toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" });
 }
 
-export function EventsPage() {
+/// The Events tab of the Logs page: alerts sent to the Events list, newest first.
+export function EventsPanel() {
   const events = useEvents();
   const queryClient = useQueryClient();
   const clear = useMutation({
@@ -54,33 +55,27 @@ export function EventsPage() {
   }
 
   return (
-    <div className="mx-auto max-w-3xl">
-      <PageTitle
-        action={
-          <div className="flex flex-wrap gap-2">
-            <Link
-              to="/alerts"
-              className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 text-sm font-semibold hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:hover:bg-slate-800"
-            >
-              <SlidersHorizontal className="size-4" aria-hidden="true" /> Choose alerts
-            </Link>
-            {list.length > 0 && (
-              <Button variant="secondary" onClick={() => clear.mutate()} disabled={clear.isPending}>
-                Clear
-              </Button>
-            )}
-          </div>
-        }
-      >
-        Events
-      </PageTitle>
+    <div className="max-w-3xl space-y-4">
+      <div className="flex flex-wrap justify-end gap-2">
+        <Link
+          to="/alerts"
+          className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 text-sm font-semibold hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:hover:bg-slate-800"
+        >
+          <SlidersHorizontal className="size-4" aria-hidden="true" /> Choose alerts
+        </Link>
+        {list.length > 0 && (
+          <Button variant="secondary" onClick={() => clear.mutate()} disabled={clear.isPending}>
+            Clear
+          </Button>
+        )}
+      </div>
       <ErrorText error={events.error ?? clear.error} />
       {events.isSuccess && list.length === 0 && (
         <Card>
           <div className="flex gap-3">
             <BellOff className="size-5 shrink-0 text-slate-400" aria-hidden="true" />
             <p className="text-sm text-slate-600 dark:text-slate-400">
-              No events yet. Alerts appear here only when you turn on "Events page" for them under{" "}
+              No events yet. Alerts appear here only when you turn on "Events" for them under{" "}
               <Link to="/alerts" className="font-medium text-sky-600 dark:text-sky-400">Alerts</Link>.
             </p>
           </div>

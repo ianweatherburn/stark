@@ -250,8 +250,8 @@ export function MonitorPage() {
       <PageTitle
         action={
           active && (
-            <Link to="/logs" className="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-sky-600 dark:text-sky-400">
-              <ScrollText className="size-4" aria-hidden="true" /> Logs
+            <Link to="/logs?tab=server" className="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-sky-600 dark:text-sky-400">
+              <ScrollText className="size-4" aria-hidden="true" /> Server log
             </Link>
           )
         }

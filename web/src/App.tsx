@@ -12,7 +12,6 @@ import { AboutPage } from "./pages/About";
 import { ChangelogPage } from "./pages/Changelog";
 import { SettingsPage } from "./pages/Settings";
 import { NowPlayingPage } from "./pages/NowPlaying";
-import { EventsPage } from "./pages/Events";
 import { AlertsPage } from "./pages/Alerts";
 import { MonitorPage } from "./pages/Monitor";
 import { LogsPage } from "./pages/Logs";
@@ -51,7 +50,7 @@ export function App() {
         <Route path="monitor" element={<MonitorPage />} />
         <Route path="logs" element={<LogsPage />} />
         <Route path="servers" element={<ServersPage />} />
-        <Route path="events" element={<EventsPage />} />
+        <Route path="events" element={<Navigate to="/logs" replace />} />
         <Route path="alerts" element={<AlertsPage />} />
         <Route path="servers/add/plex" element={<AddPlexPage />} />
         <Route path="servers/add/silo" element={<AddSiloPage />} />
