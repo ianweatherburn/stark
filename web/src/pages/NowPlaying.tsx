@@ -6,7 +6,7 @@ import { api, type NowPlayingSession, type PlaybackDecision, type ServerStatus, 
 import { useActiveServer, useActivity, useServers } from "../lib/hooks";
 import { Button, Card, ErrorText, PageTitle } from "../components/Form";
 import { KindMark } from "../components/ServerBits";
-import { CastRow, DetailGroup, DetailRow, MediaDetailsView, PersonView, StopPanel, useMediaDetails } from "../components/MediaPanels";
+import { DetailGroup, DetailRow, MediaDetailsView, PersonView, StopPanel } from "../components/MediaPanels";
 import type { CastMember } from "../lib/api";
 import { streamDetailsKey, useFlag } from "../lib/preferences";
 import { linkClass, personHref } from "./WatchStats";
@@ -322,7 +322,6 @@ function SessionDetails({ session: reportedSession, server, onClose }: { session
     scrollRef.current?.scrollTo({ top: 0 });
   };
   const scrollRef = useRef<HTMLDivElement>(null);
-  const details = useMediaDetails(session.serverID, session.mediaID);
   const stopCapability = server?.capabilities.find((capability) => capability.capability === "terminateStream");
   const canStop = stopCapability?.requirement !== "notSupported";
   const needsPlexPass = server?.kind === "plex" && stopCapability?.available === false;
@@ -510,7 +509,6 @@ function SessionDetails({ session: reportedSession, server, onClose }: { session
             )}
           </DetailGroup>
         </dl>
-        {details.data && <CastRow cast={details.data.cast} onOpen={(member) => push({ kind: "person", member })} />}
         </>
         )}
       </div>

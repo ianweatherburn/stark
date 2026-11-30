@@ -34,6 +34,8 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
   IP addresses and recent plays. Most active users shows the top 5, and the period and servers you
   picked carry over to these pages and back.
 - The user's name in a stream's Stream details opens that user's watch stats.
+- Stream details no longer shows the cast. The cast is on the Info screen (the i button), and
+  opening Stream details no longer asks the server for the title's details.
 - Stark keeps its own play history, forever: it records every play as it happens, imports Silo's
   full playback history and Plex's finished views, and links a person's Plex and Silo accounts by
   email or name. Accounts can be linked, unlinked and renamed on the Users view.
