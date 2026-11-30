@@ -55,6 +55,9 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
   - Recently Added: the newest movies and episodes (All, Movies or TV); tap one for Media details.
   - Top Played: movies or shows by plays, with how many people played each, for Everyone,
     Others or Me (the server's owner account), over 7, 30 or 90 days, a year or all time.
+- The Docker image no longer downloads anything from Ubuntu's package servers while it builds;
+  certificates and time zones come from the Swift build image, so an Ubuntu outage can't stop a
+  deploy.
 - Phones: the tab bar is now Now Playing, Monitor, Features, Servers and Settings. Logs opens from
   the Logs button on Monitor.
 - Stream details no longer shows the cast. The cast is on the Info screen (the i button), and

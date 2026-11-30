@@ -24,9 +24,11 @@ FROM ubuntu:24.04
 ARG STARK_BUILD_NUMBER=""
 ARG STARK_COMMIT=""
 ARG STARK_BUILD_DATE=""
-RUN apt-get update \
- && apt-get install -y --no-install-recommends ca-certificates tzdata \
- && rm -rf /var/lib/apt/lists/*
+# CA certificates and time zones come from the Swift image, which already has them, so the build
+# never needs Ubuntu's package servers (they are sometimes unreachable).
+COPY --from=build /etc/ssl/certs /etc/ssl/certs
+COPY --from=build /usr/share/ca-certificates /usr/share/ca-certificates
+COPY --from=build /usr/share/zoneinfo /usr/share/zoneinfo
 # Ubuntu images ship a user with UID 1000; rename it rather than add a second one.
 RUN usermod --login stark --home /config --groups "" ubuntu \
  && groupmod --new-name stark ubuntu \
