@@ -16,6 +16,14 @@ enum ResourceThresholds {
     static let diskClearPercent = 85.0
 }
 
+/// Monitor's 12 hour, 24 hour and 7 day charts.
+struct ResourceHistory: ResponseCodable {
+    var serverID: String
+    var samples: [ResourceSample]
+    /// How many seconds each sample covers.
+    var bucketSeconds: Int
+}
+
 /// What the Monitor page draws for one server.
 struct ResourceReport: ResponseCodable {
     var serverID: String
@@ -32,17 +40,17 @@ struct ResourceReport: ResponseCodable {
     var requirement: CapabilityRequirement?
 }
 
-/// Reads CPU, memory, network, GPU and disk use, but only while someone has the Monitor page
-/// open, or a resource alert is on.
+/// Reads CPU, memory, network, GPU and disk use.
 ///
 /// - While viewed: Silo every 5 seconds (it samples on its own schedule and this read never
 ///   probes hardware); Plex every 6 seconds, the interval of Plex's own history, which each read
 ///   returns whole, so a chart is full as soon as it opens.
-/// - Nobody looking and a resource alert on: Silo every 30 seconds, Plex every 60.
-/// - Otherwise: nothing at all.
+/// - Nobody looking: once a minute (Silo every 30 seconds while a resource alert is on), so
+///   Monitor can show the last 12 hours, 24 hours or 7 days.
 ///
 /// Several browser tabs share one read: the page asks Stark, and Stark asks the server at most
-/// once per interval. Readings are kept in memory for 30 minutes and never written to disk.
+/// once per interval. The last 30 minutes are kept in memory for the live charts; each finished
+/// minute is averaged and written to the database, which keeps 7 days.
 actor ResourceMonitor {
     let statusBoard: StatusBoard
     let servers: ServerManager
@@ -50,6 +58,10 @@ actor ResourceMonitor {
     let logger: Logger
 
     static let keep: TimeInterval = 30 * 60
+    /// How long the per-minute history is kept.
+    static let keepMinutes: TimeInterval = 7 * 86400
+    /// How often each server is read when nobody is looking, for the history.
+    static let recordInterval: TimeInterval = 60
     static let alertKinds: [AlertKind] = [.resourceCPU, .resourceMemory, .resourceDisk]
 
     private var history: [String: [ResourceSample]] = [:]
@@ -64,11 +76,16 @@ actor ResourceMonitor {
     private var lastRead: [String: Date] = [:]
     private var reading: [String: Task<Void, Never>] = [:]
     private var raised: Set<String> = []
+    let database: Database?
+    /// The newest minute written to the database, per server.
+    private var recorded: [String: Int] = [:]
+    private var lastPrune: Date = .distantPast
 
-    init(statusBoard: StatusBoard, servers: ServerManager, alerts: AlertCenter, logger: Logger) {
+    init(statusBoard: StatusBoard, servers: ServerManager, alerts: AlertCenter, database: Database? = nil, logger: Logger) {
         self.statusBoard = statusBoard
         self.servers = servers
         self.alerts = alerts
+        self.database = database
         self.logger = logger
     }
 
@@ -135,18 +152,103 @@ actor ResourceMonitor {
         return Self.alertKinds.contains { routes[$0].map { $0.apprise || $0.events } ?? false }
     }
 
-    /// Background pass: reads servers only for resource alerts.
+    /// Background pass: reads each server once a minute for the history, more often for alerts.
     func tick(now: Date = Date()) async {
-        guard await alertsWanted() else { return }
+        let alerting = await alertsWanted()
         let statuses = await statusBoard.snapshot
-        for status in statuses where Self.unavailable(status) == nil && isDue(status.id, interval: Self.alertInterval(status.kind), now: now) {
-            await read(status)
+        for status in statuses where Self.unavailable(status) == nil {
+            let interval = alerting ? min(Self.alertInterval(status.kind), Self.recordInterval) : Self.recordInterval
+            if isDue(status.id, interval: interval, now: now) { await read(status) }
         }
         let ids = Set(statuses.map(\.id))
         for gone in Set(history.keys).subtracting(ids) { forget(gone) }
+        if now.timeIntervalSince(lastPrune) > 3600, let database {
+            lastPrune = now
+            _ = try? await database.query(
+                "DELETE FROM resource_minutes WHERE minute < ?", [.integer(Int((now.timeIntervalSince1970 - Self.keepMinutes) / 60))]
+            )
+        }
+    }
+
+    // MARK: History
+
+    /// Averages each finished minute not yet written and stores it.
+    func record(serverID: String, now: Date = Date()) async {
+        guard let database else { return }
+        let current = Int(now.timeIntervalSince1970 / 60)
+        let after = recorded[serverID] ?? (current - 31)
+        var byMinute: [Int: [ResourceSample]] = [:]
+        for sample in history[serverID] ?? [] {
+            let minute = Int(sample.at.timeIntervalSince1970 / 60)
+            if minute > after, minute < current { byMinute[minute, default: []].append(sample) }
+        }
+        guard !byMinute.isEmpty else { return }
+        let encoder = JSONEncoder()
+        for (minute, samples) in byMinute {
+            let average = Self.average(samples, at: Date(timeIntervalSince1970: Double(minute) * 60))
+            guard let data = try? encoder.encode(average), let json = String(data: data, encoding: .utf8) else { continue }
+            _ = try? await database.query(
+                "INSERT OR REPLACE INTO resource_minutes (server_id, minute, sample) VALUES (?, ?, ?)",
+                [.text(serverID), .integer(minute), .text(json)]
+            )
+        }
+        recorded[serverID] = byMinute.keys.max()
+    }
+
+    /// The last `hours` of history, averaged into buckets so a chart gets at most about 720 points.
+    func history(serverID: String, hours: Int, now: Date = Date()) async throws -> ResourceHistory {
+        let hours = max(1, min(168, hours))
+        let bucket = hours <= 12 ? 60 : hours <= 24 ? 120 : 900
+        guard let database else { return ResourceHistory(serverID: serverID, samples: [], bucketSeconds: bucket) }
+        let from = Int((now.timeIntervalSince1970 - Double(hours) * 3600) / 60)
+        let decoder = JSONDecoder()
+        var buckets: [Int: [ResourceSample]] = [:]
+        for row in try await database.query(
+            "SELECT minute, sample FROM resource_minutes WHERE server_id = ? AND minute >= ? ORDER BY minute", [.text(serverID), .integer(from)]
+        ) {
+            guard let minute = row.column("minute")?.integer, let json = row.column("sample")?.string,
+                  let sample = try? decoder.decode(ResourceSample.self, from: Data(json.utf8)) else { continue }
+            buckets[minute * 60 / bucket, default: []].append(sample)
+        }
+        let samples = buckets.keys.sorted().compactMap { key in
+            buckets[key].map { Self.average($0, at: Date(timeIntervalSince1970: Double(key * bucket))) }
+        }
+        return ResourceHistory(serverID: serverID, samples: samples, bucketSeconds: bucket)
+    }
+
+    /// The mean of each reading, field by field; GPUs by position.
+    static func average(_ samples: [ResourceSample], at: Date) -> ResourceSample {
+        func mean(_ get: (ResourceSample) -> Double?) -> Double? {
+            let values = samples.compactMap(get)
+            return values.isEmpty ? nil : values.reduce(0, +) / Double(values.count)
+        }
+        let gpuCount = samples.map { $0.gpus?.count ?? 0 }.max() ?? 0
+        let gpus: [GPUSample]? = gpuCount == 0 ? nil : (0..<gpuCount).map { index in
+            let these = samples.compactMap { $0.gpus.flatMap { index < $0.count ? $0[index] : nil } }
+            func gmean(_ get: (GPUSample) -> Double?) -> Double? {
+                let values = these.compactMap(get)
+                return values.isEmpty ? nil : values.reduce(0, +) / Double(values.count)
+            }
+            var gpu = these.last ?? GPUSample()
+            gpu.busyPercent = gmean(\.busyPercent)
+            gpu.videoPercent = gmean(\.videoPercent)
+            gpu.renderPercent = gmean(\.renderPercent)
+            gpu.memoryUsedMB = gmean(\.memoryUsedMB)
+            return gpu
+        }
+        return ResourceSample(
+            at: at, cpuPercent: mean(\.cpuPercent), processCPUPercent: mean(\.processCPUPercent), memoryPercent: mean(\.memoryPercent),
+            processMemoryPercent: mean(\.processMemoryPercent), memoryUsedMB: mean(\.memoryUsedMB), memoryTotalMB: mean(\.memoryTotalMB),
+            networkInBps: mean(\.networkInBps), networkOutBps: mean(\.networkOutBps), lanOutBps: mean(\.lanOutBps), wanOutBps: mean(\.wanOutBps),
+            load1: mean(\.load1), cores: samples.last?.cores, gpus: gpus
+        )
     }
 
     func forget(_ serverID: String) {
+        recorded[serverID] = nil
+        if let database {
+            Task { _ = try? await database.query("DELETE FROM resource_minutes WHERE server_id = ?", [.text(serverID)]) }
+        }
         history[serverID] = nil
         revision[serverID] = nil
         changed[serverID] = nil
@@ -173,6 +275,7 @@ actor ResourceMonitor {
         do {
             let result = try await servers.resources(serverID: status.id, connection: connection)
             store(result, serverID: status.id)
+            await record(serverID: status.id)
             problems[status.id] = result.samples.isEmpty && (history[status.id] ?? []).isEmpty
                 ? "\(status.name) hasn't taken a resource reading yet." : nil
             await checkThresholds(status)
@@ -275,7 +378,7 @@ actor ResourceMonitor {
     }
 }
 
-/// Drives the background reads that resource alerts need.
+/// Drives the background reads for the history and resource alerts.
 struct ResourceService: Service {
     let monitor: ResourceMonitor
 

@@ -268,10 +268,13 @@ Stark is built to stay out of your servers' way:
   the finished views in Plex's own history once. Account names and emails are read every 6 hours,
   to link a person's Plex and Silo accounts. Silo posters on the statistics page ask Silo for a
   fresh poster link at most once per title every 30 minutes.
-- **Monitor (CPU, memory, network, GPU, disk)** reads a server only while the Monitor page is open
-  and visible: Silo every 5 seconds (Silo samples on its own schedule, and this read never probes
-  hardware), Plex every 6 seconds (Plex's own recent history, the same data the Plex dashboard
-  draws). Readings are kept in Stark's memory for 30 minutes and never written to disk.
+- **Monitor (CPU, memory, network, GPU, disk)** reads a server every 5 seconds (Silo) or 6 seconds
+  (Plex) while the Monitor page is open and visible. Silo samples on its own schedule, so this read
+  never probes hardware; Plex returns its own recent history, the same data the Plex dashboard
+  draws. With nobody looking, Stark reads each server **once a minute**, so Monitor can show the last
+  12 hours, 24 hours or 7 days. Each minute is averaged and stored in Stark's database for 7 days
+  (about 10,000 small rows per server). Viewing 12 hours, 24 hours or 7 days reads only that
+  database, not the server.
 - **Resource alerts** (high CPU, high memory, nearly full Silo disk) are the one exception: while
   one is switched on, Stark reads Silo every 30 seconds and Plex every 60 seconds, even with nobody
   looking. They are all off until you turn them on.

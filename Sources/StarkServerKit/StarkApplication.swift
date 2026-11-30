@@ -104,7 +104,7 @@ public enum StarkApplication {
             try? await Task.sleep(for: .milliseconds(500))
             await activity.pollNow(serverID: serverID)
         }
-        let resources = ResourceMonitor(statusBoard: board, servers: servers, alerts: alerts, logger: logger)
+        let resources = ResourceMonitor(statusBoard: board, servers: servers, alerts: alerts, database: database, logger: logger)
         let logs = LogCenter(statusBoard: board, servers: servers, logger: logger)
         let realtime = RealtimeHub(statusBoard: board, servers: servers, activity: activity, logs: logs, logger: logger)
         return StarkServices(

@@ -49,6 +49,13 @@ func addMonitoringRoutes(_ group: RouterGroup<StarkRequestContext>, _ services: 
         return try await services.resources.report(serverID: id, after: after)
     }
 
+    /// The last 12 hours, 24 hours or 7 days, from Stark's own per-minute history. Reads no server.
+    group.get("servers/{id}/resources/history") { request, context -> ResourceHistory in
+        let id = try context.parameters.require("id")
+        let hours = request.uri.queryParameters.get("hours").flatMap { Int($0) } ?? 12
+        return try await services.resources.history(serverID: id, hours: hours)
+    }
+
     /// Log lines. `after` is the id of the newest line the page has.
     group.get("servers/{id}/logs") { request, context -> LogReport in
         let id = try context.parameters.require("id")

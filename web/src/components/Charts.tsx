@@ -50,6 +50,9 @@ function useWidth<T extends HTMLElement>(): [React.RefObject<T | null>, number] 
 
 const timeFormat = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 const secondsFormat = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit", second: "2-digit" });
+const dayTimeFormat = (ms: number) => new Date(ms).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" });
+/// Over a day, times need their day; over an hour, seconds don't matter.
+const readoutFormat = (span: number) => (span > 26 * 3600_000 ? dayTimeFormat : span > 3600_000 ? timeFormat : secondsFormat);
 
 /// A line chart over time with a crosshair and a readout of every series at the pointer.
 export function TimeChart({ title, times, series, window: [start, end], max, format, gap, note }: TimeChartProps) {
@@ -149,7 +152,7 @@ export function TimeChart({ title, times, series, window: [start, end], max, for
               textAnchor={index === 0 ? "start" : index === 2 ? "end" : "middle"}
               className="fill-slate-500 text-[10px] tabular-nums"
             >
-              {index === 2 ? "Now" : end - start <= 120_000 ? `${Math.round((end - tick) / 1000)}s` : timeFormat(tick)}
+              {index === 2 ? "Now" : end - start <= 120_000 ? `${Math.round((end - tick) / 1000)}s` : end - start > 26 * 3600_000 ? dayTimeFormat(tick) : timeFormat(tick)}
             </text>
           ))}
           {paths.map((d, index) => (
@@ -189,7 +192,7 @@ export function TimeChart({ title, times, series, window: [start, end], max, for
             className="pointer-events-none absolute top-0 rounded-md border border-slate-200 bg-white px-2 py-1 text-xs shadow-sm dark:border-slate-700 dark:bg-slate-900"
             style={x(times[hover]) > width / 2 ? { right: width - x(times[hover]) + 8 } : { left: x(times[hover]) + 8 }}
           >
-            <p className="tabular-nums text-slate-500">{secondsFormat(times[hover])}</p>
+            <p className="tabular-nums text-slate-500">{readoutFormat(end - start)(times[hover])}</p>
             {series.map((s) => (
               <p key={s.key} className="flex items-center gap-1.5 whitespace-nowrap">
                 <span className="inline-block size-2 rounded-full" style={{ background: s.color }} aria-hidden="true" />
@@ -213,7 +216,7 @@ export function TimeChart({ title, times, series, window: [start, end], max, for
             <tbody>
               {visible.slice(-30).reverse().map((index) => (
                 <tr key={times[index]} className="border-t border-slate-100 dark:border-slate-800">
-                  <td className="py-1 pr-3">{secondsFormat(times[index])}</td>
+                  <td className="py-1 pr-3">{readoutFormat(end - start)(times[index])}</td>
                   {series.map((s) => <td key={s.key} className="py-1 pr-3">{s.values[index] !== undefined ? format(s.values[index]!) : "–"}</td>)}
                 </tr>
               ))}

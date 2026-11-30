@@ -161,6 +161,15 @@ public actor Database {
             PRIMARY KEY (minute, server_id)
         )
         """,
+        // 4: each server's resource use, one averaged reading a minute, kept 7 days for Monitor.
+        """
+        CREATE TABLE resource_minutes (
+            server_id TEXT NOT NULL,
+            minute INTEGER NOT NULL,
+            sample TEXT NOT NULL,
+            PRIMARY KEY (server_id, minute)
+        )
+        """,
     ]
 
     private func migrate() async throws {

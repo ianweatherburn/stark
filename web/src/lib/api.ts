@@ -488,6 +488,11 @@ export const api = {
     request<void>("POST", `/api/servers/${encodeURIComponent(serverId)}/sessions/message`, { sessionId, message }),
   resources: (serverId: string, after?: number) =>
     request<ResourceReport>("GET", `/api/servers/${encodeURIComponent(serverId)}/resources${after !== undefined ? `?after=${after}` : ""}`),
+  resourceHistory: (serverId: string, hours: number) =>
+    request<{ serverID: string; samples: ResourceSample[]; bucketSeconds: number }>(
+      "GET",
+      `/api/servers/${encodeURIComponent(serverId)}/resources/history?hours=${hours}`,
+    ),
   logs: (serverId: string, after?: string) =>
     request<LogReport>("GET", `/api/servers/${encodeURIComponent(serverId)}/logs${after ? `?after=${encodeURIComponent(after)}` : ""}`),
   logArchiveUrl: (serverId: string) => `/api/servers/${encodeURIComponent(serverId)}/logs/archive`,

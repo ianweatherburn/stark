@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
-import { BarChart3, Gauge, ScrollText } from "lucide-react";
+import { BarChart3, CalendarClock, Check, Gauge, ScrollText } from "lucide-react";
 import { api, type DiskUsage, type ResourceSample, type ServerStatus } from "../lib/api";
 import { useActiveServer, useServers } from "../lib/hooks";
 import { kindLabel, requirementLabel } from "../lib/labels";
@@ -16,6 +16,68 @@ const windows = [
   { minutes: 15, label: "15 min" },
   { minutes: 30, label: "30 min" },
 ];
+
+/// Realtime, or hours of Stark's per-minute history.
+type Range = "live" | 12 | 24 | 168;
+const ranges: { value: Range; label: string }[] = [
+  { value: "live", label: "Realtime" },
+  { value: 12, label: "Last 12 hours" },
+  { value: 24, label: "Last 24 hours" },
+  { value: 168, label: "Last 7 days" },
+];
+
+/// The calendar button, top right, that picks Realtime or a span of history.
+function RangeMenu({ value, onChange }: { value: Range; onChange: (value: Range) => void }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (event: MouseEvent | KeyboardEvent) => {
+      if (event instanceof KeyboardEvent ? event.key === "Escape" : !ref.current?.contains(event.target as Node)) setOpen(false);
+    };
+    document.addEventListener("mousedown", close);
+    document.addEventListener("keydown", close);
+    return () => {
+      document.removeEventListener("mousedown", close);
+      document.removeEventListener("keydown", close);
+    };
+  }, [open]);
+  const current = ranges.find((range) => range.value === value)!;
+  return (
+    <div ref={ref} className="relative">
+      <button
+        onClick={() => setOpen(!open)}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-label={`Time shown: ${current.label}`}
+        title={current.label}
+        className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-slate-300 px-3 text-sm font-medium hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
+      >
+        <CalendarClock className="size-4" aria-hidden="true" />
+        <span className="hidden sm:inline">{current.label}</span>
+      </button>
+      {open && (
+        <div role="menu" className="absolute right-0 z-20 mt-1 w-48 rounded-lg border border-slate-200 bg-white p-1 shadow-lg dark:border-slate-700 dark:bg-slate-900">
+          {ranges.map((range) => (
+            <button
+              key={String(range.value)}
+              role="menuitemradio"
+              aria-checked={range.value === value}
+              onClick={() => {
+                onChange(range.value);
+                setOpen(false);
+              }}
+              className="flex min-h-11 w-full items-center justify-between rounded-md px-3 text-left text-sm hover:bg-slate-100 dark:hover:bg-slate-800"
+            >
+              {range.label}
+              {range.value === value && <Check className="size-4 text-sky-600 dark:text-sky-400" aria-hidden="true" />}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
 
 const percent = (value: number) => `${Math.round(value)}%`;
 
@@ -37,7 +99,7 @@ function diskLabel(disk: DiskUsage): string {
 }
 
 /// Readings for one server, kept while the page is open. Each request asks only for what's new.
-function useResourceHistory(server: ServerStatus | undefined) {
+function useResourceHistory(server: ServerStatus | undefined, enabled = true) {
   const [samples, setSamples] = useState<ResourceSample[]>([]);
   const cursor = useRef<number | undefined>(undefined);
   const serverId = server?.id;
@@ -47,7 +109,7 @@ function useResourceHistory(server: ServerStatus | undefined) {
   }, [serverId]);
   const query = useQuery({
     queryKey: ["resources", serverId],
-    enabled: !!serverId,
+    enabled: !!serverId && enabled,
     queryFn: async () => {
       const report = await api.resources(serverId!, cursor.current);
       cursor.current = report.cursor;
@@ -72,16 +134,29 @@ function useResourceHistory(server: ServerStatus | undefined) {
 
 function ServerMonitor({ server }: { server: ServerStatus }) {
   const [minutes, setMinutes] = useState(5);
+  const [span, setSpan] = useState<Range>("live");
   const [now, setNow] = useState(Date.now());
-  const { samples, report, error, loading } = useResourceHistory(server);
+  const live = useResourceHistory(server, span === "live");
+  // History comes from Stark's database, so viewing it reads no server.
+  const past = useQuery({
+    queryKey: ["resource-history", server.id, span],
+    queryFn: () => api.resourceHistory(server.id, span as number),
+    enabled: span !== "live",
+    refetchInterval: 60_000,
+  });
+  const isLive = span === "live";
+  const samples = isLive ? live.samples : (past.data?.samples ?? []);
+  const report = live.report;
+  const error = isLive ? live.error : past.error;
+  const loading = isLive ? live.loading : past.isPending;
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 2000);
     return () => window.clearInterval(timer);
   }, []);
 
   const times = samples.map((sample) => Date.parse(sample.at));
-  const range: [number, number] = [now - minutes * 60 * 1000, now];
-  const gap = (report?.refreshSeconds ?? 6) * 3 * 1000;
+  const range: [number, number] = [now - (isLive ? minutes * 60 * 1000 : (span as number) * 3600_000), now];
+  const gap = isLive ? (report?.refreshSeconds ?? 6) * 3 * 1000 : (past.data?.bucketSeconds ?? 60) * 3 * 1000;
   const name = server.kind === "plex" ? "Plex Media Server" : kindLabel[server.kind];
   const pick = (get: (sample: ResourceSample) => number | undefined) => samples.map(get);
   const has = (get: (sample: ResourceSample) => number | undefined) => samples.some((sample) => get(sample) !== undefined);
@@ -193,7 +268,8 @@ function ServerMonitor({ server }: { server: ServerStatus }) {
           <KindMark kind={server.kind} />
           <h2 className="text-base font-semibold">{server.name}</h2>
         </div>
-        <div className="inline-flex rounded-lg border border-slate-300 p-0.5 text-sm dark:border-slate-700" role="group" aria-label="Time shown">
+        <div className="flex items-center gap-2">
+        {isLive && <div className="inline-flex rounded-lg border border-slate-300 p-0.5 text-sm dark:border-slate-700" role="group" aria-label="Minutes shown">
           {windows.map((option) => (
             <button
               key={option.minutes}
@@ -206,6 +282,8 @@ function ServerMonitor({ server }: { server: ServerStatus }) {
               {option.label}
             </button>
           ))}
+        </div>}
+        <RangeMenu value={span} onChange={setSpan} />
         </div>
       </div>
       <ErrorText error={error} />
@@ -215,9 +293,12 @@ function ServerMonitor({ server }: { server: ServerStatus }) {
           {report.problem}
         </p>
       )}
-      {loading && <p className="text-sm text-slate-500">Reading {server.name}…</p>}
+      {loading && <p className="text-sm text-slate-500">{isLive ? `Reading ${server.name}…` : "Loading history…"}</p>}
+      {!isLive && past.data && past.data.samples.length === 0 && (
+        <p className="text-sm text-slate-500">No history yet. Stark records {server.name} once a minute from now on and keeps 7 days.</p>
+      )}
       {charts.length > 0 && <div className="grid gap-4 xl:grid-cols-2">{charts.map((chart) => <Card key={chart.key}>{chart}</Card>)}</div>}
-      {report?.disks && report.disks.length > 0 && (
+      {isLive && report?.disks && report.disks.length > 0 && (
         <Card>
           <h3 className="mb-3 text-sm font-semibold">Disk space</h3>
           <div className="space-y-3">
@@ -237,7 +318,9 @@ function ServerMonitor({ server }: { server: ServerStatus }) {
         <p className="text-xs text-slate-500">Plex doesn't report GPU use or disk space through its API, so Stark can't chart them for Plex.</p>
       )}
       <p className="text-xs text-slate-500">
-        Stark reads {server.name} only while this page is open, every {report?.refreshSeconds ?? 5} seconds, and keeps the last 30 minutes in memory.
+        {isLive
+          ? `While this page is open, Stark reads ${server.name} every ${report?.refreshSeconds ?? 5} seconds. Otherwise it reads it once a minute and keeps 7 days of history.`
+          : `From Stark's own history: one reading a minute${past.data && past.data.bucketSeconds > 60 ? `, averaged over ${past.data.bucketSeconds / 60} minutes per point` : ""}. Viewing it doesn't ask ${server.name} for anything.`}
       </p>
     </div>
   );

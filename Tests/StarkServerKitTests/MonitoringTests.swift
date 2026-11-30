@@ -84,3 +84,33 @@ struct NoNetwork: HTTPTransport {
         try await database.close()
     }
 }
+
+@Suite struct ResourceHistoryTests {
+    @Test func recordsMinutesAndBucketsHistory() async throws {
+        var logger = Logger(label: "test")
+        logger.logLevel = .critical
+        let database = try await Database.open(path: nil, logger: logger)
+        let board = await StatusBoard()
+        let servers = ServerManager(
+            database: database, secrets: SecretBox(key: .init(size: .bits256)), transport: NoNetwork(),
+            plexIdentity: PlexClientIdentity(clientIdentifier: "stark-test", version: "0"), board: board, logger: logger
+        )
+        let alerts = AlertCenter(database: database, notifier: Notifier(appriseURL: nil, database: database, transport: NoNetwork(), logger: logger), feed: await EventFeed(), logger: logger)
+        let monitor = ResourceMonitor(statusBoard: board, servers: servers, alerts: alerts, database: database, logger: logger)
+        let now = Date(timeIntervalSince1970: (Date().timeIntervalSince1970 / 60).rounded(.down) * 60 + 30)
+        let samples = (1...6).map { ResourceSample(at: now.addingTimeInterval(Double(-$0) * 20), cpuPercent: Double($0 * 10)) }
+        await monitor.store(ResourceReading(samples: samples, disks: nil), serverID: "s", now: now)
+        await monitor.record(serverID: "s", now: now)
+        let rows = try await database.query("SELECT minute FROM resource_minutes WHERE server_id = 's'")
+        // Readings 20 s to 120 s ago fall in the two finished minutes; the current minute waits.
+        #expect(rows.count == 2)
+        let history = try await monitor.history(serverID: "s", hours: 12, now: now)
+        #expect(history.bucketSeconds == 60 && history.samples.count == 2)
+        #expect(history.samples.allSatisfy { $0.cpuPercent != nil })
+        let week = try await monitor.history(serverID: "s", hours: 168, now: now)
+        #expect(week.bucketSeconds == 900 && week.samples.count >= 1)
+        let average = ResourceMonitor.average([ResourceSample(at: now, cpuPercent: 10), ResourceSample(at: now, cpuPercent: 30, memoryPercent: 50)], at: now)
+        #expect(average.cpuPercent == 20 && average.memoryPercent == 50)
+        try await database.close()
+    }
+}
