@@ -2,14 +2,27 @@ import { AlertTriangle, CheckCircle2, CircleDashed, Lock, WifiOff } from "lucide
 import type { ServerHealth, ServerKind, ServerStatus } from "../lib/api";
 import { healthLabel, kindLabel, scopeHelp, scopeLabel } from "../lib/labels";
 
+/// The server's brand logo, the same size and rounded shape for every kind. Jellyfin has no logo yet.
+const kindLogo: Partial<Record<ServerKind, string>> = {
+  plex: "/brands/plex.png",
+  silo: "/brands/silo.png",
+};
+
 export function KindMark({ kind, className = "" }: { kind: ServerKind; className?: string }) {
-  const styles: Record<ServerKind, string> = {
-    plex: "bg-amber-400 text-slate-950",
-    silo: "bg-sky-400 text-slate-950",
-    jellyfin: "bg-violet-400 text-slate-950",
-  };
+  const logo = kindLogo[kind];
+  if (logo) {
+    return (
+      <img
+        src={logo}
+        alt=""
+        aria-hidden="true"
+        draggable={false}
+        className={`inline-block size-7 shrink-0 rounded-[27%] ring-1 ring-black/10 dark:ring-white/15 ${className}`}
+      />
+    );
+  }
   return (
-    <span className={`inline-flex size-7 shrink-0 items-center justify-center rounded-lg text-xs font-bold ${styles[kind]} ${className}`} aria-hidden="true">
+    <span className={`inline-flex size-7 shrink-0 items-center justify-center rounded-[27%] bg-violet-400 text-xs font-bold text-slate-950 ${className}`} aria-hidden="true">
       {kindLabel[kind].slice(0, 1)}
     </span>
   );

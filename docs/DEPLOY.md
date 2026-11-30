@@ -155,13 +155,11 @@ You can revoke the key in Silo at any time; Stark then shows the server as needi
 
 ## Apprise (optional)
 
-Stark can send notifications, such as a stream starting, pausing or stopping, through an
+Stark can send alerts, such as a stream starting, pausing or stopping, through an
 [Apprise API](https://github.com/caronc/apprise-api) server. Apprise turns one notification into
 messages for Pushover, Telegram, Discord, email and many other services. It is a separate container
 and Stark works without it.
 
-> Release 0.1.0 reads the Apprise setting but doesn't send notifications yet. Stream notifications
-> arrive with the activity release (see the [roadmap](ROADMAP.md)). You can set Apprise up now.
 
 To run Apprise next to Stark, add it to the same Compose file:
 
@@ -180,6 +178,46 @@ Then set `STARK_APPRISE_URL: http://apprise:8000` on the Stark service. If you a
 in another Compose project, put both containers on a shared Docker network instead (see the
 commented `networks` lines in `docker-compose.example.yml`).
 
+Stark sends to Apprise's saved configurations (`POST /notify/<key>`), so save your notification
+services in Apprise first, under a key such as `apprise`. Then in Stark open **Settings**, **Alerts
+settings**, enter that key (and a tag if you only want some of the services), and choose **Send a
+test**.
+
+## Alerts
+
+Every alert is off until you turn it on in **Settings**, **Alerts settings**. Each one has two
+switches: **Apprise** sends it through Apprise, and **Events page** lists it in Stark's Events tab.
+
+| Alerts | Servers | Needs |
+|---|---|---|
+| Stream started, paused, resumed, stopped | Plex and Silo | Nothing extra |
+| Server offline (two failed checks in a row), back online | Plex and Silo | Nothing extra |
+| New in library, New On Deck, Watched, Rated, New device, Database backed up, Database corrupted | Plex | Plex Pass and the Plex webhook |
+
+Stark sends at most 10 Apprise messages per alert in 10 minutes, so a large library scan doesn't
+flood your phone. The Events page still lists every one.
+
+## Plex webhook (optional, Plex Pass)
+
+Plex Pass lets Plex send events to a URL. Stark gives you a URL with a long secret in it:
+
+1. In Stark, open **Settings**, **Alerts settings**, and copy the **Webhook URL**. Open Stark at its
+   network address (for example `http://192.168.1.50:8080`) when you copy it, because the URL starts
+   with the address in your browser, and your Plex server must be able to reach it.
+2. In Plex Web, signed in as the server owner, open the user menu at the top right, choose
+   **Account**, then **Webhooks**.
+3. Choose **Add Webhook**, paste the URL and choose **Save Changes**.
+4. Play something for a moment. Stark's Plex webhook card shows when each server last sent one.
+
+The secret is the only thing proving a webhook comes from your Plex server, because Plex doesn't sign
+webhooks, so keep the URL private. If it leaks, choose **New secret** and paste the new URL into Plex.
+Stark ignores webhooks from Plex servers you haven't added, and locks out an address after 10 wrong
+secrets. When Stark later sits behind a reverse proxy, set `STARK_PUBLIC_ORIGIN` so the URL uses
+that address, or keep using the LAN address if Plex is on the same network.
+
+Plex also sends play, pause, resume and stop webhooks. Stark uses them to refresh Now Playing at
+once; the stream alerts above come from Now Playing, so you don't get each one twice.
+
 ## Settings
 
 All of these except the secret key can be set in `.env` (see `.env.example`).
@@ -191,11 +229,53 @@ All of these except the secret key can be set in `.env` (see `.env.example`).
 | `STARK_PORT` | `8080` | Port inside the container. |
 | `STARK_HOST` | `0.0.0.0` | Address to listen on. |
 | `STARK_CONFIG_DIR` | `/config` | Database and, if generated, the secret key. |
-| `STARK_APPRISE_URL` | none | Apprise API server, such as `http://apprise:8000`. |
+| `STARK_APPRISE_URL` | none | Apprise API server, such as `http://apprise:8000`. The configuration key and tag are set in the app. |
 | `STARK_PUBLIC_ORIGIN` | none | The address people use behind a reverse proxy, such as `https://stark.example.com`. |
 | `STARK_COOKIE_SECURE` | `false` | Set `true` when Stark is served over HTTPS. |
+| `STARK_LOCAL_NETWORKS` | none | Networks whose devices use Stark without signing in, such as `192.168.0.0/24`. Comma separated. See below. |
 | `STARK_LOG_LEVEL` | `info` | `trace`, `debug`, `info`, `notice`, `warning` or `error`. |
 | `TZ` | UTC | Time zone for log timestamps. |
+
+## Load on your Plex and Silo servers
+
+Stark is built to stay out of your servers' way:
+
+- **Now Playing** reads each server's list of live sessions, a quick in-memory answer on both Plex
+  and Silo. While a browser has Stark open and visible, or any stream alert is switched on, it
+  asks every 5 seconds while something plays and every 15 seconds otherwise. With nobody looking
+  and no stream alerts, it asks once a minute, and checks at once when you open Stark. Any number
+  of open browsers share one check.
+- **Transcoding streams** need the file's own details from the library. Stark reads them once per
+  stream, not on every check.
+- **Health checks** send one small identity request per connection address every 60 seconds.
+- **Posters, Media Details and cast** are fetched only when you open them. Browsers keep posters
+  for an hour.
+- A browser tab that is hidden or in the background closes its live connection, so it doesn't
+  keep Stark checking often.
+
+## Skip sign-in on your home network
+
+Set `STARK_LOCAL_NETWORKS` to let devices on your own network open Stark without signing in. They
+act as the owner. Devices anywhere else still sign in.
+
+1. In `.env`, add your network, for example `STARK_LOCAL_NETWORKS=192.168.0.0/24`. Several
+   networks are separated by commas. A single address such as `192.168.0.20` also works.
+2. In `docker-compose.yml`, under `environment:`, add
+   `STARK_LOCAL_NETWORKS: ${STARK_LOCAL_NETWORKS:-}` (the example file already has it).
+3. Run `scripts/deploy.sh`. The log line `Devices on 192.168.0.0/24 use Stark without signing in`
+   confirms it.
+
+Things to know:
+
+- Anyone who can join that network, including guests on your Wi-Fi, can do what the owner can,
+  except change the password: see what everyone is watching, add, rename or remove servers, and
+  change alerts. Keep guests on a separate network if that matters.
+- Stark ignores anything wider than a `/8` and logs an error for entries it can't read.
+- A request that came through a reverse proxy (it carries `X-Forwarded-For`, `Forwarded` or
+  `X-Real-IP`) always signs in, because its address is the proxy's, not the viewer's.
+- Opening Stark on the Docker host itself comes from Docker's own network, such as `172.17.0.1`,
+  so it still signs in unless you list that address too.
+- Changing the password still asks for the current password.
 
 ## Reverse proxy (later)
 

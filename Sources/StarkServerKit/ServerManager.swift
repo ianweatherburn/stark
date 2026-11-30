@@ -22,6 +22,9 @@ struct ServerDetails: Codable, Sendable {
     var siloBuild: String?
     /// Addresses the person entered for a Plex server, probed before the ones plex.tv reports.
     var manualConnections: [ServerConnection]?
+    /// The name the person chose for this server. When set, Stark shows it everywhere instead of
+    /// the name the server reports.
+    var friendlyName: String?
 }
 
 struct StoredServer: Sendable {
@@ -32,6 +35,15 @@ struct StoredServer: Sendable {
     var connections: [ServerConnection]
     var credentialSealed: String
     var details: ServerDetails
+
+    /// The friendly name when one is set, otherwise the server's own name.
+    var displayName: String {
+        if let friendly = details.friendlyName?.trimmingCharacters(in: .whitespacesAndNewlines), !friendly.isEmpty { return friendly }
+        return name
+    }
+
+    /// The server's own name, for display next to a friendly name that differs from it.
+    var reportedNameIfDifferent: String? { displayName == name ? nil : name }
 
     /// Everything to probe: addresses the person entered first, then the reported ones.
     var probeCandidates: [ServerConnection] {
@@ -56,6 +68,8 @@ actor ServerManager {
     let plexIdentity: PlexClientIdentity
     let board: StatusBoard
     let logger: Logger
+    /// Per Plex server: transcoded files' library details, read once per stream.
+    private var plexSourceCaches: [String: PlexSourceCache] = [:]
 
     init(database: Database, secrets: SecretBox, transport: any HTTPTransport, plexIdentity: PlexClientIdentity, board: StatusBoard, logger: Logger) {
         self.database = database
@@ -125,7 +139,7 @@ actor ServerManager {
 
     // MARK: Adding servers
 
-    func addPlex(resource: PlexResource, accountToken: String, account: PlexAccount, manualAddress: String? = nil) async throws -> ServerStatus {
+    func addPlex(resource: PlexResource, accountToken: String, account: PlexAccount, manualAddress: String? = nil, friendlyName: String? = nil) async throws -> ServerStatus {
         guard resource.owned == true else {
             throw UserFacingError(status: 400, message: "\(resource.name) is shared with this Plex account, not owned by it. Stark needs the server owner's account to read activity, logs and statistics.")
         }
@@ -148,7 +162,10 @@ actor ServerManager {
             remoteID: resource.clientIdentifier,
             connections: reported,
             credentialSealed: try secrets.seal(json: credential),
-            details: ServerDetails(accountName: account.displayName, hasPlexPass: account.hasPlexPass, manualConnections: manual)
+            details: ServerDetails(
+                accountName: account.displayName, hasPlexPass: account.hasPlexPass, manualConnections: manual,
+                friendlyName: try Self.validFriendlyName(friendlyName)
+            )
         )
         try await insert(server)
         return await refresh(server)
@@ -167,7 +184,7 @@ actor ServerManager {
         if let address, !address.trimmingCharacters(in: .whitespaces).isEmpty {
             server.details.manualConnections = try await verifiedManualConnections(
                 address, known: server.connections, token: credential.serverToken,
-                machineIdentifier: server.remoteID, serverName: server.name
+                machineIdentifier: server.remoteID, serverName: server.displayName
             )
         } else {
             server.details.manualConnections = nil
@@ -208,8 +225,26 @@ actor ServerManager {
         return candidates
     }
 
+    /// Sets or clears a server's friendly name.
+    func setFriendlyName(id: String, name: String?) async throws -> ServerStatus? {
+        guard var server = try await server(id: id) else { return nil }
+        server.details.friendlyName = try Self.validFriendlyName(name)
+        let details = String(decoding: try JSONEncoder().encode(server.details), as: UTF8.self)
+        try await database.query("UPDATE servers SET details_json = ? WHERE id = ?", [.text(details), .text(id)])
+        return await refresh(server)
+    }
+
+    /// Trims a friendly name; empty means none. Refuses names that are too long.
+    static func validFriendlyName(_ value: String?) throws -> String? {
+        guard let trimmed = value?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty else { return nil }
+        guard trimmed.count <= 60, !trimmed.contains(where: \.isNewline) else {
+            throw UserFacingError(status: 400, message: "Use a friendly name of up to 60 characters.")
+        }
+        return trimmed
+    }
+
     /// Verifies a Silo address and admin API key, then stores them.
-    func addSilo(url: URL, apiKey: String, name: String?) async throws -> ServerStatus {
+    func addSilo(url: URL, apiKey: String, friendlyName: String?) async throws -> ServerStatus {
         let client = SiloClient(transport: transport, baseURL: url, apiKey: apiKey)
         let info: SiloClient.SystemInfo
         do {
@@ -240,11 +275,11 @@ actor ServerManager {
         let server = StoredServer(
             id: UUID().uuidString.lowercased(),
             kind: .silo,
-            name: name?.isEmpty == false ? name! : (url.host() ?? "Silo"),
+            name: url.host() ?? "Silo",
             remoteID: identity.serverID,
             connections: [ServerConnection(url: url, scope: Self.scope(for: url))],
             credentialSealed: try secrets.seal(json: SiloCredential(apiKey: apiKey)),
-            details: ServerDetails(siloBuild: build.display ?? info.serverVersion)
+            details: ServerDetails(siloBuild: build.display ?? info.serverVersion, friendlyName: try Self.validFriendlyName(friendlyName))
         )
         try await insert(server)
         return await refresh(server)
@@ -292,7 +327,7 @@ actor ServerManager {
         case .plex: status = await refreshPlex(server)
         case .silo: status = await refreshSilo(server)
         case .jellyfin:
-            status = ServerStatus(id: server.id, kind: .jellyfin, name: server.name, health: .unknown, message: "Jellyfin is not supported yet.")
+            status = ServerStatus(id: server.id, kind: .jellyfin, name: server.displayName, reportedName: server.reportedNameIfDifferent, health: .unknown, message: "Jellyfin is not supported yet.")
         }
         await board.update(status)
         return status
@@ -300,7 +335,7 @@ actor ServerManager {
 
     private func refreshPlex(_ server: StoredServer) async -> ServerStatus {
         var status = ServerStatus(
-            id: server.id, kind: .plex, name: server.name,
+            id: server.id, kind: .plex, name: server.displayName, reportedName: server.reportedNameIfDifferent,
             capabilities: PlexCapabilities.states(hasPlexPass: server.details.hasPlexPass ?? false),
             checkedAt: Date()
         )
@@ -349,7 +384,7 @@ actor ServerManager {
     }
 
     private func refreshSilo(_ server: StoredServer) async -> ServerStatus {
-        var status = ServerStatus(id: server.id, kind: .silo, name: server.name, checkedAt: Date())
+        var status = ServerStatus(id: server.id, kind: .silo, name: server.displayName, reportedName: server.reportedNameIfDifferent, checkedAt: Date())
         guard let credential = try? secrets.open(json: SiloCredential.self, from: server.credentialSealed) else {
             status.health = .unauthorized
             status.message = "Stored credentials could not be decrypted. Was STARK_SECRET_KEY changed?"
@@ -395,5 +430,105 @@ actor ServerManager {
         }
         status.capabilities = SiloClient.capabilities(adminVerified: adminVerified, logsReadable: logsReadable, resourcesAvailable: resourcesAvailable)
         return status
+    }
+
+    // MARK: Now Playing
+
+    /// Stark's address for a server's poster image.
+    static func posterPath(serverID: String, imagePath: String) -> String? {
+        var components = URLComponents()
+        components.path = "/api/servers/\(serverID)/poster"
+        components.queryItems = [URLQueryItem(name: "p", value: imagePath)]
+        return components.string
+    }
+
+    /// What is playing on a server, through the connection the last health check chose.
+    func nowPlaying(serverID: String, connection: ServerConnection) async throws -> [NowPlayingSession] {
+        guard let server = try await server(id: serverID) else { throw ServerClientError.notFound }
+        let poster: (String) -> String? = { Self.posterPath(serverID: serverID, imagePath: $0) }
+        switch server.kind {
+        case .plex:
+            let credential = try secrets.open(json: PlexCredential.self, from: server.credentialSealed)
+            let cache = plexSourceCaches[serverID] ?? PlexSourceCache()
+            plexSourceCaches[serverID] = cache
+            return try await PlexMediaServerClient(transport: transport, identity: plexIdentity, baseURL: connection.url, token: credential.serverToken)
+                .sessions(serverID: serverID, posterPath: poster, sourceCache: cache)
+        case .silo:
+            let credential = try secrets.open(json: SiloCredential.self, from: server.credentialSealed)
+            return try await SiloClient(transport: transport, baseURL: connection.url, apiKey: credential.apiKey)
+                .sessions(serverID: serverID, posterPath: poster)
+        case .jellyfin:
+            return []
+        }
+    }
+
+    /// Media Details for an item on a server.
+    func mediaDetails(serverID: String, itemID: String, connection: ServerConnection) async throws -> MediaDetails {
+        guard let server = try await server(id: serverID) else { throw ServerClientError.notFound }
+        let poster: (String) -> String? = { Self.posterPath(serverID: serverID, imagePath: $0) }
+        switch server.kind {
+        case .plex:
+            let credential = try secrets.open(json: PlexCredential.self, from: server.credentialSealed)
+            return try await PlexMediaServerClient(transport: transport, identity: plexIdentity, baseURL: connection.url, token: credential.serverToken)
+                .mediaDetails(ratingKey: itemID, posterPath: poster)
+        case .silo:
+            let credential = try secrets.open(json: SiloCredential.self, from: server.credentialSealed)
+            return try await SiloClient(transport: transport, baseURL: connection.url, apiKey: credential.apiKey)
+                .mediaDetails(contentID: itemID, posterPath: poster)
+        case .jellyfin:
+            throw ServerClientError.notFound
+        }
+    }
+
+    /// What a person appears in on a server. Plex can't look a person up by id, so the page
+    /// passes the name and photo it already shows.
+    func credits(serverID: String, personID: String, name: String, photoPath: String?, connection: ServerConnection) async throws -> PersonCredits {
+        guard let server = try await server(id: serverID) else { throw ServerClientError.notFound }
+        let poster: (String) -> String? = { Self.posterPath(serverID: serverID, imagePath: $0) }
+        switch server.kind {
+        case .plex:
+            let credential = try secrets.open(json: PlexCredential.self, from: server.credentialSealed)
+            return try await PlexMediaServerClient(transport: transport, identity: plexIdentity, baseURL: connection.url, token: credential.serverToken)
+                .credits(personID: personID, name: name, photoPath: photoPath, posterPath: poster)
+        case .silo:
+            let credential = try secrets.open(json: SiloCredential.self, from: server.credentialSealed)
+            return try await SiloClient(transport: transport, baseURL: connection.url, apiKey: credential.apiKey)
+                .credits(personID: personID, posterPath: poster)
+        case .jellyfin:
+            throw ServerClientError.notFound
+        }
+    }
+
+    /// Stops a stream. `sessionID` is the server's own id, without Stark's server prefix.
+    func stopSession(serverID: String, sessionID: String, reason: String, connection: ServerConnection) async throws {
+        guard let server = try await server(id: serverID) else { throw ServerClientError.notFound }
+        switch server.kind {
+        case .plex:
+            let credential = try secrets.open(json: PlexCredential.self, from: server.credentialSealed)
+            try await PlexMediaServerClient(transport: transport, identity: plexIdentity, baseURL: connection.url, token: credential.serverToken)
+                .stopSession(id: sessionID, reason: reason)
+        case .silo:
+            let credential = try secrets.open(json: SiloCredential.self, from: server.credentialSealed)
+            try await SiloClient(transport: transport, baseURL: connection.url, apiKey: credential.apiKey)
+                .stopSession(id: sessionID, reason: reason)
+        case .jellyfin:
+            throw ServerClientError.notFound
+        }
+    }
+
+    /// A poster from a server, for the browser. Only image paths on that server are fetched.
+    func poster(serverID: String, path: String, connection: ServerConnection) async throws -> HTTPResponseData {
+        guard let server = try await server(id: serverID) else { throw ServerClientError.notFound }
+        switch server.kind {
+        case .plex:
+            let credential = try secrets.open(json: PlexCredential.self, from: server.credentialSealed)
+            return try await PlexMediaServerClient(transport: transport, identity: plexIdentity, baseURL: connection.url, token: credential.serverToken)
+                .image(path: path)
+        case .silo:
+            let credential = try secrets.open(json: SiloCredential.self, from: server.credentialSealed)
+            return try await SiloClient(transport: transport, baseURL: connection.url, apiKey: credential.apiKey).image(path: path)
+        case .jellyfin:
+            throw ServerClientError.notFound
+        }
     }
 }

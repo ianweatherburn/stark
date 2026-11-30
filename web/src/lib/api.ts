@@ -28,7 +28,10 @@ export interface CapabilityState {
 export interface ServerStatus {
   id: string;
   kind: ServerKind;
+  /** The friendly name when one is set, otherwise the server's own name. */
   name: string;
+  /** The server's own name, only when a friendly name differs from it. */
+  reportedName?: string;
   version?: string;
   health: ServerHealth;
   activeConnection?: ServerConnection;
@@ -37,6 +40,53 @@ export interface ServerStatus {
   capabilities: CapabilityState[];
   checkedAt?: string;
   message?: string;
+}
+
+export interface MediaFile {
+  name?: string;
+  folder?: string;
+  sizeBytes?: number;
+  bitrateKbps?: number;
+  container?: string;
+  resolution?: string;
+  video?: string;
+  audio: string[];
+  subtitles: string[];
+}
+
+export interface CastMember {
+  id: string;
+  name: string;
+  character?: string;
+  photoPath?: string;
+}
+
+export interface MediaDetails {
+  id: string;
+  title: string;
+  subtitle?: string;
+  mediaType?: string;
+  summary?: string;
+  tagline?: string;
+  posterPath?: string;
+  durationSeconds?: number;
+  released?: string;
+  added?: string;
+  year?: number;
+  contentRating?: string;
+  genres: string[];
+  studios: string[];
+  directors: string[];
+  writers: string[];
+  cast: CastMember[];
+  files: MediaFile[];
+}
+
+export interface PersonCredits {
+  id: string;
+  name: string;
+  photoPath?: string;
+  items: { id: string; title: string; subtitle?: string; mediaType?: string; year?: number; posterPath?: string }[];
 }
 
 export interface BuildInfo {
@@ -59,6 +109,99 @@ export interface PlexServerChoice {
   owned: boolean;
   alreadyAdded: boolean;
   connections: ServerConnection[];
+}
+
+export interface Track {
+  source?: string;
+  output?: string;
+  transcoding: boolean;
+  language?: string;
+  hardwareDecode?: boolean;
+  hardwareEncode?: boolean;
+}
+
+export type PlaybackState = "playing" | "paused" | "buffering";
+export type PlaybackDecision = "directPlay" | "directStream" | "transcode" | "unknown";
+
+export interface NowPlayingSession {
+  id: string;
+  serverID: string;
+  /** The server's id for what is playing, for Media Details. */
+  mediaID?: string;
+  user: string;
+  title: string;
+  subtitle?: string;
+  mediaType?: string;
+  state: PlaybackState;
+  positionSeconds?: number;
+  durationSeconds?: number;
+  player: {
+    name?: string;
+    product?: string;
+    version?: string;
+    platform?: string;
+    platformVersion?: string;
+    address?: string;
+    local?: boolean;
+    secure?: boolean;
+    relayed?: boolean;
+  };
+  decision: PlaybackDecision;
+  video?: Track;
+  audio?: Track;
+  container?: Track;
+  subtitles?: Track;
+  bitrateKbps?: number;
+  location?: string;
+  transcodeSpeed?: number;
+  hardwareTranscode?: boolean;
+  throttled?: boolean;
+  posterPath?: string;
+  startedAt?: string;
+}
+
+export interface ServerActivity {
+  serverID: string;
+  sessions: NowPlayingSession[];
+  checkedAt?: string;
+  problem?: string;
+}
+
+export type AlertSource = "streams" | "health" | "plexWebhook";
+
+export interface AlertSetting {
+  kind: string;
+  label: string;
+  help: string;
+  source: AlertSource;
+  apprise: boolean;
+  events: boolean;
+}
+
+export interface EventRecord {
+  id: number;
+  at: string;
+  kind: string;
+  serverID?: string;
+  serverName?: string;
+  title: string;
+  body: string;
+  severity: "info" | "success" | "warning" | "failure";
+  /** sent, off, no_apprise, throttled or "failed: why". */
+  apprise: string;
+}
+
+export interface PlexWebhookSettings {
+  path: string;
+  publicOrigin?: string;
+  servers: { id: string; name: string; hasPlexPass: boolean; lastReceivedAt?: string; lastEvent?: string }[];
+}
+
+export interface NotificationSettings {
+  appriseConfigured: boolean;
+  appriseUrl?: string;
+  appriseKey: string;
+  appriseTag?: string;
 }
 
 export class ApiError extends Error {
@@ -95,7 +238,7 @@ export const api = {
   login: (username: string, password: string) =>
     request<{ signedIn: boolean; username?: string }>("POST", "/api/auth/login", { username, password }),
   logout: () => request<void>("POST", "/api/auth/logout", {}),
-  me: () => request<{ signedIn: boolean; username?: string }>("GET", "/api/auth/me"),
+  me: () => request<{ signedIn: boolean; username?: string; localNetwork?: boolean; address?: string }>("GET", "/api/auth/me"),
   changePassword: (currentPassword: string, newPassword: string) =>
     request<void>("POST", "/api/auth/password", { currentPassword, newPassword }),
 
@@ -118,11 +261,36 @@ export const api = {
     request<{ account: { name: string; hasPlexPass: boolean }; servers: PlexServerChoice[] }>(
       "GET", `/api/plex/signins/${encodeURIComponent(signInId)}/servers`,
     ),
-  addPlexServer: (signInId: string, clientIdentifier: string, address?: string) =>
-    request<{ server: ServerStatus }>("POST", `/api/plex/signins/${encodeURIComponent(signInId)}/servers`, { clientIdentifier, address }),
+  addPlexServer: (signInId: string, clientIdentifier: string, address?: string, friendlyName?: string) =>
+    request<{ server: ServerStatus }>("POST", `/api/plex/signins/${encodeURIComponent(signInId)}/servers`, { clientIdentifier, address, friendlyName }),
+  setServerName: (id: string, name: string | null) =>
+    request<{ server: ServerStatus }>("PUT", `/api/servers/${encodeURIComponent(id)}/name`, { name }),
   setServerAddress: (id: string, address: string | null) =>
     request<{ server: ServerStatus }>("PUT", `/api/servers/${encodeURIComponent(id)}/address`, { address }),
 
   addSiloServer: (url: string, apiKey: string, name?: string) =>
     request<{ server: ServerStatus }>("POST", "/api/silo/servers", { url, apiKey, name }),
+
+  activity: () => request<{ servers: ServerActivity[] }>("GET", "/api/activity"),
+  mediaDetails: (serverId: string, itemId: string) =>
+    request<{ details: MediaDetails }>("GET", `/api/servers/${encodeURIComponent(serverId)}/items/${encodeURIComponent(itemId)}`),
+  person: (serverId: string, personId: string, name: string, photo?: string) =>
+    request<{ person: PersonCredits }>(
+      "GET",
+      `/api/servers/${encodeURIComponent(serverId)}/people/${encodeURIComponent(personId)}?${new URLSearchParams({ name, ...(photo ? { photo } : {}) })}`,
+    ),
+  stopSession: (serverId: string, sessionId: string, reason: string) =>
+    request<void>("POST", `/api/servers/${encodeURIComponent(serverId)}/sessions/stop`, { sessionId, reason }),
+  events: () => request<{ events: EventRecord[] }>("GET", "/api/events/alerts"),
+  clearEvents: () => request<void>("DELETE", "/api/events/alerts"),
+
+  alertSettings: () => request<{ alerts: AlertSetting[]; appriseConfigured: boolean }>("GET", "/api/settings/alerts"),
+  updateAlerts: (alerts: Record<string, { apprise: boolean; events: boolean }>) =>
+    request<{ alerts: AlertSetting[]; appriseConfigured: boolean }>("PUT", "/api/settings/alerts", { alerts }),
+  plexWebhook: () => request<PlexWebhookSettings>("GET", "/api/settings/webhooks/plex"),
+  regeneratePlexWebhook: () => request<PlexWebhookSettings>("POST", "/api/settings/webhooks/plex/secret", {}),
+  notifications: () => request<NotificationSettings>("GET", "/api/settings/notifications"),
+  updateNotifications: (appriseKey: string, appriseTag: string | null) =>
+    request<NotificationSettings>("PUT", "/api/settings/notifications", { appriseKey, appriseTag }),
+  testNotification: () => request<{ sent: boolean; message: string }>("POST", "/api/settings/notifications/test", {}),
 };

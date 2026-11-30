@@ -1,25 +1,31 @@
 import { NavLink, Outlet, useNavigate } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Info, ListOrdered, LogOut, Server, Settings } from "lucide-react";
+import { Bell, Info, ListOrdered, LogOut, MonitorPlay, Server, Settings } from "lucide-react";
 import { api } from "../lib/api";
-import { setActiveServer, useActiveServer, useServers } from "../lib/hooks";
+import { setActiveServer, useActiveServer, useLiveUpdates, useServers } from "../lib/hooks";
 import { kindLabel } from "../lib/labels";
 import { ConnectionBadge, HealthIcon, KindMark } from "./ServerBits";
 import { ThemeCycleButton } from "./ThemePicker";
 
+// `tab`: also shown in the phone tab bar, which has room for four. Changelog and About are
+// reachable from Settings there.
 const navItems = [
-  { to: "/", label: "Servers", icon: Server, end: true },
-  { to: "/changelog", label: "Changelog", icon: ListOrdered, end: false },
-  { to: "/about", label: "About", icon: Info, end: false },
-  { to: "/settings", label: "Settings", icon: Settings, end: false },
+  { to: "/", label: "Now Playing", icon: MonitorPlay, end: true, tab: true },
+  { to: "/events", label: "Events", icon: Bell, end: false, tab: true },
+  { to: "/servers", label: "Servers", icon: Server, end: false, tab: true },
+  { to: "/changelog", label: "Changelog", icon: ListOrdered, end: false, tab: false },
+  { to: "/about", label: "About", icon: Info, end: false, tab: false },
+  { to: "/settings", label: "Settings", icon: Settings, end: false, tab: true },
 ];
 
 export function Layout() {
   const servers = useServers();
+  useLiveUpdates();
   const active = useActiveServer(servers.data?.servers);
   const version = useQuery({ queryKey: ["version"], queryFn: api.version, staleTime: Infinity });
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const me = useQuery({ queryKey: ["me"], queryFn: api.me });
 
   async function signOut() {
     await api.logout().catch(() => undefined);
@@ -35,10 +41,10 @@ export function Layout() {
     <div className="flex min-h-dvh">
       {/* Sidebar: tablets in landscape and desktops. */}
       <aside className="hidden w-60 shrink-0 flex-col border-r border-slate-200 bg-white px-3 py-4 lg:flex dark:border-slate-800 dark:bg-slate-900">
-        <div className="mb-6 flex items-center gap-2 px-2">
+        <NavLink to="/" className="mb-6 flex min-h-11 items-center gap-2 rounded-lg px-2" aria-label="Stark, go to Now Playing">
           <img src="/icon.svg" alt="" className="size-8" />
           <span className="text-lg font-semibold">Stark</span>
-        </div>
+        </NavLink>
         <nav className="flex flex-col gap-1">
           {navItems.map(({ to, label, icon: Icon, end }) => (
             <NavLink
@@ -57,9 +63,12 @@ export function Layout() {
           ))}
         </nav>
         <div className="mt-auto space-y-2 px-2">
-          <button onClick={signOut} className="flex min-h-11 w-full items-center gap-3 rounded-lg px-1 text-sm text-slate-600 hover:text-slate-950 dark:text-slate-400 dark:hover:text-white">
-            <LogOut className="size-4" aria-hidden="true" /> Sign out
-          </button>
+          {/* On a local network there is no sign-in to end. */}
+          {me.data?.localNetwork ? null : (
+            <button onClick={signOut} className="flex min-h-11 w-full items-center gap-3 rounded-lg px-1 text-sm text-slate-600 hover:text-slate-950 dark:text-slate-400 dark:hover:text-white">
+              <LogOut className="size-4" aria-hidden="true" /> Sign out
+            </button>
+          )}
           <NavLink to="/about" className="block text-xs text-slate-500">
             {versionText}
           </NavLink>
@@ -70,7 +79,9 @@ export function Layout() {
         {/* Header: always shows which server is active and how Stark reaches it. */}
         <header className="sticky top-0 z-10 border-b border-slate-200 bg-white/90 px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))] backdrop-blur dark:border-slate-800 dark:bg-slate-900/90">
           <div className="flex items-center gap-3">
-            <img src="/icon.svg" alt="" className="size-7 lg:hidden" />
+            <NavLink to="/" className="shrink-0 lg:hidden" aria-label="Go to Now Playing">
+              <img src="/icon.svg" alt="" className="size-7" />
+            </NavLink>
             {active ? (
               <label className="flex min-w-0 flex-1 items-center gap-2">
                 <KindMark kind={active.kind} />
@@ -109,7 +120,7 @@ export function Layout() {
 
         {/* Bottom tab bar: phones and tablets in portrait. */}
         <nav className="fixed inset-x-0 bottom-0 z-10 flex border-t border-slate-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden dark:border-slate-800 dark:bg-slate-900/95">
-          {navItems.map(({ to, label, icon: Icon, end }) => (
+          {navItems.filter((item) => item.tab).map(({ to, label, icon: Icon, end }) => (
             <NavLink
               key={to}
               to={to}

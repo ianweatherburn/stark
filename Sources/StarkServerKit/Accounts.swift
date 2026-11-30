@@ -74,6 +74,12 @@ public struct SessionRecord: Sendable, Equatable {
     public var idHash: String
     public var createdAt: Date
     public var expiresAt: Date
+
+    /// Stands in for a session on a request from a local network. It isn't stored, so revoking
+    /// it does nothing.
+    static var localNetwork: SessionRecord {
+        SessionRecord(idHash: "local-network", createdAt: .now, expiresAt: .distantFuture)
+    }
 }
 
 /// Server-side sessions. The cookie holds a random token; the database holds only its SHA-256.

@@ -1,3 +1,4 @@
+import { KindMark } from "../components/ServerBits";
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -18,7 +19,7 @@ export function AddSiloPage() {
     onSuccess: async (result) => {
       setActiveServer(result.server.id);
       await queryClient.invalidateQueries({ queryKey: ["servers"] });
-      navigate("/");
+      navigate("/servers");
     },
   });
 
@@ -29,10 +30,10 @@ export function AddSiloPage() {
 
   return (
     <div className="mx-auto max-w-2xl">
-      <Link to="/" className="mb-3 inline-flex min-h-11 items-center gap-1 text-sm text-slate-600 dark:text-slate-400">
+      <Link to="/servers" className="mb-3 inline-flex min-h-11 items-center gap-1 text-sm text-slate-600 dark:text-slate-400">
         <ArrowLeft className="size-4" aria-hidden="true" /> Servers
       </Link>
-      <PageTitle>Add a Silo server</PageTitle>
+      <PageTitle><span className="inline-flex items-center gap-3"><KindMark kind="silo" className="size-8" /> Add a Silo server</span></PageTitle>
 
       <Card className="mb-4">
         <h2 className="text-base font-semibold">First, create an admin API key in Silo</h2>
@@ -80,7 +81,13 @@ export function AddSiloPage() {
             spellCheck={false}
             required
           />
-          <Field label="Name (optional)" value={name} onChange={(event) => setName(event.target.value)} hint="Leave empty to use the name Silo reports." />
+          <Field
+            label="Friendly name (optional)"
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+            maxLength={60}
+            hint="Shown everywhere in Stark instead of the server's address. Leave it empty to use the address. You can change it later with Rename."
+          />
           <ErrorText error={add.error} />
           <Button type="submit" disabled={add.isPending}>
             {add.isPending ? "Checking the server…" : "Add Silo server"}

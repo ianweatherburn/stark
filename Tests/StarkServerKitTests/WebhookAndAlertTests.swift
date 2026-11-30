@@ -1,0 +1,305 @@
+import Foundation
+import HTTPTypes
+import Hummingbird
+import HummingbirdTesting
+import Logging
+import NIOCore
+import PlexKit
+import StarkCore
+import Testing
+@testable import StarkServerKit
+
+/// Records requests and answers Apprise's /notify with 200.
+final class RecordingTransport: HTTPTransport, @unchecked Sendable {
+    private let lock = NSLock()
+    private var _requests: [HTTPRequestData] = []
+    var status = 200
+
+    var requests: [HTTPRequestData] { lock.withLock { _requests } }
+
+    func send(_ request: HTTPRequestData) async throws -> HTTPResponseData {
+        lock.withLock { _requests.append(request) }
+        return HTTPResponseData(status: status, body: Data("{}".utf8))
+    }
+}
+
+@Suite struct WebhookAndAlertTests {
+    struct Harness {
+        let services: StarkServices
+        let app: Application<RouterResponder<StarkRequestContext>>
+        let transport: RecordingTransport
+    }
+
+    func withHarness(apprise: String? = "http://apprise:8000", _ body: (Harness) async throws -> Void) async throws {
+        let configuration = StarkConfiguration(
+            host: "127.0.0.1", port: 0,
+            configDirectory: NSTemporaryDirectory(),
+            resourcesDirectory: RouterTests.repositoryRoot,
+            webDirectory: "/nonexistent",
+            secretKeyBase64: Data(repeating: 7, count: 32).base64EncodedString(),
+            appriseURL: apprise
+        )
+        var logger = Logger(label: "stark-test")
+        logger.logLevel = .critical
+        let transport = RecordingTransport()
+        let services = try await StarkApplication.makeServices(configuration: configuration, logger: logger, transport: transport, inMemoryDatabase: true)
+        let harness = Harness(
+            services: services,
+            app: Application(router: buildRouter(services), configuration: .init(address: .hostname("127.0.0.1", port: 0)), logger: logger),
+            transport: transport
+        )
+        do {
+            try await body(harness)
+        } catch {
+            try? await services.database.close()
+            throw error
+        }
+        try await services.database.close()
+    }
+
+    /// Stores a Plex server directly, without contacting Plex.
+    static func addPlexServer(_ services: StarkServices, id: String = "srv-1", uuid: String = "abc123") async throws {
+        let credential = try services.secrets.seal(json: PlexCredential(serverToken: "t", accountToken: "a"))
+        try await services.database.query(
+            "INSERT INTO servers (id, kind, name, remote_id, connections_json, credential_sealed, details_json, created_at) VALUES (?, 'plex', 'RIVENDELL', ?, '[]', ?, '{\"hasPlexPass\":true}', 0)",
+            [.text(id), .text(uuid), .text(credential)]
+        )
+    }
+
+    static func signIn(_ harness: Harness, _ client: some TestClientProtocol) async throws -> String {
+        let code = try #require(await harness.services.setupGate.code)
+        let cookie = try await client.execute(
+            uri: "/api/setup", method: .post, headers: RouterTests.json,
+            body: RouterTests.body(["setupCode": code, "username": "owner", "password": "a long enough password"])
+        ) { RouterTests.sessionCookie(from: $0) }
+        return try #require(cookie)
+    }
+
+    static func webhookBody(event: String, uuid: String = "abc123") -> (HTTPFields, ByteBuffer) {
+        let json = """
+        {"event":"\(event)","Account":{"title":"ian"},"Server":{"title":"RIVENDELL","uuid":"\(uuid)"},
+         "Player":{"title":"Apple TV","local":true},"Metadata":{"type":"movie","title":"Heat","year":1995,"librarySectionTitle":"Movies"}}
+        """
+        var data = Data("--BOUNDARY\r\nContent-Disposition: form-data; name=\"payload\"\r\nContent-Type: application/json\r\n\r\n".utf8)
+        data.append(Data(json.utf8))
+        data.append(Data("\r\n--BOUNDARY\r\nContent-Disposition: form-data; name=\"thumb\"; filename=\"p.jpg\"\r\nContent-Type: image/jpeg\r\n\r\n".utf8))
+        data.append(Data([0xFF, 0xD8, 0xFF, 0xD9]))
+        data.append(Data("\r\n--BOUNDARY--\r\n".utf8))
+        return ([.contentType: "multipart/form-data; boundary=BOUNDARY"], ByteBuffer(bytes: data))
+    }
+
+    @Test func webhookNeedsTheSecret() async throws {
+        try await withHarness { harness in try await harness.app.test(.live) { client in
+            let (headers, body) = Self.webhookBody(event: "library.new")
+            try await client.execute(uri: "/api/webhooks/plex/wrong", method: .post, headers: headers, body: body) { response in
+                #expect(response.status == .notFound)
+            }
+            let secret = try await harness.services.plexWebhooks.secret()
+            #expect(secret.count >= 40)
+            // Multipart from Plex passes the origin check, which refuses other non-JSON posts.
+            try await client.execute(uri: "/api/webhooks/plex/\(secret)", method: .post, headers: headers, body: body) { response in
+                #expect(response.status == .ok)
+            }
+            try await client.execute(uri: "/api/webhooks/plex/\(secret)", method: .post, headers: RouterTests.json, body: ByteBuffer(string: "{}")) { response in
+                #expect(response.status == .badRequest)
+            }
+            // Settings need a signed-in owner.
+            try await client.execute(uri: "/api/settings/webhooks/plex", method: .get) { response in
+                #expect(response.status == .unauthorized)
+            }
+        }}
+    }
+
+    @Test func repeatedWrongSecretsAreLockedOut() async throws {
+        try await withHarness { harness in try await harness.app.test(.live) { client in
+            let (headers, body) = Self.webhookBody(event: "library.new")
+            for _ in 0..<10 {
+                try await client.execute(uri: "/api/webhooks/plex/guess", method: .post, headers: headers, body: body) { _ in }
+            }
+            let secret = try await harness.services.plexWebhooks.secret()
+            try await client.execute(uri: "/api/webhooks/plex/\(secret)", method: .post, headers: headers, body: body) { response in
+                #expect(response.status == .tooManyRequests)
+            }
+        }}
+    }
+
+    @Test func alertsAreOffUntilTurnedOn() async throws {
+        try await withHarness { harness in
+            try await Self.addPlexServer(harness.services)
+            let service = harness.services.plexWebhooks
+            let payload = try PlexWebhookParser.parse(
+                body: Data(Self.webhookBody(event: "library.new").1.readableBytesView),
+                contentType: "multipart/form-data; boundary=BOUNDARY"
+            )
+            #expect(try await service.receive(payload) == .accepted(.plexLibraryNew))
+            #expect(harness.transport.requests.isEmpty)
+            #expect(try await harness.services.alerts.recentEvents().isEmpty)
+            #expect(try await service.lastReceived()["srv-1"]?.event == "library.new")
+
+            _ = try await harness.services.alerts.update(["plex.library.new": AlertRoute(apprise: true, events: true)])
+            try await service.receive(payload)
+            let sent = try #require(harness.transport.requests.first)
+            #expect(sent.url.absoluteString == "http://apprise:8000/notify/apprise")
+            let json = try #require(try JSONSerialization.jsonObject(with: sent.body ?? Data()) as? [String: String])
+            #expect(json["title"] == "New on RIVENDELL")
+            #expect(json["body"] == "Heat (1995) was added to Movies.")
+            let events = try await harness.services.alerts.recentEvents()
+            #expect(events.count == 1)
+            #expect(events[0].apprise == "sent")
+            #expect(await harness.services.eventFeed.recent.count == 1)
+
+            // Events page only.
+            _ = try await harness.services.alerts.update(["plex.library.new": AlertRoute(apprise: false, events: true)])
+            try await service.receive(payload)
+            #expect(harness.transport.requests.count == 1)
+            #expect(try await harness.services.alerts.recentEvents().first?.apprise == "off")
+        }
+    }
+
+    @Test func unknownServersAndPlaybackDontAlert() async throws {
+        try await withHarness { harness in
+            try await Self.addPlexServer(harness.services)
+            let all = Dictionary(uniqueKeysWithValues: AlertKind.allCases.map { ($0.rawValue, AlertRoute(apprise: true, events: true)) })
+            _ = try await harness.services.alerts.update(all)
+            let parse = { (event: String, uuid: String) in
+                try PlexWebhookParser.parse(
+                    body: Data(Self.webhookBody(event: event, uuid: uuid).1.readableBytesView),
+                    contentType: "multipart/form-data; boundary=BOUNDARY"
+                )
+            }
+            #expect(try await harness.services.plexWebhooks.receive(parse("library.new", "other")) == .unknownServer)
+            #expect(try await harness.services.plexWebhooks.receive(parse("media.play", "abc123")) == .accepted(nil))
+            #expect(harness.transport.requests.isEmpty)
+            #expect(try await harness.services.plexWebhooks.receive(parse("admin.database.corrupted", "abc123")) == .accepted(.plexDatabaseCorrupted))
+            #expect(try await harness.services.alerts.recentEvents().first?.severity == "failure")
+        }
+    }
+
+    @Test func appriseThrottlesBursts() async throws {
+        try await withHarness { harness in
+            _ = try await harness.services.alerts.update(["plex.library.new": AlertRoute(apprise: true, events: true)])
+            let now = Date()
+            for index in 0..<15 {
+                await harness.services.alerts.raise(StarkAlert(kind: .plexLibraryNew, title: "New \(index)", body: "b"), now: now)
+            }
+            #expect(harness.transport.requests.count == AlertCenter.throttleLimit)
+            let events = try await harness.services.alerts.recentEvents()
+            #expect(events.count == 15)
+            #expect(events.first?.apprise == "throttled")
+        }
+    }
+
+    @Test func withoutAppriseEventsStillRecord() async throws {
+        try await withHarness(apprise: nil) { harness in
+            _ = try await harness.services.alerts.update(["server.offline": AlertRoute(apprise: true, events: true)])
+            await harness.services.alerts.raise(StarkAlert(kind: .serverOffline, title: "x", body: "y"))
+            #expect(harness.transport.requests.isEmpty)
+            #expect(try await harness.services.alerts.recentEvents().first?.apprise == "no_apprise")
+        }
+    }
+
+    @Test func healthAlertsNeedTwoFailedChecks() async throws {
+        try await withHarness { harness in
+            _ = try await harness.services.alerts.update([
+                "server.offline": AlertRoute(apprise: false, events: true),
+                "server.online": AlertRoute(apprise: false, events: true),
+            ])
+            let health = HealthAlerts(alerts: harness.services.alerts)
+            func status(_ health: ServerHealth, _ seconds: Double) -> ServerStatus {
+                ServerStatus(id: "s", kind: .silo, name: "Silo", health: health, checkedAt: Date(timeIntervalSince1970: seconds))
+            }
+            await health.observe([status(.online, 1)])
+            await health.observe([status(.offline, 2)])
+            #expect(try await harness.services.alerts.recentEvents().isEmpty)
+            await health.observe([status(.offline, 2)]) // same check again: not counted
+            #expect(try await harness.services.alerts.recentEvents().isEmpty)
+            await health.observe([status(.offline, 3)])
+            #expect(try await harness.services.alerts.recentEvents().map(\.kind) == ["server.offline"])
+            await health.observe([status(.offline, 4)])
+            await health.observe([status(.online, 5)])
+            #expect(try await harness.services.alerts.recentEvents().map(\.kind) == ["server.online", "server.offline"])
+        }
+    }
+
+    @Test func settingsRoutes() async throws {
+        try await withHarness { harness in try await harness.app.test(.live) { client in
+            let session = try await Self.signIn(harness, client)
+            var headers = RouterTests.json
+            headers[.cookie] = session
+            try await client.execute(uri: "/api/settings/alerts", method: .get, headers: [.cookie: session]) { response in
+                let text = String(buffer: response.body)
+                #expect(text.contains(#""kind":"stream.started""#))
+                #expect(text.contains(#""appriseConfigured":true"#))
+                #expect(!text.contains(#""apprise":true"#))
+            }
+            try await client.execute(
+                uri: "/api/settings/alerts", method: .put, headers: headers,
+                body: ByteBuffer(string: #"{"alerts":{"stream.started":{"apprise":true,"events":false}}}"#)
+            ) { response in
+                #expect(response.status == .ok)
+                #expect(String(buffer: response.body).contains(#""apprise":true"#))
+            }
+            try await client.execute(
+                uri: "/api/settings/alerts", method: .put, headers: headers,
+                body: ByteBuffer(string: #"{"alerts":{"nope":{"apprise":true,"events":false}}}"#)
+            ) { response in
+                #expect(response.status == .badRequest)
+            }
+            let path = try await client.execute(uri: "/api/settings/webhooks/plex", method: .get, headers: [.cookie: session]) { response in
+                _ = try JSONDecoder().decode([String: AnyCodableIgnored].self, from: Data(buffer: response.body))
+                return String(buffer: response.body)
+            }
+            #expect(path.contains(#"webhooks\/plex\/"#))
+            let old = try await harness.services.plexWebhooks.secret()
+            try await client.execute(uri: "/api/settings/webhooks/plex/secret", method: .post, headers: headers, body: ByteBuffer(string: "{}")) { response in
+                #expect(response.status == .ok)
+            }
+            #expect(try await harness.services.plexWebhooks.secret() != old)
+            #expect(await !harness.services.plexWebhooks.matches(secret: old))
+            try await client.execute(
+                uri: "/api/settings/notifications", method: .put, headers: headers,
+                body: ByteBuffer(string: #"{"appriseKey":"../admin","appriseTag":null}"#)
+            ) { response in
+                #expect(response.status == .badRequest)
+            }
+            try await client.execute(
+                uri: "/api/settings/notifications", method: .put, headers: headers,
+                body: ByteBuffer(string: #"{"appriseKey":"stark","appriseTag":"phones"}"#)
+            ) { response in
+                #expect(response.status == .ok)
+            }
+            try await client.execute(uri: "/api/settings/notifications/test", method: .post, headers: headers, body: ByteBuffer(string: "{}")) { response in
+                #expect(String(buffer: response.body).contains(#""sent":true"#))
+            }
+            let sent = try #require(harness.transport.requests.last)
+            #expect(sent.url.absoluteString == "http://apprise:8000/notify/stark")
+            #expect(String(decoding: sent.body ?? Data(), as: UTF8.self).contains(#""tag":"phones""#))
+            try await client.execute(uri: "/api/activity", method: .get, headers: [.cookie: session]) { response in
+                #expect(response.status == .ok)
+            }
+            try await client.execute(uri: "/api/servers/none/poster?p=/library/x", method: .get, headers: [.cookie: session]) { response in
+                #expect(response.status == .notFound)
+            }
+        }}
+    }
+}
+
+/// Decodes any JSON value, to check a body is valid JSON.
+struct AnyCodableIgnored: Decodable {
+    init(from decoder: any Decoder) throws {}
+}
+
+@Suite struct StreamAlertTextTests {
+    @Test func describesStreams() {
+        let session = NowPlayingSession(
+            id: "s:1", serverID: "s", user: "ian", title: "Pilot", subtitle: "Severance · S1 E1", state: .playing,
+            positionSeconds: 1500, durationSeconds: 3000, player: .init(name: "Apple TV"), decision: .transcode
+        )
+        let server = ServerStatus(id: "s", kind: .plex, name: "RIVENDELL")
+        let started = ActivityMonitor.alert(.streamStarted, session, server: server)
+        #expect(started.title == "ian started Severance · S1 E1 · Pilot")
+        #expect(started.body == "RIVENDELL · Apple TV · Transcode")
+        let stopped = ActivityMonitor.alert(.streamStopped, session, server: server)
+        #expect(stopped.body == "RIVENDELL · Apple TV · Transcode · 50% watched")
+    }
+}

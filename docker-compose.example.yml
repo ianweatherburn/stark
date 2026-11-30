@@ -33,6 +33,7 @@ services:
       STARK_APPRISE_URL: ${STARK_APPRISE_URL:-}
       STARK_PUBLIC_ORIGIN: ${STARK_PUBLIC_ORIGIN:-}
       STARK_COOKIE_SECURE: ${STARK_COOKIE_SECURE:-false}
+      STARK_LOCAL_NETWORKS: ${STARK_LOCAL_NETWORKS:-}
       TZ: ${TZ:-UTC}
       # Encrypts stored Plex tokens and Silo keys; kept in a file, not in .env.
       STARK_SECRET_KEY_FILE: /run/secrets/stark_secret_key

@@ -9,6 +9,82 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-11-30
+
+### Added
+
+- Now Playing for Plex and Silo: who is watching what, on which player, progress and end time,
+  paused or playing, Direct Play, Direct Stream or Transcode, source and output video, audio and
+  container, hardware transcoding, bitrate, and whether the viewer is on your network. Posters load
+  through Stark, so server tokens never reach the browser. It updates every 5 seconds while
+  something plays and every 15 seconds otherwise, and shows the active server or all servers.
+- Alerts you choose one by one: stream started, paused, resumed and stopped (Plex and Silo), server
+  offline and back online, and from Plex webhooks new library items, new On Deck items, watched,
+  rated, new device, database backed up and database corrupted. Each alert has its own switch for
+  Apprise and for the Events page, and all are off until you turn them on.
+- Events page listing the alerts you send there, live, grouped by day, with whether Apprise sent
+  each one.
+- Sending through Apprise: set the Apprise configuration key and an optional tag in Stark, and send a
+  test. At most 10 Apprise messages per alert in 10 minutes, so a library scan can't flood you.
+- Plex webhooks (Plex Pass) on a secret URL that Stark shows with a Copy button and setup steps, and
+  that you can replace at any time. Stark ignores webhooks from servers it doesn't know, locks out
+  addresses that guess the secret, shows when each server last sent one, and re-checks Now Playing
+  as soon as Plex reports a play, pause or stop.
+
+- Tap a stream on Now Playing for its details: user, server, app and version, platform
+  and version, player, quality, Direct Play, Direct Stream or Transcode (and whether the transcoder is
+  throttled), container, video and audio before and after (with hardware decoding and encoding and
+  the audio language), subtitles and whether they're burned in, location, bandwidth, and whether
+  the connection is secure or relayed. It stays live while open.
+- The Stark logo and name go to Now Playing.
+- Optional friendly name for each Plex and Silo server, set when adding it or later with Rename on
+  its card. Stark shows it everywhere the server appears, with the server's own name on its card.
+  Without one, Stark uses the server's own name as before.
+
+- PNG app icons alongside the SVG one, so the Stark logo shows as the browser tab icon everywhere and
+  on the iPhone and iPad home screen (iOS doesn't use SVG icons).
+
+- Devices on your own network can use Stark without signing in. List the networks in
+  `STARK_LOCAL_NETWORKS`, such as `192.168.0.0/24`. Off unless set, never through a reverse proxy,
+  and nothing wider than a /8. The sign-in page opens Now Playing straight away on such a device,
+  and Settings shows the address Stark sees for the device.
+
+- Stream details has Stop and Info buttons. Stop ends the stream with a message the
+  player shows (Plex needs Plex Pass for this). Info opens Media Details from the server: summary,
+  file name, folder and size, bitrate, resolution and aspect ratio, video (codec, bitrate, frame
+  rate, bit depth, chroma, HDR), every audio and subtitle track, duration, release and added dates,
+  genres, studio, actors, director and writer. Works for Plex and Silo.
+- A sideways-scrolling cast row under Stream details and Media Details. Tapping an actor lists the
+  movies and shows on that server they appear in (and episodes, on Silo), and tapping one of those
+  opens its Media Details.
+
+### Fixed
+
+- The startup log no longer says stream alerts arrive in a later release; they are in this one.
+
+- While Plex transcodes, Now Playing showed the transcoder's output as the source (for example
+  "SD H264" and "MP3 Stereo" instead of "1080p H264" and "DTS 5.1"). Stark now reads the source from
+  the library.
+- A throttled Plex transcode showed "0.0× speed". It now says "Throttled".
+
+### Changed
+
+- Less work for your servers. Stark checks Now Playing every 5 to 15 seconds only while a browser
+  has Stark open and visible, or a stream alert is on; otherwise once a minute, with an immediate
+  check when Stark is opened. A transcoded file's library details are read once per stream
+  instead of on every check. Hidden browser tabs close their live connection, and each tab now
+  opens one live connection instead of two. See "Load on your Plex and Silo servers" in
+  docs/DEPLOY.md.
+
+- Stream details are more compact: rows are grouped with space between groups,
+  instead of a line under every row. Plex audio now shows the sample rate and bit depth (for
+  example "DTS 48/24 5.1"), video shows HDR10, HLG or Dolby Vision, and DTS and TrueHD use
+  their usual names instead of Plex's codec ids.
+
+- Now Playing is the first page. Servers moved to its own tab, and on phones About and Changelog are
+  reached from Settings.
+- Plex and Silo servers show their own logos, the same size and rounded shape, instead of the letters
+  P and S: in the header, on Servers, on Now Playing, and on the Add server buttons and pages.
 ## [0.1.0] - 2026-11-29
 
 ### Added

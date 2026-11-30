@@ -6,6 +6,9 @@ import NIOCore
 public struct StarkRequestContext: RequestContext {
     public var coreContext: CoreRequestContextStorage
     public var session: SessionRecord?
+    /// True when the request is signed in only because it comes from a local network
+    /// (`STARK_LOCAL_NETWORKS`), not with a session cookie.
+    public var localNetwork = false
     public let remoteAddress: SocketAddress?
 
     public init(source: Source) {

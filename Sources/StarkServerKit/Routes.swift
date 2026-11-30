@@ -3,6 +3,7 @@ import Hummingbird
 import HTTPTypes
 import Logging
 import NIOCore
+import Observation
 import PlexKit
 import StarkCore
 
@@ -24,6 +25,15 @@ struct StarkServices: Sendable {
     let plexSignIns: PlexSignIns
     let servers: ServerManager
     let board: StatusBoard
+    let notifier: Notifier
+    let plexWebhooks: PlexWebhookService
+    let alerts: AlertCenter
+    let eventFeed: EventFeed
+    let activity: ActivityMonitor
+    let activityBoard: ActivityBoard
+    let healthAlerts: HealthAlerts
+    /// Wrong webhook secrets per address, so the secret can't be guessed by brute force.
+    let webhookLimiter: AttemptLimiter
     let logger: Logger
 }
 
@@ -53,10 +63,15 @@ func buildRouter(_ services: StarkServices) -> Router<StarkRequestContext> {
         searchForIndexHtml: true,
         logger: services.logger
     ))
-    router.add(middleware: SessionMiddleware(sessions: services.sessions))
+    router.add(middleware: SessionMiddleware(
+        sessions: services.sessions,
+        owners: services.owners,
+        localAccess: LocalNetworkAccess(networks: services.configuration.localNetworks)
+    ))
 
     let api = router.group("api")
     addPublicRoutes(api, services)
+    addWebhookReceiver(api, services)
 
     let protected = api.group().add(middleware: RequireSessionMiddleware())
     addAccountRoutes(protected, services)
@@ -64,6 +79,7 @@ func buildRouter(_ services: StarkServices) -> Router<StarkRequestContext> {
     addPlexRoutes(protected, services)
     addSiloRoutes(protected, services)
     addEventRoutes(protected, services)
+    addWebhookSettingsRoutes(protected, services)
 
     // Unknown /api paths are 404; any other GET serves the web app so client-side routes work.
     api.get("**") { _, _ -> Response in throw HTTPError(.notFound) }
@@ -192,7 +208,7 @@ private func addPublicRoutes(_ api: RouterGroup<StarkRequestContext>, _ services
         guard context.session != nil, let owner = try await services.owners.owner() else {
             return MeResponse(signedIn: false, username: nil)
         }
-        return MeResponse(signedIn: true, username: owner.account.username)
+        return MeResponse(signedIn: true, username: owner.account.username, localNetwork: context.localNetwork, address: context.clientIP)
     }
 }
 
@@ -237,6 +253,14 @@ private func addServerRoutes(_ group: RouterGroup<StarkRequestContext>, _ servic
         let body = try await request.decode(as: SetServerAddressRequest.self, context: context)
         guard let status = try await services.servers.setPlexAddress(id: id, address: body.address) else { throw HTTPError(.notFound) }
         await services.audit.record("server.address_changed", detail: id, ip: context.clientIP)
+        return ServerResponse(server: status)
+    }
+
+    group.put("servers/{id}/name") { request, context in
+        let id = try context.parameters.require("id")
+        let body = try await request.decode(as: SetServerNameRequest.self, context: context)
+        guard let status = try await services.servers.setFriendlyName(id: id, name: body.name) else { throw HTTPError(.notFound) }
+        await services.audit.record("server.renamed", detail: id, ip: context.clientIP)
         return ServerResponse(server: status)
     }
 
@@ -338,7 +362,7 @@ private func addPlexRoutes(_ group: RouterGroup<StarkRequestContext>, _ services
         guard let resource = try await plexTV.servers(token: token).first(where: { $0.clientIdentifier == body.clientIdentifier }) else {
             throw HTTPError(.notFound, message: "That server is no longer on this Plex account.")
         }
-        let status = try await services.servers.addPlex(resource: resource, accountToken: token, account: signIn.account, manualAddress: body.address)
+        let status = try await services.servers.addPlex(resource: resource, accountToken: token, account: signIn.account, manualAddress: body.address, friendlyName: body.friendlyName)
         await services.audit.record("server.added", detail: "plex \(resource.name)", ip: context.clientIP)
         var response = try ServerResponse(server: status).response(from: request, context: context)
         response.status = .created
@@ -358,7 +382,7 @@ private func addSiloRoutes(_ group: RouterGroup<StarkRequestContext>, _ services
         }
         let key = body.apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !key.isEmpty else { throw HTTPError(.badRequest, message: "Paste the Silo API key.") }
-        let status = try await services.servers.addSilo(url: url, apiKey: key, name: body.name?.trimmingCharacters(in: .whitespaces))
+        let status = try await services.servers.addSilo(url: url, apiKey: key, friendlyName: body.name)
         await services.audit.record("server.added", detail: "silo \(status.name)", ip: context.clientIP)
         var response = try ServerResponse(server: status).response(from: request, context: context)
         response.status = .created
@@ -373,7 +397,9 @@ private func addEventRoutes(_ group: RouterGroup<StarkRequestContext>, _ service
     /// and a comment every 25 seconds to keep proxies from closing the stream. The stream ends
     /// when the session is revoked or expires.
     group.get("events") { request, context -> Response in
-        guard let token = request.cookies[SessionStore.cookieName]?.value else { throw HTTPError(.unauthorized) }
+        // A local-network viewer has no cookie; its stream lasts until the page closes it.
+        let token = context.localNetwork ? nil : request.cookies[SessionStore.cookieName]?.value
+        guard token != nil || context.localNetwork else { throw HTTPError(.unauthorized) }
         let board = services.board
         let sessions = services.sessions
         let encoder = JSONEncoder()
@@ -387,22 +413,46 @@ private func addEventRoutes(_ group: RouterGroup<StarkRequestContext>, _ service
                     continuation.yield("event: servers\ndata: \(String(decoding: data, as: UTF8.self))\n\n")
                 }
             }
+            /// Sends each change after the first value, which the page already loads itself.
+            func forward<Value: Sendable>(_ updates: Observations<Value, Never>, event: String, wrap: @escaping @Sendable (Value) -> any Encodable) -> Task<Void, Never> {
+                Task {
+                    var first = true
+                    for await value in updates {
+                        if first { first = false; continue }
+                        guard let data = try? encoder.encode(wrap(value)) else { continue }
+                        continuation.yield("event: \(event)\ndata: \(String(decoding: data, as: UTF8.self))\n\n")
+                    }
+                }
+            }
+            let activityProducer = forward(await services.activityBoard.updates(), event: "activity") { ActivityResponse(servers: $0) }
+            let eventsProducer = forward(await services.eventFeed.updates(), event: "alerts") { EventsResponse(events: $0) }
             let heartbeat = Task {
                 while !Task.isCancelled {
                     try? await Task.sleep(for: .seconds(25))
-                    guard (try? await sessions.validate(token: token)) != nil else { break }
+                    if let token, (try? await sessions.validate(token: token)) == nil { break }
                     continuation.yield(": keep-alive\n\n")
                 }
                 continuation.finish()
             }
-            defer {
+            // Someone is looking: Stark checks the servers often until the last viewer leaves.
+            await services.activity.viewerJoined()
+            func cleanUp() async {
                 producer.cancel()
+                activityProducer.cancel()
+                eventsProducer.cancel()
                 heartbeat.cancel()
+                await services.activity.viewerLeft()
             }
-            for await chunk in stream {
-                try await writer.write(ByteBuffer(string: chunk))
+            do {
+                for await chunk in stream {
+                    try await writer.write(ByteBuffer(string: chunk))
+                }
+                try await writer.finish(nil)
+            } catch {
+                await cleanUp()
+                throw error
             }
-            try await writer.finish(nil)
+            await cleanUp()
         }
         return Response(
             status: .ok,

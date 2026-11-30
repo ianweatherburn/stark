@@ -33,7 +33,11 @@ public enum StarkApplication {
         return Application(
             router: router,
             configuration: .init(address: .hostname(configuration.host, port: configuration.port), serverName: "Stark"),
-            services: [StatusRefreshService(servers: services.servers, interval: .seconds(60))],
+            services: [
+                StatusRefreshService(servers: services.servers, interval: .seconds(60)),
+                ActivityService(monitor: services.activity),
+                HealthAlertService(board: services.board, health: services.healthAlerts),
+            ],
             logger: logger
         )
     }
@@ -49,6 +53,12 @@ public enum StarkApplication {
         }
         let buildInfo = BuildInfo.load(resourcesDirectory: configuration.resourcesDirectory)
         logger.notice("Stark \(buildInfo.display) starting")
+        if !configuration.localNetworks.isEmpty {
+            logger.notice("Devices on \(configuration.localNetworks.map(\.description).joined(separator: ", ")) use Stark without signing in (STARK_LOCAL_NETWORKS)")
+        }
+        if !configuration.invalidLocalNetworks.isEmpty {
+            logger.error("STARK_LOCAL_NETWORKS: ignored \(configuration.invalidLocalNetworks.joined(separator: ", ")). Use networks such as 192.168.0.0/24, no wider than /8.")
+        }
         let database = try await Database.open(path: inMemoryDatabase ? nil : configuration.databasePath, logger: logger)
         let secrets = try SecretBox.load(configuration: configuration, logger: logger)
         let owners = OwnerStore(database: database)
@@ -75,9 +85,20 @@ public enum StarkApplication {
             database: database, secrets: secrets, transport: transport,
             plexIdentity: plexIdentity, board: board, logger: logger
         )
-        // Notifications are not sent yet in 0.1.0; say so rather than imply they work.
+        let notifier = Notifier(appriseURL: configuration.appriseURL, database: database, transport: transport, logger: logger)
         if let apprise = configuration.appriseURL {
-            logger.info("Apprise is set to \(apprise). Stream notifications arrive in a later Stark release.")
+            logger.info("Apprise is set to \(apprise). Alerts you switch on for Apprise are sent through it.")
+        }
+        let eventFeed = await EventFeed()
+        let alerts = AlertCenter(database: database, notifier: notifier, feed: eventFeed, logger: logger)
+        await eventFeed.load(try await alerts.recentEvents())
+        let plexWebhooks = PlexWebhookService(database: database, secrets: secrets, servers: servers, alerts: alerts, logger: logger)
+        let activityBoard = await ActivityBoard()
+        let activity = ActivityMonitor(servers: servers, statusBoard: board, board: activityBoard, alerts: alerts, logger: logger)
+        await plexWebhooks.onPlayback { serverID in
+            // Plex sends the webhook as playback changes; give its session list a moment to catch up.
+            try? await Task.sleep(for: .milliseconds(500))
+            await activity.pollNow(serverID: serverID)
         }
         return StarkServices(
             configuration: configuration,
@@ -96,6 +117,14 @@ public enum StarkApplication {
             plexSignIns: PlexSignIns(),
             servers: servers,
             board: board,
+            notifier: notifier,
+            plexWebhooks: plexWebhooks,
+            alerts: alerts,
+            eventFeed: eventFeed,
+            activity: activity,
+            activityBoard: activityBoard,
+            healthAlerts: HealthAlerts(alerts: alerts),
+            webhookLimiter: AttemptLimiter(maxFailures: 10),
             logger: logger
         )
     }

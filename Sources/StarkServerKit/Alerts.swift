@@ -1,0 +1,286 @@
+import Foundation
+import Logging
+import Observation
+import SQLiteNIO
+import StarkCore
+
+/// Every alert Stark can raise. Each one is off until the owner turns on Apprise, the Events
+/// page, or both for it.
+enum AlertKind: String, Codable, Sendable, CaseIterable {
+    // Streams, from Now Playing on Plex and Silo.
+    case streamStarted = "stream.started"
+    case streamPaused = "stream.paused"
+    case streamResumed = "stream.resumed"
+    case streamStopped = "stream.stopped"
+    // Stark's own health checks.
+    case serverOffline = "server.offline"
+    case serverOnline = "server.online"
+    // Plex webhooks (Plex Pass).
+    case plexLibraryNew = "plex.library.new"
+    case plexOnDeck = "plex.library.on_deck"
+    case plexScrobble = "plex.media.scrobble"
+    case plexRate = "plex.media.rate"
+    case plexDeviceNew = "plex.device.new"
+    case plexDatabaseBackup = "plex.database.backup"
+    case plexDatabaseCorrupted = "plex.database.corrupted"
+
+    enum Source: String, Codable, Sendable {
+        /// Plex and Silo, from Now Playing.
+        case streams
+        /// Plex and Silo, from Stark's health checks.
+        case health
+        /// Plex only, from webhooks, which need Plex Pass.
+        case plexWebhook
+    }
+
+    var source: Source {
+        switch self {
+        case .streamStarted, .streamPaused, .streamResumed, .streamStopped: .streams
+        case .serverOffline, .serverOnline: .health
+        default: .plexWebhook
+        }
+    }
+
+    var label: String {
+        switch self {
+        case .streamStarted: "Stream started"
+        case .streamPaused: "Stream paused"
+        case .streamResumed: "Stream resumed"
+        case .streamStopped: "Stream stopped"
+        case .serverOffline: "Server offline"
+        case .serverOnline: "Server back online"
+        case .plexLibraryNew: "New in library"
+        case .plexOnDeck: "New On Deck"
+        case .plexScrobble: "Watched"
+        case .plexRate: "Rated"
+        case .plexDeviceNew: "New device"
+        case .plexDatabaseBackup: "Database backed up"
+        case .plexDatabaseCorrupted: "Database corrupted"
+        }
+    }
+
+    var help: String {
+        switch self {
+        case .streamStarted: "Someone starts playing something."
+        case .streamPaused: "A stream is paused."
+        case .streamResumed: "A paused stream plays again."
+        case .streamStopped: "A stream ends or the player closes."
+        case .serverOffline: "Stark can't reach a server on two checks in a row."
+        case .serverOnline: "A server that was offline answers again."
+        case .plexLibraryNew: "An item is added to a library. A big scan sends many; Stark sends at most 10 to Apprise in 10 minutes."
+        case .plexOnDeck: "An item appears in someone's On Deck."
+        case .plexScrobble: "Someone watches past 90% of an item."
+        case .plexRate: "Someone rates an item."
+        case .plexDeviceNew: "A device Plex hasn't seen connects. Plex's own connection tests can trigger it too."
+        case .plexDatabaseBackup: "Plex's scheduled database backup finishes."
+        case .plexDatabaseCorrupted: "Plex finds corruption in its database."
+        }
+    }
+}
+
+/// Where one alert goes. Both off means the alert is off.
+struct AlertRoute: Codable, Sendable, Hashable {
+    var apprise: Bool = false
+    var events: Bool = false
+}
+
+/// One raised alert.
+struct StarkAlert: Sendable {
+    var kind: AlertKind
+    var serverID: String?
+    var serverName: String?
+    var title: String
+    var body: String
+    var severity: StarkNotification.Severity = .info
+    var account: String?
+    var player: String?
+    var media: String?
+}
+
+/// An alert as stored for the Events page.
+struct EventRecord: Codable, Sendable, Hashable, Identifiable {
+    var id: Int
+    var at: Date
+    var kind: String
+    var serverID: String?
+    var serverName: String?
+    var title: String
+    var body: String
+    var severity: String
+    /// `sent`, `off`, `no_apprise`, `throttled` or `failed: <why>`.
+    var apprise: String
+}
+
+/// The newest events, observed by the browser's live event stream.
+@MainActor
+@Observable
+final class EventFeed {
+    private(set) var recent: [EventRecord] = []
+    nonisolated static let limit = 100
+
+    func load(_ records: [EventRecord]) {
+        recent = Array(records.prefix(Self.limit))
+    }
+
+    func add(_ record: EventRecord) {
+        recent.insert(record, at: 0)
+        if recent.count > Self.limit { recent.removeLast(recent.count - Self.limit) }
+    }
+
+    func clear() {
+        recent = []
+    }
+
+    func updates() -> Observations<[EventRecord], Never> {
+        Observations { self.recent }
+    }
+}
+
+/// Routes each alert to Apprise and the Events page, as the owner chose.
+actor AlertCenter {
+    let database: Database
+    let notifier: Notifier
+    let feed: EventFeed
+    let logger: Logger
+
+    /// Events kept in the database. Older ones are deleted.
+    static let retainedEvents = 2000
+    /// At most this many Apprise messages per alert kind in `throttleWindow`, so a large library
+    /// scan or a flapping server doesn't flood your phone. The Events page still gets every one.
+    static let throttleLimit = 10
+    static let throttleWindow: TimeInterval = 10 * 60
+    static let settingsKey = "alert_routes"
+
+    private var recentSends: [AlertKind: [Date]] = [:]
+    private var cachedRoutes: [AlertKind: AlertRoute]?
+
+    init(database: Database, notifier: Notifier, feed: EventFeed, logger: Logger) {
+        self.database = database
+        self.notifier = notifier
+        self.feed = feed
+        self.logger = logger
+    }
+
+    // MARK: Settings
+
+    func routes() async -> [AlertKind: AlertRoute] {
+        if let cachedRoutes { return cachedRoutes }
+        var result: [AlertKind: AlertRoute] = [:]
+        if let raw = try? await database.query("SELECT value FROM settings WHERE key = ?", [.text(Self.settingsKey)]).first?.column("value")?.string,
+           let decoded = try? JSONDecoder().decode([String: AlertRoute].self, from: Data(raw.utf8)) {
+            for (key, route) in decoded {
+                if let kind = AlertKind(rawValue: key) { result[kind] = route }
+            }
+        }
+        cachedRoutes = result
+        return result
+    }
+
+    func route(for kind: AlertKind) async -> AlertRoute {
+        await routes()[kind] ?? AlertRoute()
+    }
+
+    func update(_ changes: [String: AlertRoute]) async throws -> [AlertKind: AlertRoute] {
+        var current = await routes()
+        for (key, route) in changes {
+            guard let kind = AlertKind(rawValue: key) else {
+                throw UserFacingError(status: 400, message: "Stark has no alert called \(key).")
+            }
+            current[kind] = route
+        }
+        let stored = Dictionary(uniqueKeysWithValues: current.map { ($0.key.rawValue, $0.value) })
+        let json = String(decoding: try JSONEncoder().encode(stored), as: UTF8.self)
+        try await database.query(
+            "INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            [.text(Self.settingsKey), .text(json)]
+        )
+        cachedRoutes = current
+        return current
+    }
+
+    // MARK: Raising
+
+    /// Sends and records one alert as its route says. Returns the stored event, if any.
+    @discardableResult
+    func raise(_ alert: StarkAlert, now: Date = Date()) async -> EventRecord? {
+        let route = await route(for: alert.kind)
+        guard route.apprise || route.events else { return nil }
+        var apprise = "off"
+        if route.apprise {
+            if !notifier.isConfigured {
+                apprise = "no_apprise"
+            } else if !allowSend(alert.kind, now: now) {
+                apprise = "throttled"
+            } else {
+                apprise = await notifier.send(StarkNotification(title: alert.title, body: alert.body, severity: alert.severity)).recordValue
+            }
+        }
+        guard route.events else { return nil }
+        do {
+            let rows = try await database.query(
+                """
+                INSERT INTO events (at, kind, server_id, server_name, title, body, severity, account, player, media, apprise)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id
+                """,
+                [
+                    .float(now.timeIntervalSince1970), .text(alert.kind.rawValue),
+                    Self.text(alert.serverID), Self.text(alert.serverName, limit: 200),
+                    .text(String(alert.title.prefix(300))), .text(String(alert.body.prefix(1000))),
+                    .text(alert.severity.rawValue),
+                    Self.text(alert.account, limit: 200), Self.text(alert.player, limit: 200), Self.text(alert.media, limit: 300),
+                    .text(String(apprise.prefix(300))),
+                ]
+            )
+            try await database.query(
+                "DELETE FROM events WHERE id <= (SELECT MAX(id) FROM events) - ?", [.integer(Self.retainedEvents)]
+            )
+            let record = EventRecord(
+                id: rows.first?.column("id")?.integer ?? 0, at: now, kind: alert.kind.rawValue,
+                serverID: alert.serverID, serverName: alert.serverName, title: alert.title, body: alert.body,
+                severity: alert.severity.rawValue, apprise: apprise
+            )
+            await feed.add(record)
+            return record
+        } catch {
+            logger.error("Couldn't store the \(alert.kind.rawValue) event: \(error)")
+            return nil
+        }
+    }
+
+    private static func text(_ value: String?, limit: Int = 100) -> SQLiteData {
+        value.map { .text(String($0.prefix(limit))) } ?? .null
+    }
+
+    private func allowSend(_ kind: AlertKind, now: Date) -> Bool {
+        var times = (recentSends[kind] ?? []).filter { now.timeIntervalSince($0) < Self.throttleWindow }
+        defer { recentSends[kind] = times }
+        guard times.count < Self.throttleLimit else { return false }
+        times.append(now)
+        return true
+    }
+
+    // MARK: Reading
+
+    func recentEvents(limit: Int = EventFeed.limit) async throws -> [EventRecord] {
+        try await database.query(
+            "SELECT id, at, kind, server_id, server_name, title, body, severity, apprise FROM events ORDER BY id DESC LIMIT ?",
+            [.integer(limit)]
+        ).compactMap { row in
+            guard let id = row.column("id")?.integer, let at = row.column("at")?.double,
+                  let kind = row.column("kind")?.string, let title = row.column("title")?.string,
+                  let body = row.column("body")?.string, let severity = row.column("severity")?.string,
+                  let apprise = row.column("apprise")?.string
+            else { return nil }
+            return EventRecord(
+                id: id, at: Date(timeIntervalSince1970: at), kind: kind,
+                serverID: row.column("server_id")?.string, serverName: row.column("server_name")?.string,
+                title: title, body: body, severity: severity, apprise: apprise
+            )
+        }
+    }
+
+    func clearEvents() async throws {
+        try await database.query("DELETE FROM events")
+        await feed.clear()
+    }
+}

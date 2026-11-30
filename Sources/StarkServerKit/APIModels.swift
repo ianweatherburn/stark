@@ -30,6 +30,10 @@ struct ChangePasswordRequest: Decodable {
 struct MeResponse: ResponseCodable {
     var signedIn: Bool
     var username: String?
+    /// Signed in only because the device is on a local network, so there's nothing to sign out of.
+    var localNetwork = false
+    /// The address Stark sees for this device, so the owner can check `STARK_LOCAL_NETWORKS`.
+    var address: String?
 }
 
 struct ServersResponse: ResponseCodable {
@@ -99,6 +103,13 @@ struct AddPlexServerRequest: Decodable {
     var clientIdentifier: String
     /// Optional address on the person's network, such as `192.168.1.50:32400`.
     var address: String?
+    /// Optional name to show instead of the server's own name.
+    var friendlyName: String?
+}
+
+struct SetServerNameRequest: Decodable {
+    /// Friendly name, or nil or empty to use the server's own name again.
+    var name: String?
 }
 
 struct SetServerAddressRequest: Decodable {
@@ -109,6 +120,7 @@ struct SetServerAddressRequest: Decodable {
 struct AddSiloServerRequest: Decodable {
     var url: String
     var apiKey: String
+    /// Optional friendly name.
     var name: String?
 }
 

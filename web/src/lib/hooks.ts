@@ -1,26 +1,75 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, type ServerStatus } from "./api";
+import { api, type EventRecord, type ServerActivity, type ServerStatus } from "./api";
 
 /// All configured servers, kept live by the server's event stream.
 export function useServers() {
+  return useQuery({ queryKey: ["servers"], queryFn: api.servers, refetchInterval: 60_000 });
+}
+
+/// Keeps server status, Now Playing and Events live through one event stream per browser tab.
+/// The stream is open only while the tab is visible: Stark checks the media servers often only
+/// while someone is looking (or a stream alert is on), so a hidden tab shouldn't keep it busy.
+export function useLiveUpdates() {
   const queryClient = useQueryClient();
-  const query = useQuery({ queryKey: ["servers"], queryFn: api.servers, refetchInterval: 60_000 });
-
   useEffect(() => {
-    const source = new EventSource("/api/events");
-    source.addEventListener("servers", (event) => {
-      try {
-        const data = JSON.parse((event as MessageEvent).data) as { servers: ServerStatus[] };
-        queryClient.setQueryData(["servers"], data);
-      } catch {
-        // Ignore a malformed event; the next one or the periodic refetch corrects it.
+    let source: EventSource | undefined;
+    const open = () => {
+      if (source) return;
+      source = new EventSource("/api/events");
+      source.addEventListener("servers", (event) => {
+        try {
+          queryClient.setQueryData(["servers"], JSON.parse((event as MessageEvent).data) as { servers: ServerStatus[] });
+        } catch {
+          // Ignore a malformed event; the next one or the periodic refetch corrects it.
+        }
+      });
+      source.addEventListener("activity", (event) => {
+        try {
+          queryClient.setQueryData(["activity"], JSON.parse((event as MessageEvent).data) as { servers: ServerActivity[] });
+        } catch {
+          // As above.
+        }
+      });
+      source.addEventListener("alerts", (event) => {
+        try {
+          queryClient.setQueryData(["events"], JSON.parse((event as MessageEvent).data) as { events: EventRecord[] });
+        } catch {
+          // As above.
+        }
+      });
+    };
+    const close = () => {
+      source?.close();
+      source = undefined;
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") {
+        open();
+        // Catch up on anything that changed while hidden.
+        void queryClient.invalidateQueries({ queryKey: ["activity"] });
+        void queryClient.invalidateQueries({ queryKey: ["servers"] });
+      } else {
+        close();
       }
-    });
-    return () => source.close();
+    };
+    if (document.visibilityState === "visible") open();
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibility);
+      close();
+    };
   }, [queryClient]);
+}
 
-  return query;
+/// Now Playing for every server. Live through the event stream that `useServers` opens.
+export function useActivity() {
+  return useQuery({ queryKey: ["activity"], queryFn: api.activity, refetchInterval: 30_000 });
+}
+
+/// Recent alerts on the Events page. Live through the same event stream.
+export function useEvents() {
+  return useQuery({ queryKey: ["events"], queryFn: api.events, refetchInterval: 60_000 });
 }
 
 // The server the person is looking at, remembered per browser. Storage can be unavailable in

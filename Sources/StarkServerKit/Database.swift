@@ -66,6 +66,29 @@ public actor Database {
             ip TEXT
         );
         """,
+        // 0.2.0: alerts and the Events page, and when each Plex server last sent a webhook.
+        """
+        CREATE TABLE events (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            at REAL NOT NULL,
+            kind TEXT NOT NULL,
+            server_id TEXT,
+            server_name TEXT,
+            title TEXT NOT NULL,
+            body TEXT NOT NULL,
+            severity TEXT NOT NULL,
+            account TEXT,
+            player TEXT,
+            media TEXT,
+            apprise TEXT NOT NULL
+        );
+        CREATE INDEX events_at ON events (at);
+        CREATE TABLE webhook_receipts (
+            server_id TEXT PRIMARY KEY,
+            at REAL NOT NULL,
+            event TEXT NOT NULL
+        );
+        """,
     ]
 
     private func migrate() async throws {
