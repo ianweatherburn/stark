@@ -1,12 +1,13 @@
 import { Link } from "react-router";
 import { useState, type FormEvent } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Check, MapPin, Minus, Pencil, RefreshCw, Trash2 } from "lucide-react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Check, KeyRound, MapPin, Minus, Pencil, RefreshCw, Trash2 } from "lucide-react";
 import { api, type ServerStatus } from "../lib/api";
-import { setActiveServer, useActiveServer, useServers } from "../lib/hooks";
+import { setActiveServer, useActiveServer, useActivity, useServers } from "../lib/hooks";
 import { capabilityLabel, healthLabel, kindLabel, requirementLabel, scopeLabel } from "../lib/labels";
 import { Button, Card, ErrorText, Field, PageTitle } from "../components/Form";
 import { ConnectionBadge, HealthIcon, KindMark } from "../components/ServerBits";
+import { UpdateBadge } from "../components/UpdateBadge";
 
 function AddButtons() {
   return (
@@ -71,6 +72,53 @@ function PlexAddressForm({ server, onDone }: { server: ServerStatus; onDone: () 
   );
 }
 
+/// Silo issues live-connection tickets only to keys with a monitoring scope, not to the
+/// full-access key Stark uses for everything else, so a second, narrow key can be added.
+function SiloEventsKeyForm({ server, keySet, onDone }: { server: ServerStatus; keySet: boolean; onDone: () => void }) {
+  const queryClient = useQueryClient();
+  const [key, setKey] = useState("");
+  const save = useMutation({
+    mutationFn: (value: string | null) => api.setSiloEventsKey(server.id, value),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["live", server.id] });
+      onDone();
+    },
+  });
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    if (key.trim()) save.mutate(key.trim());
+  }
+
+  return (
+    <form onSubmit={submit} className="mt-4 space-y-3 rounded-lg border border-slate-200 p-3 dark:border-slate-800">
+      <Field
+        label="Live events key"
+        type="password"
+        value={key}
+        onChange={(event) => setKey(event.target.value)}
+        autoComplete="off"
+        spellCheck={false}
+        hint="In Silo, open API keys, create a key with only the admin:monitor:read scope, and paste it here. Stark uses it only to open Silo's live connection, so Silo tells Stark about stream changes instead of Stark asking. Stark checks the key before saving."
+      />
+      <ErrorText error={save.error} />
+      <div className="flex flex-wrap gap-2">
+        <Button type="submit" disabled={save.isPending || !key.trim()}>
+          {save.isPending ? "Checking…" : "Save key"}
+        </Button>
+        {keySet && (
+          <Button type="button" variant="secondary" disabled={save.isPending} onClick={() => save.mutate(null)}>
+            Remove key
+          </Button>
+        )}
+        <Button type="button" variant="secondary" onClick={onDone}>
+          Cancel
+        </Button>
+      </div>
+    </form>
+  );
+}
+
 /// Sets or clears the friendly name shown everywhere instead of the server's own name.
 function RenameForm({ server, onDone }: { server: ServerStatus; onDone: () => void }) {
   const queryClient = useQueryClient();
@@ -120,7 +168,16 @@ function RenameForm({ server, onDone }: { server: ServerStatus; onDone: () => vo
 function ServerCard({ server, active }: { server: ServerStatus; active: boolean }) {
   const [editingAddress, setEditingAddress] = useState(false);
   const [renaming, setRenaming] = useState(false);
+  const [settingKey, setSettingKey] = useState(false);
   const queryClient = useQueryClient();
+  const live = useQuery({
+    queryKey: ["live", server.id],
+    queryFn: () => api.liveConnection(server.id),
+    enabled: server.kind === "silo" || server.kind === "plex",
+    refetchInterval: 30_000,
+  });
+  const updates = useQuery({ queryKey: ["updates"], queryFn: api.updates, staleTime: 5 * 60_000 });
+  const update = updates.data?.servers.find((entry) => entry.serverID === server.id);
   const refresh = useMutation({
     mutationFn: () => api.refreshServer(server.id),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["servers"] }),
@@ -148,8 +205,15 @@ function ServerCard({ server, active }: { server: ServerStatus; active: boolean 
           </div>
           <p className="text-sm text-slate-600 dark:text-slate-400">
             {kindLabel[server.kind]}
-            {server.version ? ` ${server.version}` : ""}
             {server.reportedName ? ` · ${server.reportedName}` : ""}
+          </p>
+          <p className="mt-1 flex flex-wrap items-center gap-2 text-sm">
+            <span><span className="text-slate-500">Version</span> {server.version ?? "unknown"}</span>
+            {updates.data?.settings.enabled ? (
+              <UpdateBadge update={update} />
+            ) : (
+              <Link to="/settings" className="text-xs text-slate-500 underline decoration-slate-300 underline-offset-2 dark:decoration-slate-600">Update checks are off</Link>
+            )}
           </p>
           <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
             <HealthIcon health={server.health} />
@@ -214,6 +278,18 @@ function ServerCard({ server, active }: { server: ServerStatus; active: boolean 
 
       {editingAddress && <PlexAddressForm server={server} onDone={() => setEditingAddress(false)} />}
       {renaming && <RenameForm server={server} onDone={() => setRenaming(false)} />}
+      {live.data && (server.health === "online" || server.health === "degraded") && (
+        <p className={`mt-3 text-sm ${live.data.refused ? "text-amber-800 dark:text-amber-200" : "text-slate-600 dark:text-slate-400"}`}>
+          {live.data.live
+            ? "Live connection open: the server tells Stark about stream changes as they happen."
+            : live.data.refused
+              ? server.kind === "silo"
+                ? "Silo refused Stark's live connection, so Stark checks for changes by polling. Add a live events key to fix this."
+                : "Plex refused Stark's live connection, so Stark checks for changes by polling."
+              : "Live connection not open yet. Stark checks for changes by polling meanwhile."}
+        </p>
+      )}
+      {settingKey && <SiloEventsKeyForm server={server} keySet={live.data?.eventsKeySet ?? false} onDone={() => setSettingKey(false)} />}
 
       <ErrorText error={refresh.error ?? remove.error} />
 
@@ -228,6 +304,11 @@ function ServerCard({ server, active }: { server: ServerStatus; active: boolean 
             <MapPin className="size-4" aria-hidden="true" /> Set address
           </Button>
         )}
+        {server.kind === "silo" && !settingKey && (
+          <Button variant="secondary" onClick={() => setSettingKey(true)}>
+            <KeyRound className="size-4" aria-hidden="true" /> {live.data?.eventsKeySet ? "Change live events key" : "Add live events key"}
+          </Button>
+        )}
         {!renaming && (
           <Button variant="secondary" onClick={() => setRenaming(true)}>
             <Pencil className="size-4" aria-hidden="true" /> Rename
@@ -239,6 +320,81 @@ function ServerCard({ server, active }: { server: ServerStatus; active: boolean 
         <Button variant="danger" onClick={confirmRemove} disabled={remove.isPending}>
           <Trash2 className="size-4" aria-hidden="true" /> Remove
         </Button>
+      </div>
+    </Card>
+  );
+}
+
+function bandwidth(kbps: number): string {
+  if (kbps >= 1000) return `${(kbps / 1000).toFixed(1)} Mbps`;
+  return `${kbps} kbps`;
+}
+
+/// Plex's background transcodes (Optimize, Downloads, Sync), read every 30 seconds while this
+/// page is open. Silo has none.
+function Conversions({ server }: { server: ServerStatus }) {
+  const query = useQuery({
+    queryKey: ["conversions", server.id],
+    queryFn: () => api.conversions(server.id),
+    enabled: server.kind === "plex" && server.health !== "offline",
+    refetchInterval: 30_000,
+  });
+  if (server.kind !== "plex") return <span className="text-xs text-slate-500" title="Silo has no background conversions"><Short full="Not available" short="N/A" /></span>;
+  if (!query.data || query.data.problem) return <span title={query.data?.problem}>–</span>;
+  return <span title={query.data.items.map((item) => (item.progress !== undefined ? `${Math.round(item.progress)}%` : "")).filter(Boolean).join(", ")}>{query.data.count}</span>;
+}
+
+/// What each server is doing now, from the Now Playing data Stark already has. Asks no server.
+/// A column heading that shortens on phones so the overview fits without scrolling.
+function Short({ full, short }: { full: string; short: string }) {
+  return (
+    <>
+      <span className="hidden sm:inline">{full}</span>
+      <abbr title={full} className="no-underline sm:hidden">{short}</abbr>
+    </>
+  );
+}
+
+function ServersOverview({ servers }: { servers: ServerStatus[] }) {
+  const activity = useActivity();
+  const byServer = new Map((activity.data?.servers ?? []).map((entry) => [entry.serverID, entry]));
+  return (
+    <Card className="mb-4">
+      <h2 className="mb-3 text-xs font-semibold uppercase tracking-wide text-slate-500">Overview</h2>
+      <div className="overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="text-left text-xs text-slate-500">
+              <th scope="col" className="pb-2 pr-3 font-medium">Server</th>
+              <th scope="col" className="pb-2 pr-3 text-right font-medium">Streams</th>
+              <th scope="col" className="pb-2 pr-3 text-right font-medium"><Short full="Transcodes" short="Transc." /></th>
+              <th scope="col" className="pb-2 pr-3 text-right font-medium"><Short full="Conversions" short="Conv." /></th>
+              <th scope="col" className="pb-2 text-right font-medium">Bandwidth</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+            {servers.map((server) => {
+              const sessions = byServer.get(server.id)?.sessions ?? [];
+              const transcodes = sessions.filter((session) => session.decision === "transcode").length;
+              const kbps = sessions.reduce((total, session) => total + (session.bitrateKbps ?? 0), 0);
+              const known = byServer.has(server.id) && !byServer.get(server.id)?.problem;
+              return (
+                <tr key={server.id}>
+                  <th scope="row" className="py-2 pr-3 text-left font-medium">
+                    <span className="flex min-w-0 items-center gap-2">
+                      <KindMark kind={server.kind} />
+                      <span className="truncate">{server.name}</span>
+                    </span>
+                  </th>
+                  <td className="py-2 pr-3 text-right tabular-nums">{known ? sessions.length : "–"}</td>
+                  <td className="py-2 pr-3 text-right tabular-nums">{known ? transcodes : "–"}</td>
+                  <td className="py-2 pr-3 text-right tabular-nums"><Conversions server={server} /></td>
+                  <td className="py-2 text-right tabular-nums">{known ? bandwidth(kbps) : "–"}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
       </div>
     </Card>
   );
@@ -266,6 +422,7 @@ export function ServersPage() {
           </div>
         </Card>
       )}
+      {list.length > 0 && <ServersOverview servers={list} />}
       <div className="grid gap-4 xl:grid-cols-2">
         {list.map((server) => (
           <ServerCard key={server.id} server={server} active={server.id === active?.id} />

@@ -129,6 +129,8 @@ export interface NowPlayingSession {
   /** The server's id for what is playing, for Media Details. */
   mediaID?: string;
   user: string;
+  /** Who is playing, as the server knows them; the API sends more, only these are used here. */
+  facts?: { userID?: string; userName?: string };
   title: string;
   subtitle?: string;
   mediaType?: string;
@@ -167,7 +169,7 @@ export interface ServerActivity {
   problem?: string;
 }
 
-export type AlertSource = "streams" | "health" | "plexWebhook";
+export type AlertSource = "streams" | "health" | "resources" | "plexWebhook";
 
 export interface AlertSetting {
   kind: string;
@@ -204,10 +206,297 @@ export interface NotificationSettings {
   appriseTag?: string;
 }
 
+export interface GPUSample {
+  device?: string;
+  vendor?: string;
+  busyPercent?: number;
+  videoPercent?: number;
+  renderPercent?: number;
+  memoryUsedMB?: number;
+  memoryTotalMB?: number;
+  sessions?: number;
+}
+
+export interface ResourceSample {
+  at: string;
+  cpuPercent?: number;
+  processCPUPercent?: number;
+  memoryPercent?: number;
+  processMemoryPercent?: number;
+  memoryUsedMB?: number;
+  memoryTotalMB?: number;
+  networkInBps?: number;
+  networkOutBps?: number;
+  lanOutBps?: number;
+  wanOutBps?: number;
+  load1?: number;
+  cores?: number;
+  gpus?: GPUSample[];
+}
+
+export interface DiskUsage {
+  role: string;
+  path?: string;
+  usedGB: number;
+  totalGB: number;
+  scratch: boolean;
+  stale: boolean;
+}
+
+export interface ResourceReport {
+  serverID: string;
+  samples: ResourceSample[];
+  /** Send back as `after` to get only readings added or changed since. */
+  cursor: number;
+  /** True when `samples` is everything, to replace what the page has. */
+  reset: boolean;
+  disks?: DiskUsage[];
+  refreshSeconds: number;
+  problem?: string;
+  requirement?: CapabilityRequirement;
+}
+
+export type LogLevel = "debug" | "info" | "warning" | "error";
+
+export interface LogLine {
+  id: string;
+  at: string;
+  level: LogLevel;
+  message: string;
+  source?: string;
+}
+
+export interface LogReport {
+  serverID: string;
+  lines: LogLine[];
+  reset: boolean;
+  live: boolean;
+  refreshSeconds: number;
+  note?: string;
+  problem?: string;
+}
+
 export class ApiError extends Error {
   constructor(public status: number, message: string) {
     super(message);
   }
+}
+
+export type StatsPeriod = "week" | "month" | "year" | "all";
+/** "all", "plex", "silo", or one server's id. */
+export type StatsServers = string;
+
+export interface StatsBucket {
+  start: number;
+  plays: number;
+  watchSeconds: number;
+  streams: number;
+  transcodes: number;
+  peakBps: number;
+  lanBps: number;
+  wanBps: number;
+}
+
+export interface StatsCount {
+  name: string;
+  count: number;
+  direct?: number;
+}
+
+export type StatsTitleType = "movie" | "show";
+
+export interface StatsTitle {
+  type: StatsTitleType;
+  title: string;
+  year?: number;
+  subtitle?: string;
+  plays: number;
+  users: number;
+  poster?: string;
+  serverID: string;
+}
+
+export interface StatsPlay {
+  id: number;
+  serverID: string;
+  type?: StatsTitleType;
+  title: string;
+  year?: number;
+  subtitle?: string;
+  user: string;
+  personID?: number;
+  player?: string;
+  startedAt: number;
+  percent?: number;
+  decision?: string;
+  poster?: string;
+  active: boolean;
+}
+
+export interface StatsOverview {
+  period: StatsPeriod;
+  monthly: boolean;
+  totals: { plays: number; watchSeconds: number; users: number; titles: number; untimedPlays: number };
+  buckets: StatsBucket[];
+  peakStreams?: { at: number; value: number; transcodes?: number };
+  peakBandwidth?: { at: number; value: number };
+  byWeekday: number[];
+  byHour: number[];
+  heatmap: number[][];
+  quality: StatsCount[];
+  reasons: StatsCount[];
+  devices: StatsCount[];
+  resolutions: StatsCount[];
+  platforms: StatsCount[];
+  topMovies: StatsTitle[];
+  popularMovies: StatsTitle[];
+  topShows: StatsTitle[];
+  popularShows: StatsTitle[];
+  topUsers: { personID: number; name: string; plays: number; watchSeconds: number }[];
+  recent: StatsPlay[];
+  recordingSince: Record<string, number>;
+}
+
+export interface StatsPerson {
+  id: number;
+  name: string;
+  accounts: { id: number; serverID: string; name?: string }[];
+  plays: number;
+  watchSeconds: number;
+  lastPlayed?: number;
+  platform?: string;
+  topTitle?: string;
+}
+
+export interface StatsViewer {
+  personID?: number;
+  name: string;
+  plays: number;
+  watchSeconds: number;
+  lastPlayed: number;
+  finished: number;
+  lastEpisode?: string;
+}
+
+export interface StatsTitleDetail {
+  type: StatsTitleType;
+  title: string;
+  year?: number;
+  poster?: string;
+  stats: StatsOverview;
+  viewers: StatsViewer[];
+  rewatches: number;
+  episodes: StatsCount[];
+}
+
+export interface StatsPersonDetail {
+  person: StatsPerson;
+  stats: StatsOverview;
+  deviceList: { name: string; platform?: string; serverKind: string; plays: number; lastPlayed: number }[];
+  addresses: { address: string; location?: string; plays: number; lastPlayed: number }[];
+}
+
+export interface UpdateSettings {
+  enabled: boolean;
+  plexChannel: "public" | "beta";
+}
+
+export interface ServerUpdate {
+  serverID: string;
+  current?: string;
+  latest?: string;
+  upToDate?: boolean;
+  behindBy?: number;
+  releasedAt?: string;
+  checkedAt: string;
+  problem?: string;
+}
+
+export interface UpdateReport {
+  settings: UpdateSettings;
+  servers: ServerUpdate[];
+  lastCheck?: string;
+}
+
+export interface StatsLibrary {
+  serverID: string;
+  id?: string;
+  name: string;
+  plays: number;
+  watchSeconds: number;
+  users: number;
+  lastPlayed?: number;
+  topTitle?: string;
+}
+
+function statsQuery(period: StatsPeriod, server: StatsServers) {
+  return new URLSearchParams({ period, server, tz: String(-new Date().getTimezoneOffset()) }).toString();
+}
+
+export interface LibraryCard {
+  id: string;
+  name: string;
+  kind: "movie" | "show" | "mixed";
+  hidden: boolean;
+  movies?: number;
+  shows?: number;
+  episodes?: number;
+  sizeBytes?: number;
+  since?: string;
+  backdrop?: string;
+}
+
+export interface LibrariesResponse {
+  libraries: LibraryCard[];
+  countedAt?: string;
+  counting: boolean;
+}
+
+export interface LibraryLayout {
+  order: string[];
+  hidden: string[];
+}
+
+export interface AddedItem {
+  id: string;
+  kind: "movie" | "episode";
+  title: string;
+  show?: string;
+  season?: number;
+  episode?: number;
+  year?: number;
+  posterPath?: string;
+  backdropPath?: string;
+  addedAt?: string;
+}
+
+export type TopUsers = "everyone" | "others" | "me";
+export type FeaturePeriod = "7d" | "30d" | "90d" | "year" | "all";
+
+export interface TopPlayedItem {
+  key: string;
+  title: string;
+  itemID: string;
+  poster?: string;
+  plays: number;
+  users: number;
+}
+
+export interface GraphBucket {
+  label: string;
+  movies: number;
+  tv: number;
+  movieSeconds: number;
+  tvSeconds: number;
+}
+
+export interface GraphsResponse {
+  days: GraphBucket[];
+  months: GraphBucket[];
+  weekdays: GraphBucket[];
+  users: GraphBucket[];
+  durationsEstimated: boolean;
+  readAt: string;
 }
 
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
@@ -281,6 +570,61 @@ export const api = {
     ),
   stopSession: (serverId: string, sessionId: string, reason: string) =>
     request<void>("POST", `/api/servers/${encodeURIComponent(serverId)}/sessions/stop`, { sessionId, reason }),
+  pauseSession: (serverId: string, sessionId: string, paused: boolean) =>
+    request<void>("POST", `/api/servers/${encodeURIComponent(serverId)}/sessions/pause`, { sessionId, paused }),
+  messageSession: (serverId: string, sessionId: string, message: string) =>
+    request<void>("POST", `/api/servers/${encodeURIComponent(serverId)}/sessions/message`, { sessionId, message }),
+  resources: (serverId: string, after?: number) =>
+    request<ResourceReport>("GET", `/api/servers/${encodeURIComponent(serverId)}/resources${after !== undefined ? `?after=${after}` : ""}`),
+  conversions: (serverId: string) =>
+    request<{ supported: boolean; count: number; items: { progress?: number; speed?: number }[]; problem?: string }>(
+      "GET",
+      `/api/servers/${encodeURIComponent(serverId)}/conversions`,
+    ),
+  libraries: (serverId: string) => request<LibrariesResponse>("GET", `/api/features/${encodeURIComponent(serverId)}/libraries`),
+  saveLibraryLayout: (serverId: string, layout: LibraryLayout) =>
+    request<LibraryLayout>("PUT", `/api/features/${encodeURIComponent(serverId)}/libraries/layout`, layout),
+  countLibraries: (serverId: string) => request<void>("POST", `/api/features/${encodeURIComponent(serverId)}/libraries/count`),
+  recentlyAdded: (serverId: string, type: "all" | "movie" | "show") =>
+    request<{ items: AddedItem[] }>("GET", `/api/features/${encodeURIComponent(serverId)}/recent?type=${type}`),
+  topPlayed: (serverId: string, type: "movie" | "show", users: TopUsers, period: FeaturePeriod) =>
+    request<{ items: TopPlayedItem[]; readAt: string }>("GET", `/api/features/${encodeURIComponent(serverId)}/top?type=${type}&users=${users}&period=${period}`),
+  graphs: (serverId: string, period: FeaturePeriod) =>
+    request<GraphsResponse>("GET", `/api/features/${encodeURIComponent(serverId)}/graphs?period=${period}&tz=${-new Date().getTimezoneOffset()}`),
+  updates: () => request<UpdateReport>("GET", "/api/updates"),
+  saveUpdateSettings: (settings: UpdateSettings) => request<UpdateReport>("PUT", "/api/updates/settings", settings),
+  checkUpdates: () => request<UpdateReport>("POST", "/api/updates/check"),
+  resourceHistory: (serverId: string, hours: number) =>
+    request<{ serverID: string; samples: ResourceSample[]; bucketSeconds: number }>(
+      "GET",
+      `/api/servers/${encodeURIComponent(serverId)}/resources/history?hours=${hours}`,
+    ),
+  logs: (serverId: string, after?: string) =>
+    request<LogReport>("GET", `/api/servers/${encodeURIComponent(serverId)}/logs${after ? `?after=${encodeURIComponent(after)}` : ""}`),
+  logArchiveUrl: (serverId: string) => `/api/servers/${encodeURIComponent(serverId)}/logs/archive`,
+  liveConnection: (serverId: string) =>
+    request<{ live: boolean; refused: boolean; eventsKeySet: boolean }>("GET", `/api/servers/${encodeURIComponent(serverId)}/live`),
+  setSiloEventsKey: (serverId: string, apiKey: string | null) =>
+    request<void>("PUT", `/api/servers/${encodeURIComponent(serverId)}/silo/events-key`, { apiKey }),
+  statsOverview: (period: StatsPeriod, server: StatsServers) => request<StatsOverview>("GET", `/api/stats/overview?${statsQuery(period, server)}`),
+  statsTitle: (period: StatsPeriod, server: StatsServers, type: StatsTitleType, title: string, year?: number) =>
+    request<StatsTitleDetail>(
+      "GET",
+      // encodeURIComponent, not URLSearchParams: Stark's server reads "+" as a plus sign, not a space.
+      `/api/stats/title?${statsQuery(period, server)}&type=${type}&title=${encodeURIComponent(title)}${year !== undefined ? `&year=${year}` : ""}`,
+    ),
+  statsPersonLookup: (serverId: string, userId: string | undefined, name: string) =>
+    request<{ personID?: number }>(
+      "GET",
+      `/api/stats/person-lookup?server=${encodeURIComponent(serverId)}&name=${encodeURIComponent(name)}${userId ? `&user=${encodeURIComponent(userId)}` : ""}`,
+    ),
+  statsPerson: (period: StatsPeriod, server: StatsServers, id: number) =>
+    request<StatsPersonDetail>("GET", `/api/stats/people/${id}?${statsQuery(period, server)}`),
+  statsPeople: (period: StatsPeriod, server: StatsServers) => request<{ people: StatsPerson[] }>("GET", `/api/stats/people?${statsQuery(period, server)}`),
+  statsLibraries: (period: StatsPeriod, server: StatsServers) =>
+    request<{ libraries: StatsLibrary[] }>("GET", `/api/stats/libraries?${statsQuery(period, server)}`),
+  linkAccount: (accountId: number, personId: number | null) => request<void>("POST", `/api/stats/accounts/${accountId}/link`, { personId }),
+  renamePerson: (personId: number, name: string) => request<void>("PUT", `/api/stats/people/${personId}`, { name }),
   events: () => request<{ events: EventRecord[] }>("GET", "/api/events/alerts"),
   clearEvents: () => request<void>("DELETE", "/api/events/alerts"),
 

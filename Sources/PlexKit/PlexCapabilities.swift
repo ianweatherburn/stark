@@ -11,7 +11,8 @@ public enum PlexCapabilities {
             CapabilityState(.libraryRefresh, available: true),
             CapabilityState(.logs, available: true),
             CapabilityState(.terminateStream, available: hasPlexPass, requirement: pass),
-            CapabilityState(.messageStream, available: hasPlexPass, requirement: pass),
+            // Plex shows a message only as the reason when a stream is stopped.
+            CapabilityState(.messageStream, available: false, requirement: .notSupported),
             CapabilityState(.resourceStatistics, available: hasPlexPass, requirement: pass),
             CapabilityState(.bandwidthStatistics, available: hasPlexPass, requirement: pass),
             CapabilityState(.pauseResumeStream, available: false, requirement: .notSupported),

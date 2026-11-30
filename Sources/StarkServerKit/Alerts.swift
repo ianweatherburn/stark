@@ -15,6 +15,11 @@ enum AlertKind: String, Codable, Sendable, CaseIterable {
     // Stark's own health checks.
     case serverOffline = "server.offline"
     case serverOnline = "server.online"
+    case serverUpdate = "server.update"
+    // Resource thresholds, from the resource readings (Plex Pass on Plex; disk is Silo only).
+    case resourceCPU = "resource.cpu"
+    case resourceMemory = "resource.memory"
+    case resourceDisk = "resource.disk"
     // Plex webhooks (Plex Pass).
     case plexLibraryNew = "plex.library.new"
     case plexOnDeck = "plex.library.on_deck"
@@ -29,6 +34,8 @@ enum AlertKind: String, Codable, Sendable, CaseIterable {
         case streams
         /// Plex and Silo, from Stark's health checks.
         case health
+        /// Plex and Silo, from resource readings Stark takes only while one of these is on.
+        case resources
         /// Plex only, from webhooks, which need Plex Pass.
         case plexWebhook
     }
@@ -36,7 +43,8 @@ enum AlertKind: String, Codable, Sendable, CaseIterable {
     var source: Source {
         switch self {
         case .streamStarted, .streamPaused, .streamResumed, .streamStopped: .streams
-        case .serverOffline, .serverOnline: .health
+        case .serverOffline, .serverOnline, .serverUpdate: .health
+        case .resourceCPU, .resourceMemory, .resourceDisk: .resources
         default: .plexWebhook
         }
     }
@@ -49,6 +57,10 @@ enum AlertKind: String, Codable, Sendable, CaseIterable {
         case .streamStopped: "Stream stopped"
         case .serverOffline: "Server offline"
         case .serverOnline: "Server back online"
+        case .serverUpdate: "Update available"
+        case .resourceCPU: "High CPU"
+        case .resourceMemory: "High memory"
+        case .resourceDisk: "Disk nearly full"
         case .plexLibraryNew: "New in library"
         case .plexOnDeck: "New On Deck"
         case .plexScrobble: "Watched"
@@ -67,6 +79,10 @@ enum AlertKind: String, Codable, Sendable, CaseIterable {
         case .streamStopped: "A stream ends or the player closes."
         case .serverOffline: "Stark can't reach a server on two checks in a row."
         case .serverOnline: "A server that was offline answers again."
+        case .serverUpdate: "A newer Plex or Silo version is out. Needs Update monitoring on in Settings."
+        case .resourceCPU: "CPU stays at \(Int(ResourceThresholds.busyPercent))% or more for \(Int(ResourceThresholds.busyMinutes)) minutes. Plex needs Plex Pass."
+        case .resourceMemory: "Memory stays at \(Int(ResourceThresholds.busyPercent))% or more for \(Int(ResourceThresholds.busyMinutes)) minutes. Plex needs Plex Pass."
+        case .resourceDisk: "A Silo disk (library or transcode folder) is \(Int(ResourceThresholds.diskPercent))% full or more. Plex doesn't report disk space."
         case .plexLibraryNew: "An item is added to a library. A big scan sends many; Stark sends at most 10 to Apprise in 10 minutes."
         case .plexOnDeck: "An item appears in someone's On Deck."
         case .plexScrobble: "Someone watches past 90% of an item."

@@ -1,21 +1,22 @@
-import { NavLink, Outlet, useNavigate } from "react-router";
+import { NavLink, Outlet, useLocation, useNavigate } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Bell, Info, ListOrdered, LogOut, MonitorPlay, Server, Settings } from "lucide-react";
+import { Activity, Info, LayoutGrid, LogOut, MonitorPlay, ScrollText, Server, Settings } from "lucide-react";
 import { api } from "../lib/api";
-import { setActiveServer, useActiveServer, useLiveUpdates, useServers } from "../lib/hooks";
+import { setActiveServer, useActiveServer, useActivity, useLiveUpdates, useServers } from "../lib/hooks";
 import { kindLabel } from "../lib/labels";
 import { ConnectionBadge, HealthIcon, KindMark } from "./ServerBits";
 import { ThemeCycleButton } from "./ThemePicker";
 
-// `tab`: also shown in the phone tab bar, which has room for four. Changelog and About are
-// reachable from Settings there.
+// `tab`: also shown in the phone tab bar, which has room for five. On phones Logs opens from
+// Monitor, About from Settings, and Changelog only from About.
 const navItems = [
   { to: "/", label: "Now Playing", icon: MonitorPlay, end: true, tab: true },
-  { to: "/events", label: "Events", icon: Bell, end: false, tab: true },
+  { to: "/monitor", label: "Monitor", icon: Activity, end: false, tab: true },
+  { to: "/features", label: "Features", icon: LayoutGrid, end: false, tab: true },
+  { to: "/logs", label: "Logs", icon: ScrollText, end: false, tab: false },
   { to: "/servers", label: "Servers", icon: Server, end: false, tab: true },
-  { to: "/changelog", label: "Changelog", icon: ListOrdered, end: false, tab: false },
-  { to: "/about", label: "About", icon: Info, end: false, tab: false },
   { to: "/settings", label: "Settings", icon: Settings, end: false, tab: true },
+  { to: "/about", label: "About", icon: Info, end: false, tab: false },
 ];
 
 export function Layout() {
@@ -25,7 +26,14 @@ export function Layout() {
   const version = useQuery({ queryKey: ["version"], queryFn: api.version, staleTime: Infinity });
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const location = useLocation();
   const me = useQuery({ queryKey: ["me"], queryFn: api.me });
+  // Streams on every server. Stark already pushes Now Playing to each open tab, so the badge
+  // costs no extra reads of Plex or Silo.
+  const activity = useActivity();
+  const streams = (activity.data?.servers ?? []).reduce((sum, entry) => sum + entry.sessions.length, 0);
+  const badgeFor = (to: string) => (to === "/" && streams > 0 ? streams : undefined);
+  const badgeLabel = streams === 1 ? "1 active stream" : `${streams} active streams`;
 
   async function signOut() {
     await api.logout().catch(() => undefined);
@@ -59,6 +67,12 @@ export function Layout() {
             >
               <Icon className="size-4" aria-hidden="true" />
               {label}
+              {badgeFor(to) !== undefined && (
+                <span className="ml-auto min-w-6 rounded-full bg-sky-600 px-1.5 py-0.5 text-center text-xs font-semibold tabular-nums text-white dark:bg-sky-500 dark:text-slate-950">
+                  <span aria-hidden="true">{badgeFor(to)}</span>
+                  <span className="sr-only">, {badgeLabel}</span>
+                </span>
+              )}
             </NavLink>
           ))}
         </nav>
@@ -126,12 +140,20 @@ export function Layout() {
               to={to}
               end={end}
               className={({ isActive }) =>
-                `flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 text-[11px] font-medium ${
-                  isActive ? "text-sky-600 dark:text-sky-400" : "text-slate-500"
+                `flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 text-[11px] font-medium ${
+                  isActive || (to === "/monitor" && location.pathname.startsWith("/logs")) ? "text-sky-600 dark:text-sky-400" : "text-slate-500"
                 }`
               }
             >
-              <Icon className="size-5" aria-hidden="true" />
+              <span className="relative">
+                <Icon className="size-5" aria-hidden="true" />
+                {badgeFor(to) !== undefined && (
+                  <span className="absolute -right-2.5 -top-1.5 min-w-4 rounded-full bg-sky-600 px-1 text-center text-[10px] font-semibold leading-4 tabular-nums text-white ring-2 ring-white dark:bg-sky-500 dark:text-slate-950 dark:ring-slate-900">
+                    <span aria-hidden="true">{badgeFor(to)}</span>
+                    <span className="sr-only">{badgeLabel}</span>
+                  </span>
+                )}
+              </span>
               {label}
             </NavLink>
           ))}

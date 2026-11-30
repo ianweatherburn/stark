@@ -14,6 +14,9 @@ struct PlexCredential: Codable, Sendable {
 
 struct SiloCredential: Codable, Sendable {
     var apiKey: String
+    /// An optional second key with the `admin:monitor:read` scope, used only for the events
+    /// socket: Silo issues socket tickets to scoped keys, not to a full-access key.
+    var eventsKey: String?
 }
 
 struct ServerDetails: Codable, Sendable {

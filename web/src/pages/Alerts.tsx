@@ -2,33 +2,14 @@ import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Copy, KeyRound, Send } from "lucide-react";
 import { api, type AlertSetting, type AlertSource } from "../lib/api";
-import { Button, Card, ErrorText, Field, PageTitle } from "../components/Form";
+import { Button, Card, ErrorText, Field, PageTitle, Toggle } from "../components/Form";
 
 const sourceInfo: Record<AlertSource, { title: string; help: string }> = {
   streams: { title: "Streams", help: "Plex and Silo. Stark sees these from Now Playing, so they need no Plex Pass." },
   health: { title: "Servers", help: "Plex and Silo. From Stark's own check of each server every minute." },
+  resources: { title: "Server resources", help: "Plex (Plex Pass) and Silo. While one of these is on, Stark reads the server's CPU, memory and disks every 30 seconds on Silo and every minute on Plex, even with nobody looking." },
   plexWebhook: { title: "Plex webhooks", help: "Plex only. Needs Plex Pass and the webhook set up below." },
 };
-
-function Toggle({ label, checked, disabled, onChange }: { label: string; checked: boolean; disabled?: boolean; onChange: (value: boolean) => void }) {
-  return (
-    <label className={`inline-flex min-h-11 items-center gap-2 text-sm ${disabled ? "cursor-not-allowed opacity-50" : "cursor-pointer"}`}>
-      <span className="relative inline-flex">
-        <input
-          type="checkbox"
-          role="switch"
-          className="peer sr-only"
-          checked={checked}
-          disabled={disabled}
-          onChange={(event) => onChange(event.target.checked)}
-        />
-        <span className="h-6 w-10 rounded-full bg-slate-300 transition peer-checked:bg-sky-600 peer-focus-visible:ring-2 peer-focus-visible:ring-sky-500 peer-focus-visible:ring-offset-2 dark:bg-slate-700 dark:peer-checked:bg-sky-500 dark:peer-focus-visible:ring-offset-slate-900" />
-        <span className="absolute left-0.5 top-0.5 size-5 rounded-full bg-white shadow transition peer-checked:translate-x-4" />
-      </span>
-      {label}
-    </label>
-  );
-}
 
 function AlertRow({ alert, appriseConfigured, onChange, saving }: {
   alert: AlertSetting;
@@ -49,7 +30,7 @@ function AlertRow({ alert, appriseConfigured, onChange, saving }: {
           disabled={saving || (!appriseConfigured && !alert.apprise)}
           onChange={(apprise) => onChange({ apprise, events: alert.events })}
         />
-        <Toggle label="Events page" checked={alert.events} disabled={saving} onChange={(events) => onChange({ apprise: alert.apprise, events })} />
+        <Toggle label="Events" checked={alert.events} disabled={saving} onChange={(events) => onChange({ apprise: alert.apprise, events })} />
       </div>
     </div>
   );
@@ -73,11 +54,11 @@ function AlertChoices() {
     <Card>
       <h2 className="text-base font-semibold">Alerts</h2>
       <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-        Every alert is off until you turn it on. Send it to Apprise, show it on the Events page, or both.
-        {!appriseConfigured && " Apprise isn't set up, so only the Events page is available."}
+        Every alert is off until you turn it on. Send it to Apprise, list it under Logs, Events, or both.
+        {!appriseConfigured && " Apprise isn't set up, so only Events is available."}
       </p>
       <ErrorText error={settings.error ?? update.error} />
-      {(["streams", "health", "plexWebhook"] as AlertSource[]).map((source) => {
+      {(["streams", "health", "resources", "plexWebhook"] as AlertSource[]).map((source) => {
         const group = alerts.filter((alert) => alert.source === source);
         if (group.length === 0) return null;
         return (

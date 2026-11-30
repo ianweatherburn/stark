@@ -153,6 +153,17 @@ can read the admin routes and the logs before saving it, and tells you what's mi
 
 You can revoke the key in Silo at any time; Stark then shows the server as needing sign-in.
 
+Stark also opens Silo's live events socket, so Now Playing hears about streams starting, pausing,
+resuming and stopping as they happen, and watch statistics see every play. Silo opens that socket
+only for keys that hold a monitoring scope such as `admin:monitor:read`, and a full-access key
+doesn't count. If Silo refuses, Stark logs "refused Stark's live connection" once, keeps checking
+Now Playing by polling, and tries again every 30 minutes. To fix it, add a second key:
+
+1. In Silo, open **API keys** and create a key with only the **admin:monitor:read** scope.
+2. In Stark, open **Servers**, choose **Add live events key** on the Silo server, paste the key and
+   choose **Save key**. Stark checks Silo accepts it before saving, and connects at once.
+3. The server card then says "Live connection open".
+
 ## Apprise (optional)
 
 Stark can send alerts, such as a stream starting, pausing or stopping, through an
@@ -186,7 +197,7 @@ test**.
 ## Alerts
 
 Every alert is off until you turn it on in **Settings**, **Alerts settings**. Each one has two
-switches: **Apprise** sends it through Apprise, and **Events page** lists it in Stark's Events tab.
+switches: **Apprise** sends it through Apprise, and **Events** lists it on the Events tab of the Logs page.
 
 | Alerts | Servers | Needs |
 |---|---|---|
@@ -234,24 +245,63 @@ All of these except the secret key can be set in `.env` (see `.env.example`).
 | `STARK_COOKIE_SECURE` | `false` | Set `true` when Stark is served over HTTPS. |
 | `STARK_LOCAL_NETWORKS` | none | Networks whose devices use Stark without signing in, such as `192.168.0.0/24`. Comma separated. See below. |
 | `STARK_LOG_LEVEL` | `info` | `trace`, `debug`, `info`, `notice`, `warning` or `error`. |
-| `TZ` | UTC | Time zone for log timestamps. |
+| `TZ` | UTC | Time zone for log timestamps and the 4 AM library count. |
 
 ## Load on your Plex and Silo servers
 
 Stark is built to stay out of your servers' way:
 
+- **Live connections.** Stark keeps one connection open to each server all the time: Plex's
+  notifications websocket and Silo's events socket. These cost the server almost nothing while
+  idle, and they tell Stark the moment a stream starts, pauses, resumes or stops, which watch
+  statistics need to record every play.
 - **Now Playing** reads each server's list of live sessions, a quick in-memory answer on both Plex
-  and Silo. While a browser has Stark open and visible, or any stream alert is switched on, it
-  asks every 5 seconds while something plays and every 15 seconds otherwise. With nobody looking
-  and no stream alerts, it asks once a minute, and checks at once when you open Stark. Any number
-  of open browsers share one check.
+  and Silo. With a live connection, Stark reads it when the server reports a change, and otherwise
+  only every 30 seconds while something plays (to refresh positions and bandwidth; the progress bar
+  moves on its own in between) and every 60 seconds when nothing plays. Without a live connection
+  it asks every 5 seconds while something plays and every 15 seconds otherwise. With nobody looking
+  and no stream alerts, it asks once a minute. Any number of open browsers share one check.
+- **Watch statistics** come from Stark's own history, so opening Monitor > Watch stats asks no
+  server for anything. Stark records each play from the Now Playing checks above. From Silo it also
+  imports the whole playback history once (in pages of 200), then reads only plays that ended since
+  the last read: about 90 seconds after a stream ends, and every 30 minutes. From Plex it imports
+  the finished views in Plex's own history once. Account names and emails are read every 6 hours,
+  to link a person's Plex and Silo accounts. Silo posters on the statistics page ask Silo for a
+  fresh poster link at most once per title every 30 minutes.
+- **Monitor (CPU, memory, network, GPU, disk)** reads a server every 5 seconds (Silo) or 6 seconds
+  (Plex) while the Monitor page is open and visible. Silo samples on its own schedule, so this read
+  never probes hardware; Plex returns its own recent history, the same data the Plex dashboard
+  draws. With nobody looking, Stark reads each server **once a minute**, so Monitor can show the last
+  12 hours, 24 hours or 7 days. Each minute is averaged and stored in Stark's database for 7 days
+  (about 10,000 small rows per server). Viewing 12 hours, 24 hours or 7 days reads only that
+  database, not the server.
+- **Update monitoring** (Settings, off by default) never asks your servers. Once a day it asks
+  plex.tv for its list of Plex releases and api.github.com to compare Silo's build with Silo's main
+  branch, so Stark needs outbound HTTPS to those two hosts for it to work.
+- **Conversions** on the Servers overview: Stark asks each Plex server for its transcode sessions
+  (`/transcode/sessions`) every 30 seconds, only while the Servers page is open. Silo is not asked.
+- **Features** asks the server shown in the header, only while that tab is open:
+  - **Graphs and Top Played** page through the server's own play history (Plex
+    `/status/sessions/history/all`, Silo `/admin/playback-history`) and keep it for 10 minutes, so
+    switching filters asks again only after that. On Plex, Graphs' watch time also reads the
+    length of each title played, 50 titles a request, once per title while Stark runs.
+  - **Recently Added** reads the newest 40 movies and episodes each time you open it.
+  - **Libraries** reads the list of libraries when opened. Counts and sizes need every movie and
+    episode read once (Plex 500 a request, Silo 200), so Stark does it the first time you open
+    Libraries, then once a day from 4 AM in Stark's time zone (`TZ`), and when you press Count now.
+- **Resource alerts** (high CPU, high memory, nearly full Silo disk) are the one exception: while
+  one is switched on, Stark reads Silo every 30 seconds and Plex every 60 seconds, even with nobody
+  looking. They are all off until you turn them on.
+- **Logs.** Silo: Stark asks for new lines only, every 5 seconds, and only while the Logs page is
+  open. Plex: lines arrive on the live connection; nothing is polled. Downloading Plex's log files
+  is a one-off request when you press the button.
 - **Transcoding streams** need the file's own details from the library. Stark reads them once per
   stream, not on every check.
 - **Health checks** send one small identity request per connection address every 60 seconds.
 - **Posters, Media Details and cast** are fetched only when you open them. Browsers keep posters
   for an hour.
-- A browser tab that is hidden or in the background closes its live connection, so it doesn't
-  keep Stark checking often.
+- A browser tab that is hidden or in the background closes its live connection and stops the
+  Monitor and Logs pages asking, so it doesn't keep Stark checking often.
 
 ## Skip sign-in on your home network
 

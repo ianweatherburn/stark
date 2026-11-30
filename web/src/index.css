@@ -14,3 +14,33 @@
     font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   }
 }
+
+/* Chart colours. Each chart has its own pair, and the media server's line differs for
+   Plex and Silo. Each pair shown together passes the colour-blind and normal-vision separation
+   checks in both themes; dark values are stepped for the dark surface. */
+:root {
+  --series-1: #257de0;
+  --chart-cpu-system: #ec4647;
+  --chart-cpu-plex: #00b894;
+  --chart-cpu-silo: #6a4ce2;
+  --chart-ram-system: #ee7fac;
+  --chart-ram-plex: #f2a600;
+  --chart-ram-silo: #008a17;
+  --chart-net-lan: #f47230;
+  --chart-net-wan: #257de0;
+  --chart-gpu-busy: #00b894;
+  --chart-gpu-video: #f2a600;
+}
+.dark {
+  --series-1: #338ced;
+  --chart-cpu-system: #eb6263;
+  --chart-cpu-plex: #00a888;
+  --chart-cpu-silo: #9887ef;
+  --chart-ram-system: #e24d8b;
+  --chart-ram-plex: #d28e05;
+  --chart-ram-silo: #0aac23;
+  --chart-net-lan: #e76624;
+  --chart-net-wan: #338ced;
+  --chart-gpu-busy: #00a888;
+  --chart-gpu-video: #d28e05;
+}

@@ -37,6 +37,11 @@ public enum StarkApplication {
                 StatusRefreshService(servers: services.servers, interval: .seconds(60)),
                 ActivityService(monitor: services.activity),
                 HealthAlertService(board: services.board, health: services.healthAlerts),
+                ResourceService(monitor: services.resources),
+                RealtimeService(hub: services.realtime),
+                WatchHistoryService(history: services.watchHistory),
+                UpdateService(checker: services.updates),
+                LibraryCountService(features: services.features),
             ],
             logger: logger
         )
@@ -94,12 +99,16 @@ public enum StarkApplication {
         await eventFeed.load(try await alerts.recentEvents())
         let plexWebhooks = PlexWebhookService(database: database, secrets: secrets, servers: servers, alerts: alerts, logger: logger)
         let activityBoard = await ActivityBoard()
-        let activity = ActivityMonitor(servers: servers, statusBoard: board, board: activityBoard, alerts: alerts, logger: logger)
+        let watchHistory = WatchHistory(database: database, servers: servers, statusBoard: board, logger: logger)
+        let activity = ActivityMonitor(servers: servers, statusBoard: board, board: activityBoard, alerts: alerts, watch: watchHistory, logger: logger)
         await plexWebhooks.onPlayback { serverID in
             // Plex sends the webhook as playback changes; give its session list a moment to catch up.
             try? await Task.sleep(for: .milliseconds(500))
             await activity.pollNow(serverID: serverID)
         }
+        let resources = ResourceMonitor(statusBoard: board, servers: servers, alerts: alerts, database: database, logger: logger)
+        let logs = LogCenter(statusBoard: board, servers: servers, logger: logger)
+        let realtime = RealtimeHub(statusBoard: board, servers: servers, activity: activity, logs: logs, logger: logger)
         return StarkServices(
             configuration: configuration,
             buildInfo: buildInfo,
@@ -124,6 +133,13 @@ public enum StarkApplication {
             activity: activity,
             activityBoard: activityBoard,
             healthAlerts: HealthAlerts(alerts: alerts),
+            resources: resources,
+            logs: logs,
+            realtime: realtime,
+            watchHistory: watchHistory,
+            watchStats: WatchStats(database: database),
+            updates: UpdateChecker(database: database, transport: transport, servers: servers, statusBoard: board, alerts: alerts, logger: logger),
+            features: FeatureService(database: database, servers: servers, board: board, logger: logger),
             webhookLimiter: AttemptLimiter(maxFailures: 10),
             logger: logger
         )

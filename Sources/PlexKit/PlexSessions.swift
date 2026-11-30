@@ -16,7 +16,10 @@ struct PlexSessionsEnvelope: Decodable {
 /// While Plex transcodes, the item's `Media` describes the transcoder's output, not the file. The
 /// file's own details come from `/library/metadata/<ratingKey>` (see `PlexSourceMedia`).
 struct PlexSessionItem: Decodable {
-    struct User: Decodable { var title: String? }
+    struct User: Decodable {
+        var id: String?
+        var title: String?
+    }
     struct Player: Decodable {
         var title: String?
         var product: String?
@@ -58,7 +61,10 @@ struct PlexSessionItem: Decodable {
     var type: String?
     var title: String?
     var grandparentTitle: String?
+    var grandparentRatingKey: String?
     var parentTitle: String?
+    var librarySectionID: Lenient<Int>?
+    var librarySectionTitle: String?
     var index: Lenient<Int>?
     var parentIndex: Lenient<Int>?
     var year: Lenient<Int>?
@@ -167,6 +173,7 @@ public struct Lenient<Value: Decodable & Sendable>: Decodable, Sendable {
         }
         if let text = try? container.decode(String.self) {
             if Value.self == Int.self { value = Int(text) as? Value; return }
+            if Value.self == Int64.self { value = Int64(text) as? Value; return }
             if Value.self == Double.self { value = Double(text) as? Value; return }
         }
         if Value.self == Int.self, let number = try? container.decode(Double.self) { value = Int(number) as? Value; return }
@@ -292,10 +299,10 @@ extension PlexMediaServerClient {
             positionSeconds: item.viewOffset?.value.map { $0 / 1000 },
             durationSeconds: item.duration?.value.map { $0 / 1000 },
             player: .init(
-                name: item.Player?.title,
-                product: item.Player?.product,
+                name: PlayFacts.decodedName(item.Player?.title),
+                product: PlayFacts.decodedName(item.Player?.product),
                 version: item.Player?.version,
-                platform: item.Player?.platform,
+                platform: PlayFacts.decodedName(item.Player?.platform),
                 platformVersion: item.Player?.platformVersion,
                 address: item.Player?.local?.value == false ? (item.Player?.remotePublicAddress ?? item.Player?.address) : item.Player?.address,
                 local: item.Player?.local?.value,
@@ -322,8 +329,53 @@ extension PlexMediaServerClient {
             transcodeSpeed: videoTranscoding || audioTranscoding ? transcode?.speed?.value : nil,
             hardwareTranscode: videoTranscoding ? (transcode?.transcodeHwFullPipeline?.value == true || hardwareEncode == true || hardwareDecode == true) : nil,
             throttled: transcode?.throttled?.value,
-            posterPath: poster.flatMap(posterPath)
+            posterPath: poster.flatMap(posterPath),
+            facts: PlayFacts(
+                userID: item.User?.id,
+                userName: item.User?.title,
+                seriesID: item.type == "episode" ? item.grandparentRatingKey : nil,
+                seriesTitle: item.type == "episode" ? item.grandparentTitle : nil,
+                season: item.type == "episode" ? item.parentIndex?.value : nil,
+                episode: item.type == "episode" ? item.index?.value : nil,
+                year: item.year?.value,
+                libraryID: item.librarySectionID?.value.map(String.init),
+                libraryName: item.librarySectionTitle,
+                sourceResolution: PlayFacts.normalizedResolution(sourceResolution ?? sourceVideoStream?.height?.value.map(String.init)),
+                outputResolution: videoTranscoding
+                    ? PlayFacts.normalizedResolution(output?.videoResolution ?? transcode?.height?.value.map(String.init))
+                    : PlayFacts.normalizedResolution(sourceResolution),
+                transcodeReasons: Self.transcodeReasons(
+                    videoTranscoding: videoTranscoding, audioTranscoding: audioTranscoding,
+                    sourceVideoCodec: sourceVideoCodec, outputVideoCodec: transcode?.videoCodec,
+                    sourceAudioCodec: sourceAudioCodec, outputAudioCodec: transcode?.audioCodec,
+                    containerChanged: transcode != nil && outputContainer != nil && sourceContainer != nil && outputContainer != sourceContainer,
+                    burningSubtitles: burning
+                ),
+                posterImage: poster
+            )
         )
+    }
+
+    /// Why Plex isn't sending the file as it is, worked out from what it converts. Plex's
+    /// sessions don't say why, so this is what changed rather than the player's reason.
+    static func transcodeReasons(
+        videoTranscoding: Bool, audioTranscoding: Bool, sourceVideoCodec: String?, outputVideoCodec: String?,
+        sourceAudioCodec: String?, outputAudioCodec: String?, containerChanged: Bool, burningSubtitles: Bool
+    ) -> [String]? {
+        var reasons: [String] = []
+        if burningSubtitles { reasons.append("Subtitles burned in") }
+        if videoTranscoding {
+            if let from = sourceVideoCodec?.lowercased(), let to = outputVideoCodec?.lowercased(), from != to {
+                reasons.append("Video codec \(from.uppercased()) not supported")
+            } else if !burningSubtitles {
+                reasons.append("Bitrate or resolution limit")
+            }
+        }
+        if audioTranscoding {
+            if let from = sourceAudioCodec { reasons.append("Audio codec \(audioCodecLabel(from)) not supported") } else { reasons.append("Audio") }
+        }
+        if !videoTranscoding, !audioTranscoding, containerChanged { reasons.append("Container") }
+        return reasons.isEmpty ? nil : reasons
     }
 
     /// Joins the non-empty parts with spaces, or nil when there are none.

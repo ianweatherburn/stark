@@ -89,6 +89,87 @@ public actor Database {
             event TEXT NOT NULL
         );
         """,
+        // 0.3.0: watch history for watch statistics. People own accounts on each server, so a
+        // person's Plex and Silo accounts count as one user.
+        """
+        CREATE TABLE watch_people (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL,
+            created_at REAL NOT NULL
+        );
+        CREATE TABLE watch_accounts (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            server_id TEXT NOT NULL,
+            external_id TEXT NOT NULL,
+            name TEXT,
+            email TEXT,
+            person_id INTEGER NOT NULL REFERENCES watch_people (id),
+            linked_by TEXT NOT NULL DEFAULT 'auto',
+            UNIQUE (server_id, external_id)
+        );
+        CREATE TABLE plays (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            server_id TEXT NOT NULL,
+            server_kind TEXT NOT NULL,
+            session_key TEXT NOT NULL,
+            origin TEXT NOT NULL,
+            status TEXT NOT NULL,
+            account_id INTEGER REFERENCES watch_accounts (id),
+            user_name TEXT,
+            profile_name TEXT,
+            started_at REAL NOT NULL,
+            ended_at REAL,
+            updated_at REAL NOT NULL,
+            watched_seconds REAL,
+            paused_seconds REAL,
+            duration_seconds REAL,
+            position_seconds REAL,
+            completed INTEGER,
+            media_type TEXT,
+            item_id TEXT,
+            title TEXT,
+            series_id TEXT,
+            series_title TEXT,
+            season INTEGER,
+            episode INTEGER,
+            year INTEGER,
+            library_id TEXT,
+            library_name TEXT,
+            poster_image TEXT,
+            decision TEXT,
+            transcode_reasons TEXT,
+            source_resolution TEXT,
+            output_resolution TEXT,
+            bitrate_kbps INTEGER,
+            player TEXT,
+            product TEXT,
+            platform TEXT,
+            address TEXT,
+            location TEXT,
+            UNIQUE (server_id, session_key)
+        );
+        CREATE INDEX plays_started ON plays (started_at);
+        CREATE INDEX plays_account ON plays (account_id);
+        CREATE TABLE stream_minutes (
+            minute INTEGER NOT NULL,
+            server_id TEXT NOT NULL,
+            streams INTEGER NOT NULL,
+            transcodes INTEGER NOT NULL,
+            bandwidth_kbps INTEGER NOT NULL,
+            lan_kbps INTEGER NOT NULL,
+            wan_kbps INTEGER NOT NULL,
+            PRIMARY KEY (minute, server_id)
+        )
+        """,
+        // 4: each server's resource use, one averaged reading a minute, kept 7 days for Monitor.
+        """
+        CREATE TABLE resource_minutes (
+            server_id TEXT NOT NULL,
+            minute INTEGER NOT NULL,
+            sample TEXT NOT NULL,
+            PRIMARY KEY (server_id, minute)
+        )
+        """,
     ]
 
     private func migrate() async throws {

@@ -9,6 +9,96 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-11-30
+
+### Added
+
+- Monitor page: CPU, RAM and network charts over the last 1, 5, 15 or 30 minutes, for the whole
+  system and for Plex Media Server or Silo itself, with a readout at the pointer and a table view.
+  Each chart has its own colours, and Plex and Silo have different colours for their own line.
+  Plex shows bandwidth sent to players on your network (LAN) and outside it (WAN) (Plex Pass). Silo also shows GPU use (busy, video
+  engine, hardware streams, VRAM) and free space on the transcode folder and each library disk.
+  Stark reads a server only while the page is open and keeps 30 minutes in memory.
+- Logs page with two tabs: Events (the alerts you send to Stark) and Server log for Plex and Silo,
+  with a level filter, a text filter, following new lines, and a Live badge while Plex's live feed
+  is connected. Plex's log files can be downloaded as a zip.
+- Watch stats, a tab on Monitor next to System: plays over time, watch time, concurrent streams,
+  plays by day, peak hours, when users are active, stream quality, why streams transcode, direct
+  play by device, resolution changes, bandwidth, top platforms, most watched and most popular
+  movies and shows, most active users and recently watched. Overview, Users and Libraries views,
+  for a week, month, year or all time, and for all servers, Plex or Silo.
+- Watch stats pages for each title and each user. Every movie and show in the top 5 lists, in
+  Recently watched and in Users opens its own page: plays, watch time, viewers, rewatches, who
+  watched and how far they got, plays over time, most watched episodes, stream quality and every
+  play. A user's page has their accounts, charts, platforms, most watched shows and movies, devices,
+  IP addresses and recent plays. Most active users shows the top 5, and the period and servers you
+  picked carry over to these pages and back.
+- The user's name in a stream's Stream details opens that user's watch stats.
+- Monitor > System has a calendar button, top right, to show Realtime, the last 12 hours, the last
+  24 hours or the last 7 days. Stark reads each server once a minute in the background for this
+  and keeps 7 days of readings.
+- Settings > Update monitoring (off by default): once a day Stark checks plex.tv for a newer Plex
+  Media Server, on the public or beta (Plex Pass) channel, and compares Silo's build with the newest
+  commit on Silo's GitHub repository. Each server card shows its version and whether it's up to
+  date, and a new Update available alert can go to Apprise or Events.
+- Servers page overview: streams, transcodes, conversions and bandwidth for each server. Streams,
+  transcodes and bandwidth come from what Stark already knows. Conversions are Plex's background
+  transcodes (Optimize, Downloads and Sync), read every 30 seconds only while Servers is open; Silo
+  has none and shows Not available.
+- New Features menu, after Monitor, for the server in the header:
+  - Graphs: plays or watch time, movies and TV stacked, by date, month and day of the week, and
+    the top 10 users, over 30 days, 90 days or a year.
+  - Libraries: each movie and TV library as a card with its counts, such as "240 shows (8,912
+    episodes)", size on disk, age and a faint backdrop, with search. Order and hide lets you
+    reorder and hide libraries; Stark keeps that, not the server. Plex's age is when the library
+    was created; Silo's is when its oldest item was added.
+  - Recently Added: the newest movies and episodes (All, Movies or TV); tap one for Media details.
+  - Top Played: movies or shows by plays, with how many people played each, for Everyone,
+    Others or Me (the server's owner account), over 7, 30 or 90 days, a year or all time.
+- The Docker image no longer downloads anything from Ubuntu's package servers while it builds;
+  certificates and time zones come from the Swift build image, so an Ubuntu outage can't stop a
+  deploy.
+- Phones: the tab bar is now Now Playing, Monitor, Features, Servers and Settings. Logs opens from
+  the Logs button on Monitor.
+- Stream details no longer shows the cast. The cast is on the Info screen (the i button), and
+  opening Stream details no longer asks the server for the title's details.
+- Stark keeps its own play history, forever: it records every play as it happens, imports Silo's
+  full playback history and Plex's finished views, and links a person's Plex and Silo accounts by
+  email or name. Accounts can be linked, unlinked and renamed on the Users view.
+- An optional live events key for Silo on the Servers page. Silo opens its live connection only for
+  a key with the admin:monitor:read scope, not for Stark's full-access key. Each server card says
+  whether the live connection is open.
+- A badge on Now Playing in the menu and the phone tab bar shows how many streams are playing on
+  all your servers.
+- Pause, resume and send a message to a Silo stream from its Stream details.
+- Live connections to Plex's notifications websocket and Silo's events socket while Stark is open
+  or a stream alert is on. Now Playing updates as soon as a stream starts, pauses, resumes or stops.
+- Alerts for high CPU and high memory (90% or more for 5 minutes, Plex Pass on Plex) and a nearly
+  full Silo disk (90% or more), off until you turn them on.
+- Now Playing can show or hide the video, audio, container, stream and address details with the
+  arrow under any stream's progress bar. One arrow opens or closes them on every stream, so the
+  cards stay the same size. Settings > Playing > Show stream details sets how they start.
+
+### Changed
+
+- Now Playing asks each server far less often while a live connection is open: on each change, and
+  otherwise every 30 seconds while something plays and every 60 seconds when nothing does. The
+  progress bar moves every second between checks.
+- A refused live connection is logged once instead of every 30 minutes.
+- The Plex websocket and Silo events socket now stay open all the time, so every play is recorded
+  for watch statistics. Both are idle connections that cost the servers almost nothing.
+- Menu order is now Now Playing, Monitor, Logs, Servers, Settings, About. The Events page moved to
+  the Events tab of Logs, and the Changelog opens from the About page.
+- Plex no longer lists "Message viewers" as a Plex Pass feature: Plex shows a message only as the
+  reason when you stop a stream.
+- Settings is grouped into sections that open and close: Appearance, Playing, Notifications, System
+  and Account. Stark remembers which are open.
+
+### Fixed
+
+- Player and platform names that a server sends URL-encoded, such as "Plezy%20tvOS", are decoded
+  everywhere, including names already stored in watch history.
+
 ## [0.2.0] - 2026-11-30
 
 ### Added

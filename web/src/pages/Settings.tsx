@@ -2,8 +2,82 @@ import { useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../lib/api";
-import { Button, Card, ErrorText, Field, PageTitle } from "../components/Form";
+import { Button, ErrorText, Field, PageTitle, Toggle } from "../components/Form";
+import { Section } from "../components/Section";
+import { useServers } from "../lib/hooks";
+import { streamDetailsKey, useFlag } from "../lib/preferences";
 import { ThemePicker } from "../components/ThemePicker";
+import { KindMark } from "../components/ServerBits";
+import { UpdateBadge } from "../components/UpdateBadge";
+import type { UpdateSettings } from "../lib/api";
+
+/// Settings > Update monitoring: whether Stark checks for new Plex and Silo versions.
+function UpdateMonitoring() {
+  const queryClient = useQueryClient();
+  const servers = useServers();
+  const report = useQuery({ queryKey: ["updates"], queryFn: api.updates });
+  const save = useMutation({
+    mutationFn: (settings: UpdateSettings) => api.saveUpdateSettings(settings),
+    onSuccess: (data) => queryClient.setQueryData(["updates"], data),
+  });
+  const check = useMutation({ mutationFn: api.checkUpdates, onSuccess: (data) => queryClient.setQueryData(["updates"], data) });
+  const settings = report.data?.settings ?? { enabled: false, plexChannel: "public" as const };
+  const hasPlex = servers.data?.servers.some((s) => s.kind === "plex") ?? false;
+  const byID = new Map((servers.data?.servers ?? []).map((s) => [s.id, s]));
+  const busy = save.isPending || check.isPending;
+  return (
+    <div className="space-y-3">
+      <Toggle label="Check for media server updates" checked={settings.enabled} disabled={busy} onChange={(enabled) => save.mutate({ ...settings, enabled })} />
+      <p className="text-sm text-slate-600 dark:text-slate-400">
+        Once a day, Stark checks plex.tv for a newer Plex Media Server and compares Silo's build with the newest commit on Silo's GitHub repository.
+        Neither check asks your servers anything. Turn on the Update available alert to hear about it.
+      </p>
+      {hasPlex && (
+        <fieldset disabled={!settings.enabled || busy} className="disabled:opacity-50">
+          <legend className="mb-1 text-sm font-medium">Plex release channel</legend>
+          <div className="inline-flex rounded-lg border border-slate-300 p-0.5 text-sm dark:border-slate-700" role="group">
+            {(["public", "beta"] as const).map((channel) => (
+              <button
+                key={channel}
+                type="button"
+                aria-pressed={settings.plexChannel === channel}
+                onClick={() => save.mutate({ ...settings, plexChannel: channel })}
+                className={`min-h-10 rounded-md px-3 font-medium ${settings.plexChannel === channel ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900" : "text-slate-600 dark:text-slate-400"}`}
+              >
+                {channel === "public" ? "Public" : "Beta (Plex Pass)"}
+              </button>
+            ))}
+          </div>
+        </fieldset>
+      )}
+      {settings.enabled && (
+        <>
+          <ul className="space-y-2">
+            {(report.data?.servers ?? []).map((update) => {
+              const server = byID.get(update.serverID);
+              return (
+                <li key={update.serverID} className="flex flex-wrap items-center gap-2 text-sm">
+                  {server && <KindMark kind={server.kind} />}
+                  <span className="font-medium">{server?.name ?? "Server"}</span>
+                  <span className="text-slate-500">{update.current}</span>
+                  <UpdateBadge update={update} />
+                  {update.problem && <span className="w-full text-xs text-amber-700 dark:text-amber-300">{update.problem}</span>}
+                </li>
+              );
+            })}
+          </ul>
+          <div className="flex flex-wrap items-center gap-3">
+            <Button variant="secondary" onClick={() => check.mutate()} disabled={busy}>{check.isPending ? "Checking…" : "Check now"}</Button>
+            {report.data?.lastCheck && (
+              <span className="text-xs text-slate-500">Last checked {new Date(report.data.lastCheck).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}</span>
+            )}
+          </div>
+        </>
+      )}
+      <ErrorText error={report.error ?? save.error ?? check.error} />
+    </div>
+  );
+}
 
 export function SettingsPage() {
   const me = useQuery({ queryKey: ["me"], queryFn: api.me });
@@ -40,47 +114,76 @@ export function SettingsPage() {
     navigate("/login", { replace: true });
   }
 
+  const version = useQuery({ queryKey: ["version"], queryFn: api.version, staleTime: Infinity });
+  const servers = useServers();
+  const [showDetails, setShowDetails] = useFlag(streamDetailsKey, true);
+  const serverCount = servers.data?.servers.length ?? 0;
+
   return (
-    <div className="mx-auto max-w-2xl space-y-4">
+    <div className="mx-auto max-w-2xl space-y-3">
       <PageTitle>Settings</PageTitle>
-      <Card>
-        <h2 className="text-base font-semibold">Account</h2>
+      <Section id="appearance" title="Appearance" summary="Light, dark or auto" defaultOpen>
+        <p className="text-sm text-slate-600 dark:text-slate-400">Auto follows your device's light or dark setting. Saved for this browser.</p>
+        <ThemePicker />
+      </Section>
+      <Section id="playing" title="Playing" summary="What Now Playing shows">
+        <div>
+          <Toggle label="Show stream details" checked={showDetails} onChange={setShowDetails} />
+          <p className="text-sm text-slate-600 dark:text-slate-400">
+            Video, audio, container, stream and address under each stream's progress bar. The arrow under any stream opens or closes them on every stream until you leave Stark.
+            Saved for this browser.
+          </p>
+        </div>
+      </Section>
+      <Section id="notifications" title="Notifications" summary="Alerts, Apprise and the Plex webhook">
+        <p className="text-sm text-slate-600 dark:text-slate-400">Choose which alerts go to Apprise and to Events under Logs, and set up the Plex webhook.</p>
+        <Link to="/alerts" className="inline-flex min-h-11 items-center rounded-lg border border-slate-300 px-4 text-sm font-semibold hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800">
+          Alerts settings
+        </Link>
+      </Section>
+      <Section id="updates" title="Update monitoring" summary="Check for new Plex and Silo versions">
+        <UpdateMonitoring />
+      </Section>
+      <Section id="system" title="System" summary={version.data ? `Stark ${version.data.version}${version.data.build ? ` build ${version.data.build}` : ""}` : "Version and servers"}>
+        <dl className="space-y-1 text-sm">
+          <div className="flex gap-3">
+            <dt className="w-28 shrink-0 text-slate-500">Version</dt>
+            <dd>{version.data ? `${version.data.version}${version.data.build ? ` build ${version.data.build}` : ""}` : "…"}</dd>
+          </div>
+          <div className="flex gap-3">
+            <dt className="w-28 shrink-0 text-slate-500">Servers</dt>
+            <dd>{serverCount === 1 ? "1 server" : `${serverCount} servers`}</dd>
+          </div>
+          {me.data?.address && (
+            <div className="flex gap-3">
+              <dt className="w-28 shrink-0 text-slate-500">This device</dt>
+              <dd><code>{me.data.address}</code>{me.data.localNetwork ? " (local network)" : ""}</dd>
+            </div>
+          )}
+        </dl>
+        <div className="flex flex-wrap gap-4 text-sm font-medium">
+          <Link to="/servers" className="inline-flex min-h-11 items-center text-sky-600 dark:text-sky-400">Servers</Link>
+          <Link to="/about" className="inline-flex min-h-11 items-center text-sky-600 dark:text-sky-400">About and changelog</Link>
+        </div>
+      </Section>
+      <Section id="account" title="Account" summary={me.data?.localNetwork ? "Local network, no sign-in" : `Signed in as ${me.data?.username ?? "…"}`}>
         {me.data?.localNetwork ? (
-          <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
+          <p className="text-sm text-slate-600 dark:text-slate-400">
             This device is on your local network, so it uses Stark as <strong>{me.data.username ?? "the owner"}</strong> without
             signing in. Devices elsewhere still sign in. Change the networks with <code>STARK_LOCAL_NETWORKS</code>.
           </p>
         ) : (
-          <>
-            <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
+          <div>
+            <p className="text-sm text-slate-600 dark:text-slate-400">
               Signed in as <strong>{me.data?.username ?? "…"}</strong> (owner).
             </p>
             <Button variant="secondary" onClick={signOut} className="mt-3">
               Sign out
             </Button>
-          </>
+          </div>
         )}
-        {me.data?.address ? (
-          <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">
-            Stark sees this device as <code>{me.data.address}</code>.
-          </p>
-        ) : null}
-      </Card>
-      <Card>
-        <h2 className="text-base font-semibold">Alerts and notifications</h2>
-        <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">Choose which alerts go to Apprise and the Events page, and set up the Plex webhook.</p>
-        <Link to="/alerts" className="mt-3 inline-flex min-h-11 items-center rounded-lg border border-slate-300 px-4 text-sm font-semibold hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800">
-          Alerts settings
-        </Link>
-      </Card>
-      <Card>
-        <h2 className="text-base font-semibold">Appearance</h2>
-        <p className="mt-1 mb-3 text-sm text-slate-600 dark:text-slate-400">Auto follows your device's light or dark setting. Saved for this browser.</p>
-        <ThemePicker />
-      </Card>
-      <Card>
-        <h2 className="mb-3 text-base font-semibold">Change password</h2>
         <form onSubmit={submit} className="space-y-4">
+          <h3 className="text-sm font-semibold">Change password</h3>
           <Field label="Current password" type="password" value={current} onChange={(event) => setCurrent(event.target.value)} autoComplete="current-password" required />
           <Field label="New password" type="password" value={next} onChange={(event) => setNext(event.target.value)} autoComplete="new-password" minLength={12} required hint="At least 12 characters." />
           <Field label="Confirm new password" type="password" value={confirm} onChange={(event) => setConfirm(event.target.value)} autoComplete="new-password" required />
@@ -90,14 +193,7 @@ export function SettingsPage() {
             {change.isPending ? "Saving…" : "Change password"}
           </Button>
         </form>
-      </Card>
-      <Card className="lg:hidden">
-        <h2 className="text-base font-semibold">Stark</h2>
-        <div className="mt-2 flex flex-wrap gap-4 text-sm font-medium">
-          <Link to="/about" className="inline-flex min-h-11 items-center text-sky-600 dark:text-sky-400">About</Link>
-          <Link to="/changelog" className="inline-flex min-h-11 items-center text-sky-600 dark:text-sky-400">Changelog</Link>
-        </div>
-      </Card>
+      </Section>
     </div>
   );
 }

@@ -35,7 +35,7 @@ export const capabilityLabel: Record<string, string> = {
   terminateStream: "Stop streams",
   pauseResumeStream: "Pause and resume streams",
   messageStream: "Message viewers",
-  resourceStatistics: "CPU and memory",
+  resourceStatistics: "CPU, memory and network charts",
   bandwidthStatistics: "Bandwidth",
   logs: "Logs",
   libraryRefresh: "Library refresh",
