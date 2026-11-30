@@ -2,7 +2,7 @@ import { NavLink, Outlet, useNavigate } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Activity, Info, LogOut, MonitorPlay, ScrollText, Server, Settings } from "lucide-react";
 import { api } from "../lib/api";
-import { setActiveServer, useActiveServer, useLiveUpdates, useServers } from "../lib/hooks";
+import { setActiveServer, useActiveServer, useActivity, useLiveUpdates, useServers } from "../lib/hooks";
 import { kindLabel } from "../lib/labels";
 import { ConnectionBadge, HealthIcon, KindMark } from "./ServerBits";
 import { ThemeCycleButton } from "./ThemePicker";
@@ -26,6 +26,12 @@ export function Layout() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const me = useQuery({ queryKey: ["me"], queryFn: api.me });
+  // Streams on every server. Stark already pushes Now Playing to each open tab, so the badge
+  // costs no extra reads of Plex or Silo.
+  const activity = useActivity();
+  const streams = (activity.data?.servers ?? []).reduce((sum, entry) => sum + entry.sessions.length, 0);
+  const badgeFor = (to: string) => (to === "/" && streams > 0 ? streams : undefined);
+  const badgeLabel = streams === 1 ? "1 active stream" : `${streams} active streams`;
 
   async function signOut() {
     await api.logout().catch(() => undefined);
@@ -59,6 +65,12 @@ export function Layout() {
             >
               <Icon className="size-4" aria-hidden="true" />
               {label}
+              {badgeFor(to) !== undefined && (
+                <span className="ml-auto min-w-6 rounded-full bg-sky-600 px-1.5 py-0.5 text-center text-xs font-semibold tabular-nums text-white dark:bg-sky-500 dark:text-slate-950">
+                  <span aria-hidden="true">{badgeFor(to)}</span>
+                  <span className="sr-only">, {badgeLabel}</span>
+                </span>
+              )}
             </NavLink>
           ))}
         </nav>
@@ -131,7 +143,15 @@ export function Layout() {
                 }`
               }
             >
-              <Icon className="size-5" aria-hidden="true" />
+              <span className="relative">
+                <Icon className="size-5" aria-hidden="true" />
+                {badgeFor(to) !== undefined && (
+                  <span className="absolute -right-2.5 -top-1.5 min-w-4 rounded-full bg-sky-600 px-1 text-center text-[10px] font-semibold leading-4 tabular-nums text-white ring-2 ring-white dark:bg-sky-500 dark:text-slate-950 dark:ring-slate-900">
+                    <span aria-hidden="true">{badgeFor(to)}</span>
+                    <span className="sr-only">{badgeLabel}</span>
+                  </span>
+                )}
+              </span>
               {label}
             </NavLink>
           ))}

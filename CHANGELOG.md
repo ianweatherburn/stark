@@ -22,6 +22,8 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
 - Logs page with two tabs: Events (the alerts you send to Stark) and Server log for Plex and Silo,
   with a level filter, a text filter, following new lines, and a Live badge while Plex's live feed
   is connected. Plex's log files can be downloaded as a zip.
+- A badge on Now Playing in the menu and the phone tab bar shows how many streams are playing on
+  all your servers.
 - Pause, resume and send a message to a Silo stream from its Stream details.
 - Live connections to Plex's notifications websocket and Silo's events socket while Stark is open
   or a stream alert is on. Now Playing updates as soon as a stream starts, pauses, resumes or stops.
