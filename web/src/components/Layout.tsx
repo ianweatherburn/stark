@@ -1,16 +1,18 @@
 import { NavLink, Outlet, useNavigate } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Bell, Info, ListOrdered, LogOut, MonitorPlay, Server, Settings } from "lucide-react";
+import { Activity, Bell, Info, ListOrdered, LogOut, MonitorPlay, ScrollText, Server, Settings } from "lucide-react";
 import { api } from "../lib/api";
 import { setActiveServer, useActiveServer, useLiveUpdates, useServers } from "../lib/hooks";
 import { kindLabel } from "../lib/labels";
 import { ConnectionBadge, HealthIcon, KindMark } from "./ServerBits";
 import { ThemeCycleButton } from "./ThemePicker";
 
-// `tab`: also shown in the phone tab bar, which has room for four. Changelog and About are
-// reachable from Settings there.
+// `tab`: also shown in the phone tab bar, which has room for five. Logs is reachable from
+// Monitor there, and Changelog and About from Settings.
 const navItems = [
   { to: "/", label: "Now Playing", icon: MonitorPlay, end: true, tab: true },
+  { to: "/monitor", label: "Monitor", icon: Activity, end: false, tab: true },
+  { to: "/logs", label: "Logs", icon: ScrollText, end: false, tab: false },
   { to: "/events", label: "Events", icon: Bell, end: false, tab: true },
   { to: "/servers", label: "Servers", icon: Server, end: false, tab: true },
   { to: "/changelog", label: "Changelog", icon: ListOrdered, end: false, tab: false },

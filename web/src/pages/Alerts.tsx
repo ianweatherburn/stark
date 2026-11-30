@@ -7,6 +7,7 @@ import { Button, Card, ErrorText, Field, PageTitle } from "../components/Form";
 const sourceInfo: Record<AlertSource, { title: string; help: string }> = {
   streams: { title: "Streams", help: "Plex and Silo. Stark sees these from Now Playing, so they need no Plex Pass." },
   health: { title: "Servers", help: "Plex and Silo. From Stark's own check of each server every minute." },
+  resources: { title: "Server resources", help: "Plex (Plex Pass) and Silo. While one of these is on, Stark reads the server's CPU, memory and disks every 30 seconds on Silo and every minute on Plex, even with nobody looking." },
   plexWebhook: { title: "Plex webhooks", help: "Plex only. Needs Plex Pass and the webhook set up below." },
 };
 
@@ -77,7 +78,7 @@ function AlertChoices() {
         {!appriseConfigured && " Apprise isn't set up, so only the Events page is available."}
       </p>
       <ErrorText error={settings.error ?? update.error} />
-      {(["streams", "health", "plexWebhook"] as AlertSource[]).map((source) => {
+      {(["streams", "health", "resources", "plexWebhook"] as AlertSource[]).map((source) => {
         const group = alerts.filter((alert) => alert.source === source);
         if (group.length === 0) return null;
         return (

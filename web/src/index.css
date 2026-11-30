@@ -14,3 +14,13 @@
     font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   }
 }
+
+/* Chart series colours, stepped separately for each theme (validated for colour-blind separation). */
+:root {
+  --series-1: #257de0;
+  --series-2: #f47230;
+}
+.dark {
+  --series-1: #338ced;
+  --series-2: #e76624;
+}

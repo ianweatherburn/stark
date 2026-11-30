@@ -167,7 +167,7 @@ export interface ServerActivity {
   problem?: string;
 }
 
-export type AlertSource = "streams" | "health" | "plexWebhook";
+export type AlertSource = "streams" | "health" | "resources" | "plexWebhook";
 
 export interface AlertSetting {
   kind: string;
@@ -202,6 +202,72 @@ export interface NotificationSettings {
   appriseUrl?: string;
   appriseKey: string;
   appriseTag?: string;
+}
+
+export interface GPUSample {
+  device?: string;
+  vendor?: string;
+  busyPercent?: number;
+  videoPercent?: number;
+  renderPercent?: number;
+  memoryUsedMB?: number;
+  memoryTotalMB?: number;
+  sessions?: number;
+}
+
+export interface ResourceSample {
+  at: string;
+  cpuPercent?: number;
+  processCPUPercent?: number;
+  memoryPercent?: number;
+  processMemoryPercent?: number;
+  memoryUsedMB?: number;
+  memoryTotalMB?: number;
+  networkInBps?: number;
+  networkOutBps?: number;
+  lanOutBps?: number;
+  wanOutBps?: number;
+  load1?: number;
+  cores?: number;
+  gpus?: GPUSample[];
+}
+
+export interface DiskUsage {
+  role: string;
+  path?: string;
+  usedGB: number;
+  totalGB: number;
+  scratch: boolean;
+  stale: boolean;
+}
+
+export interface ResourceReport {
+  serverID: string;
+  samples: ResourceSample[];
+  disks?: DiskUsage[];
+  refreshSeconds: number;
+  problem?: string;
+  requirement?: CapabilityRequirement;
+}
+
+export type LogLevel = "debug" | "info" | "warning" | "error";
+
+export interface LogLine {
+  id: string;
+  at: string;
+  level: LogLevel;
+  message: string;
+  source?: string;
+}
+
+export interface LogReport {
+  serverID: string;
+  lines: LogLine[];
+  reset: boolean;
+  live: boolean;
+  refreshSeconds: number;
+  note?: string;
+  problem?: string;
 }
 
 export class ApiError extends Error {
@@ -281,6 +347,15 @@ export const api = {
     ),
   stopSession: (serverId: string, sessionId: string, reason: string) =>
     request<void>("POST", `/api/servers/${encodeURIComponent(serverId)}/sessions/stop`, { sessionId, reason }),
+  pauseSession: (serverId: string, sessionId: string, paused: boolean) =>
+    request<void>("POST", `/api/servers/${encodeURIComponent(serverId)}/sessions/pause`, { sessionId, paused }),
+  messageSession: (serverId: string, sessionId: string, message: string) =>
+    request<void>("POST", `/api/servers/${encodeURIComponent(serverId)}/sessions/message`, { sessionId, message }),
+  resources: (serverId: string, since?: string) =>
+    request<ResourceReport>("GET", `/api/servers/${encodeURIComponent(serverId)}/resources${since ? `?since=${encodeURIComponent(since)}` : ""}`),
+  logs: (serverId: string, after?: string) =>
+    request<LogReport>("GET", `/api/servers/${encodeURIComponent(serverId)}/logs${after ? `?after=${encodeURIComponent(after)}` : ""}`),
+  logArchiveUrl: (serverId: string) => `/api/servers/${encodeURIComponent(serverId)}/logs/archive`,
   events: () => request<{ events: EventRecord[] }>("GET", "/api/events/alerts"),
   clearEvents: () => request<void>("DELETE", "/api/events/alerts"),
 

@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
-import { ArrowLeft, CircleStop, Cpu, Film, Gauge, Globe, Info, Lock, LockOpen, MonitorPlay, Music, Pause, Play, Tv, Wifi, X } from "lucide-react";
-import type { NowPlayingSession, PlaybackDecision, ServerStatus, Track } from "../lib/api";
+import { useMutation } from "@tanstack/react-query";
+import { ArrowLeft, CircleStop, Cpu, Film, Gauge, Globe, Info, Lock, LockOpen, MessageSquare, MonitorPlay, Music, Pause, Play, Tv, Wifi, X } from "lucide-react";
+import { api, type NowPlayingSession, type PlaybackDecision, type ServerStatus, type Track } from "../lib/api";
 import { useActiveServer, useActivity, useServers } from "../lib/hooks";
-import { Card, PageTitle } from "../components/Form";
+import { Button, Card, ErrorText, PageTitle } from "../components/Form";
 import { KindMark } from "../components/ServerBits";
 import { CastRow, DetailGroup, DetailRow, MediaDetailsView, PersonView, StopPanel, useMediaDetails } from "../components/MediaPanels";
 import type { CastMember } from "../lib/api";
@@ -106,7 +107,30 @@ function endTime(session: NowPlayingSession): string | undefined {
   return new Date(Date.now() + remaining * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 }
 
-function SessionCard({ session, onOpen }: { session: NowPlayingSession; onOpen: () => void }) {
+// The position each stream last reported, and when this page saw it, so a playing stream's
+// progress moves every second between checks instead of jumping.
+const reported = new Map<string, { position: number; at: number }>();
+
+function useLivePosition(session: NowPlayingSession): number | undefined {
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    if (session.state !== "playing") return;
+    const timer = window.setInterval(() => setTick((value) => value + 1), 1000);
+    return () => window.clearInterval(timer);
+  }, [session.state]);
+  if (session.positionSeconds === undefined) return undefined;
+  const entry = reported.get(session.id);
+  if (!entry || entry.position !== session.positionSeconds) {
+    reported.set(session.id, { position: session.positionSeconds, at: Date.now() });
+    return session.positionSeconds;
+  }
+  if (session.state !== "playing") return entry.position;
+  const position = entry.position + (Date.now() - entry.at) / 1000;
+  return session.durationSeconds !== undefined ? Math.min(position, session.durationSeconds) : position;
+}
+
+function SessionCard({ session: reportedSession, onOpen }: { session: NowPlayingSession; onOpen: () => void }) {
+  const session = { ...reportedSession, positionSeconds: useLivePosition(reportedSession) };
   const progress = session.durationSeconds && session.positionSeconds !== undefined
     ? Math.min(100, Math.max(0, (session.positionSeconds / session.durationSeconds) * 100))
     : undefined;
@@ -224,7 +248,8 @@ function SessionCard({ session, onOpen }: { session: NowPlayingSession; onOpen: 
 }
 
 /// Everything Stark knows about one stream. Stays live while open.
-function SessionDetails({ session, server, onClose }: { session: NowPlayingSession; server?: ServerStatus; onClose: () => void }) {
+function SessionDetails({ session: reportedSession, server, onClose }: { session: NowPlayingSession; server?: ServerStatus; onClose: () => void }) {
+  const session = { ...reportedSession, positionSeconds: useLivePosition(reportedSession) };
   const closeRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     closeRef.current?.focus();
@@ -243,6 +268,7 @@ function SessionDetails({ session, server, onClose }: { session: NowPlayingSessi
   const [stack, setStack] = useState<View[]>([]);
   const [stopping, setStopping] = useState(false);
   const [stopped, setStopped] = useState(false);
+  const [messaging, setMessaging] = useState(false);
   const view = stack[stack.length - 1];
   const push = (next: View) => {
     setStack((current) => [...current, next]);
@@ -253,6 +279,12 @@ function SessionDetails({ session, server, onClose }: { session: NowPlayingSessi
   const stopCapability = server?.capabilities.find((capability) => capability.capability === "terminateStream");
   const canStop = stopCapability?.requirement !== "notSupported";
   const needsPlexPass = server?.kind === "plex" && stopCapability?.available === false;
+  const has = (name: string) => server?.capabilities.some((capability) => capability.capability === name && capability.available) ?? false;
+  const canPause = has("pauseResumeStream");
+  const canMessage = has("messageStream");
+  const pause = useMutation({
+    mutationFn: () => api.pauseSession(session.serverID, session.id, session.state !== "paused"),
+  });
   const heading = view?.kind === "media" ? "Media details" : view?.kind === "person" ? "Appears in" : "Stream details";
 
   const progress = session.durationSeconds && session.positionSeconds !== undefined
@@ -295,6 +327,28 @@ function SessionDetails({ session, server, onClose }: { session: NowPlayingSessi
                   <CircleStop className="size-5" aria-hidden="true" />
                 </button>
               )}
+              {canPause && (
+                <button
+                  onClick={() => pause.mutate()}
+                  disabled={stopped || pause.isPending}
+                  className={`${iconButton} disabled:opacity-40`}
+                  aria-label={session.state === "paused" ? "Resume this stream" : "Pause this stream"}
+                  title={session.state === "paused" ? "Resume this stream" : "Pause this stream"}
+                >
+                  {session.state === "paused" ? <Play className="size-5" aria-hidden="true" /> : <Pause className="size-5" aria-hidden="true" />}
+                </button>
+              )}
+              {canMessage && (
+                <button
+                  onClick={() => setMessaging((value) => !value)}
+                  disabled={stopped}
+                  className={`${iconButton} disabled:opacity-40`}
+                  aria-label="Send a message to this player"
+                  title="Send a message to this player"
+                >
+                  <MessageSquare className="size-5" aria-hidden="true" />
+                </button>
+              )}
               {session.mediaID && (
                 <button onClick={() => push({ kind: "media", itemId: session.mediaID! })} className={iconButton} aria-label="Media details" title="Media details">
                   <Info className="size-5" aria-hidden="true" />
@@ -328,6 +382,12 @@ function SessionDetails({ session, server, onClose }: { session: NowPlayingSessi
             }}
             onCancel={() => setStopping(false)}
           />
+        )}
+        {pause.error && (
+          <div className="m-4"><ErrorText error={pause.error} /></div>
+        )}
+        {messaging && !stopped && (
+          <MessagePanel serverId={session.serverID} sessionId={session.id} user={session.user} onClose={() => setMessaging(false)} />
         )}
         {stopped && (
           <p role="status" className="m-4 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-900 dark:bg-emerald-500/10 dark:text-emerald-200">
@@ -406,6 +466,35 @@ function SessionDetails({ session, server, onClose }: { session: NowPlayingSessi
         {details.data && <CastRow cast={details.data.cast} onOpen={(member) => push({ kind: "person", member })} />}
         </>
         )}
+      </div>
+    </div>
+  );
+}
+
+function MessagePanel({ serverId, sessionId, user, onClose }: { serverId: string; sessionId: string; user: string; onClose: () => void }) {
+  const [text, setText] = useState("");
+  const send = useMutation({ mutationFn: () => api.messageSession(serverId, sessionId, text.trim()) });
+  return (
+    <div className="m-4 rounded-xl border border-sky-300 bg-sky-50 p-4 dark:border-sky-500/40 dark:bg-sky-500/10">
+      <label className="block text-sm font-semibold" htmlFor="player-message">Message to {user}'s player</label>
+      <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">Silo shows it on the screen. Playback carries on.</p>
+      <textarea
+        id="player-message"
+        value={text}
+        maxLength={500}
+        rows={2}
+        onChange={(event) => setText(event.target.value)}
+        className="mt-2 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900"
+      />
+      <div className="mt-3 space-y-3">
+        <ErrorText error={send.error} />
+        {send.isSuccess && <p role="status" className="text-sm text-emerald-800 dark:text-emerald-200">Message sent.</p>}
+        <div className="flex flex-wrap gap-2">
+          <Button onClick={() => send.mutate()} disabled={send.isPending || text.trim().length === 0}>
+            {send.isPending ? "Sending…" : "Send message"}
+          </Button>
+          <Button variant="secondary" onClick={onClose} disabled={send.isPending}>Close</Button>
+        </div>
       </div>
     </div>
   );
@@ -514,7 +603,7 @@ export function NowPlayingPage() {
           {otherStreams} more {otherStreams === 1 ? "stream" : "streams"} on your other servers
         </button>
       )}
-      <p className="text-xs text-slate-500">Updates every few seconds while something plays. Tap a stream for its details.</p>
+      <p className="text-xs text-slate-500">Updates as streams start, pause, resume and stop. Tap a stream for its details.</p>
       {openSession && <SessionDetails session={openSession} server={list.find((server) => server.id === openSession.serverID)} onClose={closeDetails} />}
     </div>
   );
