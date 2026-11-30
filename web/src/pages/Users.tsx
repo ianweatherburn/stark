@@ -165,12 +165,12 @@ function UserTile({ user, servers, period, server }: { user: UserCard; servers: 
         </div>
         <dl className="mt-3 grid grid-cols-2 gap-2 text-sm">
           <div className="rounded-lg bg-slate-50 px-3 py-2 dark:bg-slate-800/60">
-            <dt className="flex items-center gap-1.5 text-xs text-slate-500"><Film className="size-3.5" aria-hidden="true" /> Movies</dt>
+            <dt className="flex items-center gap-1.5 text-xs text-slate-500"><Film className="size-3.5 text-[var(--media-movies)]" aria-hidden="true" /> Movies</dt>
             <dd className="font-semibold tabular-nums">{duration(user.movieSeconds)}</dd>
             <dd className="text-xs text-slate-500">{user.moviePlays === 1 ? "1 play" : `${user.moviePlays} plays`}</dd>
           </div>
           <div className="rounded-lg bg-slate-50 px-3 py-2 dark:bg-slate-800/60">
-            <dt className="flex items-center gap-1.5 text-xs text-slate-500"><Tv className="size-3.5" aria-hidden="true" /> TV</dt>
+            <dt className="flex items-center gap-1.5 text-xs text-slate-500"><Tv className="size-3.5 text-[var(--media-tv)]" aria-hidden="true" /> TV</dt>
             <dd className="font-semibold tabular-nums">{duration(user.tvSeconds)}</dd>
             <dd className="text-xs text-slate-500">{user.tvPlays === 1 ? "1 play" : `${user.tvPlays} plays`}</dd>
           </div>

@@ -35,6 +35,8 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
 
 ### Changed
 
+- Features > Graphs shows Movies in pink and TV in orange, so the two are easy to
+  tell apart. The Users cards use the same colours.
 - The phone tab bar is now Now Playing, History, Monitor, Features and More. More lists Users,
   Logs, Servers, Settings and About. The sidebar lists every page.
 

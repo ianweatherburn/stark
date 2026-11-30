@@ -20,6 +20,9 @@
    checks in both themes; dark values are stepped for the dark surface. */
 :root {
   --series-1: #257de0;
+  /* Movies and TV: pink and orange. */
+  --media-movies: #e0457b;
+  --media-tv: #ec8a1e;
   --chart-cpu-system: #ec4647;
   --chart-cpu-plex: #00b894;
   --chart-cpu-silo: #6a4ce2;
@@ -33,6 +36,8 @@
 }
 .dark {
   --series-1: #338ced;
+  --media-movies: #f0628f;
+  --media-tv: #f4a24a;
   --chart-cpu-system: #eb6263;
   --chart-cpu-plex: #00a888;
   --chart-cpu-silo: #9887ef;
