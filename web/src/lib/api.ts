@@ -301,8 +301,12 @@ export interface StatsCount {
   direct?: number;
 }
 
+export type StatsTitleType = "movie" | "show";
+
 export interface StatsTitle {
+  type: StatsTitleType;
   title: string;
+  year?: number;
   subtitle?: string;
   plays: number;
   users: number;
@@ -313,9 +317,12 @@ export interface StatsTitle {
 export interface StatsPlay {
   id: number;
   serverID: string;
+  type?: StatsTitleType;
   title: string;
+  year?: number;
   subtitle?: string;
   user: string;
+  personID?: number;
   player?: string;
   startedAt: number;
   percent?: number;
@@ -357,6 +364,34 @@ export interface StatsPerson {
   lastPlayed?: number;
   platform?: string;
   topTitle?: string;
+}
+
+export interface StatsViewer {
+  personID?: number;
+  name: string;
+  plays: number;
+  watchSeconds: number;
+  lastPlayed: number;
+  finished: number;
+  lastEpisode?: string;
+}
+
+export interface StatsTitleDetail {
+  type: StatsTitleType;
+  title: string;
+  year?: number;
+  poster?: string;
+  stats: StatsOverview;
+  viewers: StatsViewer[];
+  rewatches: number;
+  episodes: StatsCount[];
+}
+
+export interface StatsPersonDetail {
+  person: StatsPerson;
+  stats: StatsOverview;
+  deviceList: { name: string; platform?: string; serverKind: string; plays: number; lastPlayed: number }[];
+  addresses: { address: string; location?: string; plays: number; lastPlayed: number }[];
 }
 
 export interface StatsLibrary {
@@ -459,6 +494,14 @@ export const api = {
   setSiloEventsKey: (serverId: string, apiKey: string | null) =>
     request<void>("PUT", `/api/servers/${encodeURIComponent(serverId)}/silo/events-key`, { apiKey }),
   statsOverview: (period: StatsPeriod, server: StatsServers) => request<StatsOverview>("GET", `/api/stats/overview?${statsQuery(period, server)}`),
+  statsTitle: (period: StatsPeriod, server: StatsServers, type: StatsTitleType, title: string, year?: number) =>
+    request<StatsTitleDetail>(
+      "GET",
+      // encodeURIComponent, not URLSearchParams: Stark's server reads "+" as a plus sign, not a space.
+      `/api/stats/title?${statsQuery(period, server)}&type=${type}&title=${encodeURIComponent(title)}${year !== undefined ? `&year=${year}` : ""}`,
+    ),
+  statsPerson: (period: StatsPeriod, server: StatsServers, id: number) =>
+    request<StatsPersonDetail>("GET", `/api/stats/people/${id}?${statsQuery(period, server)}`),
   statsPeople: (period: StatsPeriod, server: StatsServers) => request<{ people: StatsPerson[] }>("GET", `/api/stats/people?${statsQuery(period, server)}`),
   statsLibraries: (period: StatsPeriod, server: StatsServers) =>
     request<{ libraries: StatsLibrary[] }>("GET", `/api/stats/libraries?${statsQuery(period, server)}`),

@@ -82,6 +82,26 @@ func addStatsRoutes(_ group: RouterGroup<StarkRequestContext>, _ services: Stark
         try await services.watchStats.overview(filter(request))
     }
 
+    /// One title's statistics: ?type=movie|show&title=…&year=…
+    group.get("stats/title") { request, _ -> StatsTitleDetail in
+        let query = request.uri.queryParameters
+        guard let title = query.get("title"), (1...300).contains(title.count) else { throw HTTPError(.badRequest) }
+        var scoped = filter(request)
+        switch query.get("type") {
+        case "movie": scoped.scope = .movie(title: title, year: query.get("year").flatMap { Int($0) })
+        case "show": scoped.scope = .show(title)
+        default: throw HTTPError(.badRequest)
+        }
+        return try await services.watchStats.title(scoped)
+    }
+
+    group.get("stats/people/{id}") { request, context -> StatsPersonDetail in
+        guard let id = context.parameters.get("id").flatMap({ Int($0) }) else { throw HTTPError(.badRequest) }
+        var scoped = filter(request)
+        scoped.scope = .person(id)
+        return try await services.watchStats.person(scoped)
+    }
+
     group.get("stats/people") { request, _ -> StatsPeople in
         try await services.watchStats.people(filter(request))
     }

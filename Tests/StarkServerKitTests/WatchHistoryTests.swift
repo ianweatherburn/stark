@@ -127,6 +127,34 @@ import StarkCore
         try await s.database.close()
     }
 
+    @Test func titleAndPersonPages() async throws {
+        let s = try await setup()
+        let now = Date()
+        await s.history.observe(server: plex, sessions: [session(server: "p", position: 100)], now: now.addingTimeInterval(-120))
+        await s.history.observe(server: silo, sessions: [session(server: "s", id: "x", user: "Wendy", userID: "u1", position: 0)], now: now.addingTimeInterval(-60))
+        let overview = try await s.stats.overview(StatsFilter(period: "week", server: "all", offsetMinutes: 0, now: now))
+        let show = try #require(overview.topShows.first)
+        #expect(show.type == "show")
+        #expect(overview.recent.first?.personID != nil && overview.recent.first?.type == "show")
+
+        var filter = StatsFilter(period: "week", server: "all", offsetMinutes: 0, now: now)
+        filter.scope = .show(show.title.uppercased())
+        let title = try await s.stats.title(filter)
+        #expect(title.stats.totals.plays == 2)
+        #expect(title.viewers.count == 1 && title.viewers.first?.plays == 2)
+        #expect(title.episodes.first?.count == 2)
+        filter.scope = .show("Not a show")
+        #expect(try await s.stats.title(filter).stats.totals.plays == 0)
+
+        let personID = try #require(overview.topUsers.first?.personID)
+        filter.scope = .person(personID)
+        let person = try await s.stats.person(filter)
+        #expect(person.stats.totals.plays == 2)
+        #expect(person.person.accounts.count == 2)
+        #expect(person.stats.recent.count == 2)
+        try await s.database.close()
+    }
+
     @Test func labels() {
         #expect(SiloClient.reasonLabel("audio_codec_unsupported") == "Audio codec unsupported")
         #expect(SiloClient.reasonLabel("hdr_tone_mapping") == "HDR tone mapping")

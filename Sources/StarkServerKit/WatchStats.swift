@@ -12,8 +12,17 @@ struct StatsFilter: Sendable {
         case server(String)
     }
 
+    /// One person or one title, for their own statistics page.
+    enum Scope: Sendable, Equatable {
+        case none
+        case person(Int)
+        case movie(title: String, year: Int?)
+        case show(String)
+    }
+
     var period: Period
     var servers: Servers
+    var scope: Scope = .none
     /// The browser's offset from UTC in seconds, so days and hours are the viewer's own.
     var offset: Int
     var now: Date = Date()
@@ -56,6 +65,19 @@ struct StatsFilter: Sendable {
         case .server(let id):
             parts.append("p.server_id = ?")
             binds.append(.text(id))
+        }
+        switch scope {
+        case .none: break
+        case .person(let id):
+            parts.append("p.account_id IN (SELECT id FROM watch_accounts WHERE person_id = ?)")
+            binds.append(.integer(id))
+        case .movie(let title, let year):
+            parts.append("p.media_type = 'movie' AND LOWER(p.title) = LOWER(?) AND COALESCE(p.year, -1) = ?")
+            binds.append(.text(title))
+            binds.append(.integer(year ?? -1))
+        case .show(let title):
+            parts.append("p.media_type = 'episode' AND LOWER(p.series_title) = LOWER(?)")
+            binds.append(.text(title))
         }
         return (parts.isEmpty ? "1 = 1" : parts.joined(separator: " AND "), binds)
     }
@@ -119,7 +141,10 @@ struct StatsCount: Codable, Sendable {
 }
 
 struct StatsTitle: Codable, Sendable {
+    /// "movie" or "show", with `title` and `year` naming the title's own page.
+    var type: String
     var title: String
+    var year: Int?
     var subtitle: String?
     var plays: Int
     var users: Int
@@ -137,9 +162,13 @@ struct StatsUser: Codable, Sendable {
 struct StatsPlay: Codable, Sendable {
     var id: Int
     var serverID: String
+    /// "movie" or "show" when the play links to a title page; `title` and `year` name it.
+    var type: String?
     var title: String
+    var year: Int?
     var subtitle: String?
     var user: String
+    var personID: Int?
     var player: String?
     var startedAt: Double
     var percent: Int?
@@ -211,6 +240,54 @@ struct StatsLibraries: ResponseCodable {
     var libraries: [StatsLibrary]
 }
 
+struct StatsViewer: Codable, Sendable {
+    var personID: Int?
+    var name: String
+    var plays: Int
+    var watchSeconds: Double
+    var lastPlayed: Double
+    /// Episodes finished for a show, or 1 when a movie was finished.
+    var finished: Int
+    /// The last episode played, "S1 E5".
+    var lastEpisode: String?
+}
+
+/// One title's own page: the overview's charts for its plays, who watched, and its episodes.
+struct StatsTitleDetail: ResponseCodable {
+    var type: String
+    var title: String
+    var year: Int?
+    var poster: String?
+    var stats: StatsOverview
+    var viewers: [StatsViewer]
+    /// Times someone finished something they had already finished.
+    var rewatches: Int
+    var episodes: [StatsCount]
+}
+
+struct StatsDevice: Codable, Sendable {
+    var name: String
+    var platform: String?
+    var serverKind: String
+    var plays: Int
+    var lastPlayed: Double
+}
+
+struct StatsAddress: Codable, Sendable {
+    var address: String
+    var location: String?
+    var plays: Int
+    var lastPlayed: Double
+}
+
+/// One person's own page.
+struct StatsPersonDetail: ResponseCodable {
+    var person: StatsPerson
+    var stats: StatsOverview
+    var deviceList: [StatsDevice]
+    var addresses: [StatsAddress]
+}
+
 /// Watch statistics, worked out from Stark's own history. Reads no media server.
 struct WatchStats: Sendable {
     let database: Database
@@ -270,7 +347,7 @@ struct WatchStats: Sendable {
 
         // Streams and bandwidth per minute, summed over the servers shown.
         let (minuteClause, minuteBinds) = filter.minutesClause
-        let minutes = try await database.query(
+        let minutes = filter.scope != .none ? [] : try await database.query(
             """
             SELECT minute, SUM(streams) AS streams, SUM(transcodes) AS transcodes, SUM(bandwidth_kbps) AS kbps, SUM(lan_kbps) AS lan,
                 SUM(wan_kbps) AS wan FROM stream_minutes WHERE \(minuteClause) GROUP BY minute ORDER BY minute
@@ -366,7 +443,7 @@ struct WatchStats: Sendable {
 
         let movieGroup = "p.media_type = 'movie' GROUP BY LOWER(p.title), p.year"
         let showGroup = "p.media_type = 'episode' AND p.series_title IS NOT NULL GROUP BY LOWER(p.series_title)"
-        func titles(_ group: String, title: String, order: String) async throws -> [StatsTitle] {
+        func titles(_ group: String, type: String, title: String, order: String) async throws -> [StatsTitle] {
             try await database.query(
                 """
                 SELECT \(title) AS title, MAX(p.year) AS year, COUNT(*) AS plays, COUNT(DISTINCT a.person_id) AS users,
@@ -375,25 +452,24 @@ struct WatchStats: Sendable {
                 """, binds
             ).compactMap { row in
                 guard let name = row.column("title")?.string, let server = row.column("server_id")?.string else { return nil }
+                let year = row.column("year")?.integer
                 return StatsTitle(
-                    title: name, subtitle: row.column("year")?.integer.map(String.init), plays: row.column("plays")?.integer ?? 0,
+                    type: type, title: name, year: year, subtitle: type == "movie" ? year.map(String.init) : nil, plays: row.column("plays")?.integer ?? 0,
                     users: row.column("users")?.integer ?? 0,
                     poster: Self.poster(serverID: server, kind: row.column("kind")?.string, image: row.column("poster")?.string, item: row.column("item")?.string),
                     serverID: server
                 )
             }
         }
-        let topMovies = try await titles(movieGroup, title: "MAX(p.title)", order: "plays DESC, users DESC")
-        let popularMovies = try await titles(movieGroup, title: "MAX(p.title)", order: "users DESC, plays DESC")
-        var topShows = try await titles(showGroup, title: "MAX(p.series_title)", order: "plays DESC, users DESC")
-        var popularShows = try await titles(showGroup, title: "MAX(p.series_title)", order: "users DESC, plays DESC")
-        for index in topShows.indices { topShows[index].subtitle = nil }
-        for index in popularShows.indices { popularShows[index].subtitle = nil }
+        let topMovies = try await titles(movieGroup, type: "movie", title: "MAX(p.title)", order: "plays DESC, users DESC, MAX(p.started_at) DESC")
+        let popularMovies = try await titles(movieGroup, type: "movie", title: "MAX(p.title)", order: "users DESC, plays DESC, MAX(p.started_at) DESC")
+        let topShows = try await titles(showGroup, type: "show", title: "MAX(p.series_title)", order: "plays DESC, users DESC, MAX(p.started_at) DESC")
+        let popularShows = try await titles(showGroup, type: "show", title: "MAX(p.series_title)", order: "users DESC, plays DESC, MAX(p.started_at) DESC")
 
         let topUsers = try await database.query(
             """
             SELECT a.person_id AS person, w.name AS name, COUNT(*) AS plays, COALESCE(SUM(p.watched_seconds), 0) AS watch
-            \(from) AND a.person_id IS NOT NULL GROUP BY a.person_id ORDER BY plays DESC LIMIT 10
+            \(from) AND a.person_id IS NOT NULL GROUP BY a.person_id ORDER BY plays DESC, watch DESC LIMIT 5
             """.replacingOccurrences(of: "LEFT JOIN watch_accounts a ON a.id = p.account_id", with: "LEFT JOIN watch_accounts a ON a.id = p.account_id LEFT JOIN watch_people w ON w.id = a.person_id"),
             binds
         ).compactMap { row -> StatsUser? in
@@ -406,9 +482,9 @@ struct WatchStats: Sendable {
             """
             SELECT p.id, p.server_id, p.server_kind, p.title, p.series_title, p.season, p.episode, p.media_type, p.year, w.name AS person,
                 p.user_name, p.player, p.product, p.platform, p.started_at, p.position_seconds, p.duration_seconds, p.completed, p.decision,
-                p.poster_image, p.item_id, p.status
+                p.poster_image, p.item_id, p.status, a.person_id
             FROM plays p LEFT JOIN watch_accounts a ON a.id = p.account_id LEFT JOIN watch_people w ON w.id = a.person_id
-            WHERE \(clause) ORDER BY p.started_at DESC LIMIT 12
+            WHERE \(clause) ORDER BY p.started_at DESC LIMIT \(filter.scope == .none ? 12 : 50)
             """, binds
         ).compactMap(Self.play)
 
@@ -507,6 +583,120 @@ struct WatchStats: Sendable {
         })
     }
 
+    func title(_ filter: StatsFilter) async throws -> StatsTitleDetail {
+        let (type, name, year): (String, String, Int?)
+        switch filter.scope {
+        case .movie(let title, let movieYear): (type, name, year) = ("movie", title, movieYear)
+        case .show(let title): (type, name, year) = ("show", title, nil)
+        default: throw HTTPError(.badRequest)
+        }
+        let stats = try await overview(filter)
+        let (clause, binds) = filter.playsClause
+        let from = "FROM plays p LEFT JOIN watch_accounts a ON a.id = p.account_id LEFT JOIN watch_people w ON w.id = a.person_id WHERE \(clause)"
+        // The title as the server names it, and its newest poster.
+        let named = try await database.query(
+            "SELECT \(type == "show" ? "p.series_title" : "p.title") AS name, p.server_id, p.server_kind, p.poster_image, p.item_id \(from) ORDER BY p.started_at DESC LIMIT 1",
+            binds
+        ).first
+        let item = named?.column("item_id")?.string
+        let poster = named.flatMap { row in
+            row.column("server_id")?.string.flatMap { server in
+                Self.poster(serverID: server, kind: row.column("server_kind")?.string, image: row.column("poster_image")?.string,
+                            item: type == "show" ? nil : item)
+            }
+        }
+        // A show's Silo poster is the series' own, which Stark doesn't keep; use the newest episode's.
+        let showPoster = type == "show" && poster == nil ? stats.recent.first(where: { $0.poster != nil })?.poster : nil
+
+        let episodeKey = "COALESCE(p.item_id, p.season || 'x' || p.episode, LOWER(p.title))"
+        let viewers = try await database.query(
+            """
+            SELECT a.person_id AS person, COALESCE(MAX(w.name), MAX(p.user_name)) AS name, COUNT(*) AS plays,
+                COALESCE(SUM(p.watched_seconds), 0) AS watch, MAX(p.started_at) AS last,
+                COUNT(DISTINCT CASE WHEN p.completed = 1 THEN \(episodeKey) END) AS finished
+            \(from) GROUP BY COALESCE(a.person_id, -p.id) ORDER BY plays DESC, last DESC LIMIT 50
+            """, binds
+        ).map { row in
+            StatsViewer(
+                personID: row.column("person")?.integer, name: row.column("name")?.string ?? "Unknown user",
+                plays: row.column("plays")?.integer ?? 0, watchSeconds: row.column("watch")?.double ?? 0,
+                lastPlayed: (row.column("last")?.double ?? 0) * 1000, finished: row.column("finished")?.integer ?? 0
+            )
+        }
+        var lastEpisode: [Int: String] = [:]
+        if type == "show" {
+            for row in try await database.query(
+                """
+                SELECT person, season, episode FROM (SELECT a.person_id AS person, p.season, p.episode,
+                    ROW_NUMBER() OVER (PARTITION BY a.person_id ORDER BY p.started_at DESC) AS rank
+                \(from) AND a.person_id IS NOT NULL AND p.season IS NOT NULL AND p.episode IS NOT NULL) WHERE rank = 1
+                """, binds
+            ) {
+                guard let person = row.column("person")?.integer, let season = row.column("season")?.integer,
+                      let episode = row.column("episode")?.integer else { continue }
+                lastEpisode[person] = "S\(season) E\(episode)"
+            }
+        }
+        let rewatches = try await database.query(
+            """
+            SELECT COALESCE(SUM(times - 1), 0) AS rewatches FROM (SELECT COUNT(*) AS times \(from) AND p.completed = 1
+                GROUP BY COALESCE(a.person_id, -p.id), \(episodeKey))
+            """, binds
+        ).first?.column("rewatches")?.integer ?? 0
+        let episodes = type != "show" ? [] : try await database.query(
+            """
+            SELECT 'S' || p.season || ' E' || p.episode || COALESCE(' · ' || MAX(p.title), '') AS name, COUNT(*) AS count
+            \(from) AND p.season IS NOT NULL AND p.episode IS NOT NULL GROUP BY p.season, p.episode
+            ORDER BY count DESC, p.season, p.episode LIMIT 10
+            """, binds
+        ).compactMap { row -> StatsCount? in
+            guard let name = row.column("name")?.string else { return nil }
+            return StatsCount(name: name, count: row.column("count")?.integer ?? 0)
+        }
+        return StatsTitleDetail(
+            type: type, title: named?.column("name")?.string ?? name, year: year, poster: poster ?? showPoster, stats: stats,
+            viewers: viewers.map { viewer in
+                var viewer = viewer
+                viewer.lastEpisode = viewer.personID.flatMap { lastEpisode[$0] }
+                return viewer
+            },
+            rewatches: rewatches, episodes: episodes
+        )
+    }
+
+    func person(_ filter: StatsFilter) async throws -> StatsPersonDetail {
+        guard case .person(let id) = filter.scope else { throw HTTPError(.badRequest) }
+        var everyone = filter
+        everyone.scope = .none
+        guard var person = try await people(everyone).people.first(where: { $0.id == id }) else { throw HTTPError(.notFound) }
+        let stats = try await overview(filter)
+        person.plays = stats.totals.plays
+        person.watchSeconds = stats.totals.watchSeconds
+        let (clause, binds) = filter.playsClause
+        let deviceList = try await database.query(
+            """
+            SELECT COALESCE(p.player, p.product) AS name, MAX(COALESCE(p.platform, p.product)) AS platform, MAX(p.server_kind) AS kind,
+                COUNT(*) AS plays, MAX(p.started_at) AS last
+            FROM plays p WHERE \(clause) AND COALESCE(p.player, p.product) IS NOT NULL GROUP BY 1 ORDER BY last DESC LIMIT 20
+            """, binds
+        ).compactMap { row -> StatsDevice? in
+            guard let name = row.column("name")?.string else { return nil }
+            return StatsDevice(name: name, platform: row.column("platform")?.string, serverKind: row.column("kind")?.string ?? "",
+                               plays: row.column("plays")?.integer ?? 0, lastPlayed: (row.column("last")?.double ?? 0) * 1000)
+        }
+        let addresses = try await database.query(
+            """
+            SELECT p.address AS address, MAX(p.location) AS location, COUNT(*) AS plays, MAX(p.started_at) AS last
+            FROM plays p WHERE \(clause) AND p.address IS NOT NULL AND p.address != '' GROUP BY 1 ORDER BY last DESC LIMIT 20
+            """, binds
+        ).compactMap { row -> StatsAddress? in
+            guard let address = row.column("address")?.string else { return nil }
+            return StatsAddress(address: address, location: row.column("location")?.string, plays: row.column("plays")?.integer ?? 0,
+                                lastPlayed: (row.column("last")?.double ?? 0) * 1000)
+        }
+        return StatsPersonDetail(person: person, stats: stats, deviceList: deviceList, addresses: addresses)
+    }
+
     private func counts(_ sql: String, _ binds: [SQLiteData]) async throws -> [StatsCount] {
         try await database.query(sql, binds).compactMap { row in
             guard let name = row.column("name")?.string else { return nil }
@@ -542,9 +732,12 @@ struct WatchStats: Sendable {
         } else if row.column("completed")?.integer == 1 {
             percent = 100
         }
+        let mediaType = row.column("media_type")?.string
+        let type: String? = isEpisode ? (series == nil ? nil : "show") : mediaType == "movie" ? "movie" : nil
         return StatsPlay(
-            id: id, serverID: server, title: shown, subtitle: subtitle?.isEmpty == true ? nil : subtitle,
-            user: row.column("person")?.string ?? row.column("user_name")?.string ?? "Unknown user",
+            id: id, serverID: server, type: type, title: shown, year: isEpisode ? nil : row.column("year")?.integer,
+            subtitle: subtitle?.isEmpty == true ? nil : subtitle,
+            user: row.column("person")?.string ?? row.column("user_name")?.string ?? "Unknown user", personID: row.column("person_id")?.integer,
             player: row.column("platform")?.string ?? row.column("product")?.string ?? row.column("player")?.string,
             startedAt: started * 1000, percent: percent, decision: row.column("decision")?.string,
             poster: poster(serverID: server, kind: row.column("server_kind")?.string, image: row.column("poster_image")?.string, item: row.column("item_id")?.string),

@@ -27,6 +27,12 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
   play by device, resolution changes, bandwidth, top platforms, most watched and most popular
   movies and shows, most active users and recently watched. Overview, Users and Libraries views,
   for a week, month, year or all time, and for all servers, Plex or Silo.
+- Watch stats pages for each title and each user. Every movie and show in the top 5 lists, in
+  Recently watched and in Users opens its own page: plays, watch time, viewers, rewatches, who
+  watched and how far they got, plays over time, most watched episodes, stream quality and every
+  play. A user's page has their accounts, charts, platforms, most watched shows and movies, devices,
+  IP addresses and recent plays. Most active users shows the top 5, and the period and servers you
+  picked carry over to these pages and back.
 - Stark keeps its own play history, forever: it records every play as it happens, imports Silo's
   full playback history and Plex's finished views, and links a person's Plex and Silo accounts by
   email or name. Accounts can be linked, unlinked and renamed on the Users view.

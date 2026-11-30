@@ -1,7 +1,8 @@
 import { useState, type ReactNode } from "react";
+import { Link, useSearchParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Film, Link2, Pencil, Unlink } from "lucide-react";
-import { api, type ServerStatus, type StatsCount, type StatsPeriod, type StatsPerson, type StatsTitle } from "../lib/api";
+import { api, type ServerStatus, type StatsCount, type StatsOverview, type StatsPeriod, type StatsPerson, type StatsPlay, type StatsTitle, type StatsTitleType } from "../lib/api";
 import { useServers } from "../lib/hooks";
 import { ErrorText } from "../components/Form";
 import { KindMark } from "../components/ServerBits";
@@ -14,14 +15,14 @@ const views: { value: View; label: string }[] = [
   { value: "users", label: "Users" },
   { value: "libraries", label: "Libraries" },
 ];
-const periods: { value: StatsPeriod; label: string }[] = [
+export const periods: { value: StatsPeriod; label: string }[] = [
   { value: "week", label: "Week" },
   { value: "month", label: "Month" },
   { value: "year", label: "Year" },
   { value: "all", label: "All" },
 ];
 
-const colors = {
+export const colors = {
   plays: "var(--series-1)",
   watch: "var(--chart-cpu-silo)",
   streams: "var(--chart-net-wan)",
@@ -42,21 +43,21 @@ export function duration(seconds: number): string {
   return `${Math.floor(hours / 24)}d ${hours % 24}h`;
 }
 
-function hoursLabel(hours: number): string {
+export function hoursLabel(hours: number): string {
   return hours >= 10 || Number.isInteger(hours) ? `${Math.round(hours)}h` : `${hours.toFixed(1)}h`;
 }
 
-function bits(value: number): string {
+export function bits(value: number): string {
   if (value >= 1e9) return `${(value / 1e9).toFixed(1)} Gbps`;
   if (value >= 1e6) return `${(value / 1e6).toFixed(value >= 1e7 ? 0 : 1)} Mbps`;
   if (value >= 1e3) return `${Math.round(value / 1e3)} kbps`;
   return `${Math.round(value)} bps`;
 }
 
-const whenFormat = (ms: number) =>
+export const whenFormat = (ms: number) =>
   new Date(ms).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 
-function Segmented<T extends string>({ value, options, onChange, label }: { value: T; options: { value: T; label: string }[]; onChange: (value: T) => void; label: string }) {
+export function Segmented<T extends string>({ value, options, onChange, label }: { value: T; options: { value: T; label: string }[]; onChange: (value: T) => void; label: string }) {
   return (
     <div className="inline-flex rounded-lg border border-slate-300 p-0.5 text-sm dark:border-slate-700" role="group" aria-label={label}>
       {options.map((option) => (
@@ -75,25 +76,75 @@ function Segmented<T extends string>({ value, options, onChange, label }: { valu
   );
 }
 
-/// Watch statistics for all servers, or for Plex or Silo, worked out from Stark's own history.
-export function WatchStatsView() {
+/// The period and servers a stats page shows, kept in the address so Back and links keep them.
+export function useStatsFilters() {
+  const [params, setParams] = useSearchParams();
+  const period = (periods.some((p) => p.value === params.get("period")) ? params.get("period") : "week") as StatsPeriod;
+  const server = params.get("server") || "all";
+  const set = (key: string, value: string, fallback: string) =>
+    setParams((current) => {
+      const next = new URLSearchParams(current);
+      if (value === fallback) next.delete(key);
+      else next.set(key, value);
+      return next;
+    }, { replace: true });
+  return {
+    period,
+    server,
+    params,
+    setPeriod: (value: StatsPeriod) => set("period", value, "week"),
+    setServer: (value: string) => set("server", value, "all"),
+    set,
+  };
+}
+
+export function useServerOptions() {
   const servers = useServers();
   const list = servers.data?.servers ?? [];
-  const [view, setView] = useState<View>("overview");
-  const [period, setPeriod] = useState<StatsPeriod>("week");
-  const [server, setServer] = useState("all");
   const kinds = new Set(list.map((s) => s.kind));
-  const serverOptions = [
+  const options = [
     { value: "all", label: "All" },
     ...(kinds.has("silo") ? [{ value: "silo", label: "Silo" }] : []),
     ...(kinds.has("plex") ? [{ value: "plex", label: "Plex" }] : []),
   ];
-  const byID = new Map(list.map((s) => [s.id, s]));
+  return { options, byID: new Map(list.map((s) => [s.id, s])) };
+}
+
+/// Spaces as %20, not "+", so a title reads back exactly as it was written.
+function queryString(values: Record<string, string | undefined>) {
+  return Object.entries(values)
+    .filter((entry): entry is [string, string] => entry[1] !== undefined)
+    .map(([key, value]) => `${key}=${encodeURIComponent(value)}`)
+    .join("&");
+}
+
+function filterValues(period: StatsPeriod, server: string) {
+  return { period: period !== "week" ? period : undefined, server: server !== "all" ? server : undefined };
+}
+
+/// A title's own statistics page.
+export function titleHref(type: StatsTitleType, title: string, year: number | undefined, period: StatsPeriod, server: string) {
+  return `/monitor/stats/title?${queryString({ ...filterValues(period, server), type, title, year: year !== undefined ? String(year) : undefined })}`;
+}
+
+/// A person's own statistics page.
+export function personHref(id: number, period: StatsPeriod, server: string) {
+  const query = queryString(filterValues(period, server));
+  return `/monitor/stats/user/${id}${query ? `?${query}` : ""}`;
+}
+
+export const linkClass = "underline decoration-slate-300 underline-offset-2 hover:text-sky-700 hover:decoration-sky-500 dark:decoration-slate-600 dark:hover:text-sky-300";
+
+/// Watch statistics for all servers, or for Plex or Silo, worked out from Stark's own history.
+export function WatchStatsView() {
+  const { period, server, params, setPeriod, setServer, set } = useStatsFilters();
+  const view = (views.some((v) => v.value === params.get("view")) ? params.get("view") : "overview") as View;
+  const { options: serverOptions, byID } = useServerOptions();
 
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
-        <Segmented value={view} options={views} onChange={setView} label="Statistics shown" />
+        <Segmented value={view} options={views} onChange={(value) => set("view", value, "overview")} label="Statistics shown" />
         <Segmented value={period} options={periods} onChange={setPeriod} label="Time period" />
         {serverOptions.length > 2 && <Segmented value={server} options={serverOptions} onChange={setServer} label="Servers" />}
       </div>
@@ -104,7 +155,7 @@ export function WatchStatsView() {
   );
 }
 
-function Tile({ label, value }: { label: string; value: string }) {
+export function Tile({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
       <p className="text-2xl font-semibold tabular-nums">{value}</p>
@@ -113,7 +164,7 @@ function Tile({ label, value }: { label: string; value: string }) {
   );
 }
 
-function Poster({ src, title }: { src?: string; title: string }) {
+export function Poster({ src, title }: { src?: string; title: string }) {
   const [failed, setFailed] = useState(false);
   if (!src || failed) {
     return (
@@ -125,20 +176,23 @@ function Poster({ src, title }: { src?: string; title: string }) {
   return <img src={src} alt={`Poster for ${title}`} loading="lazy" onError={() => setFailed(true)} className="aspect-[2/3] w-full rounded-md object-cover" />;
 }
 
-function TopTitles({ title, items, metric }: { title: string; items: StatsTitle[]; metric: "plays" | "users" }) {
+/// The top five titles, with the first one's poster. Each title opens its own statistics.
+export function TopTitles({ title, items, metric, period, server }: { title: string; items: StatsTitle[]; metric: "plays" | "users"; period: StatsPeriod; server: string }) {
   return (
     <ChartCard title={title} action={<span className="text-xs text-slate-500">{metric === "plays" ? "Plays" : "Users"}</span>}>
       {items.length === 0 ? (
         <p className="text-sm text-slate-500">Nothing yet</p>
       ) : (
         <div className="grid grid-cols-[4.5rem_1fr] gap-4">
-          <Poster src={items[0].poster} title={items[0].title} />
+          <Link to={titleHref(items[0].type, items[0].title, items[0].year, period, server)} tabIndex={-1} aria-hidden="true">
+            <Poster src={items[0].poster} title={items[0].title} />
+          </Link>
           <ol className="min-w-0 space-y-1.5 text-sm">
             {items.map((item, index) => (
-              <li key={`${item.title}-${item.subtitle ?? ""}`} className="flex items-baseline gap-2">
+              <li key={`${item.title}-${item.year ?? ""}`} className={`flex items-baseline gap-2 ${index === 0 ? "text-base" : ""}`}>
                 <span className="w-4 shrink-0 text-xs tabular-nums text-slate-500">{index + 1}</span>
                 <span className={`min-w-0 flex-1 truncate ${index === 0 ? "font-semibold" : ""}`} title={item.title}>
-                  {item.title}
+                  <Link to={titleHref(item.type, item.title, item.year, period, server)} className={linkClass}>{item.title}</Link>
                   {item.subtitle && <span className="text-slate-500"> ({item.subtitle})</span>}
                 </span>
                 <span className={`tabular-nums ${index === 0 ? "font-semibold text-sky-700 dark:text-sky-300" : "text-slate-600 dark:text-slate-400"}`}>
@@ -155,7 +209,7 @@ function TopTitles({ title, items, metric }: { title: string; items: StatsTitle[
 
 const decisionLabel: Record<string, string> = { directPlay: "Direct play", directStream: "Direct stream", transcode: "Transcode" };
 
-function DecisionBadge({ decision }: { decision?: string }) {
+export function DecisionBadge({ decision }: { decision?: string }) {
   if (!decision || !decisionLabel[decision]) return null;
   const tone =
     decision === "transcode"
@@ -166,7 +220,7 @@ function DecisionBadge({ decision }: { decision?: string }) {
   return <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${tone}`}>{decisionLabel[decision]}</span>;
 }
 
-function Quality({ counts }: { counts: StatsCount[] }) {
+export function Quality({ counts }: { counts: StatsCount[] }) {
   const total = counts.reduce((sum, c) => sum + c.count, 0);
   const parts = [
     { key: "directPlay", label: "Direct play", color: colors.directPlay },
@@ -193,15 +247,20 @@ function Quality({ counts }: { counts: StatsCount[] }) {
   );
 }
 
+export function bucketLabels(data: StatsOverview) {
+  return data.buckets.map((bucket) =>
+    new Date(bucket.start).toLocaleDateString([], data.monthly ? { month: "short", year: "2-digit" } : { day: "numeric", month: "short" }),
+  );
+}
+
+export const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
+
 function Overview({ period, server, servers }: { period: StatsPeriod; server: string; servers: Map<string, ServerStatus> }) {
   const query = useQuery({ queryKey: ["stats", "overview", period, server], queryFn: () => api.statsOverview(period, server), refetchInterval: 60_000 });
   const data = query.data;
   if (query.error) return <ErrorText error={query.error} />;
   if (!data) return <p className="text-sm text-slate-500">Loading statistics…</p>;
-  const labels = data.buckets.map((bucket) =>
-    new Date(bucket.start).toLocaleDateString([], data.monthly ? { month: "short", year: "2-digit" } : { day: "numeric", month: "short" }),
-  );
-  const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
+  const labels = bucketLabels(data);
   const plexSince = [...servers.values()]
     .filter((s) => s.kind === "plex" && (server === "all" || server === "plex" || server === s.id))
     .map((s) => data.recordingSince[s.id])
@@ -282,10 +341,10 @@ function Overview({ period, server, servers }: { period: StatsPeriod; server: st
         <ChartCard title="Top platforms">
           <RankedBars items={data.platforms} color={colors.plays} unit="play" empty="No plays in this period." />
         </ChartCard>
-        <TopTitles title="Most watched movies" items={data.topMovies} metric="plays" />
-        <TopTitles title="Most popular movies" items={data.popularMovies} metric="users" />
-        <TopTitles title="Most watched shows" items={data.topShows} metric="plays" />
-        <TopTitles title="Most popular shows" items={data.popularShows} metric="users" />
+        <TopTitles title="Most watched movies" items={data.topMovies} metric="plays" period={period} server={server} />
+        <TopTitles title="Most popular movies" items={data.popularMovies} metric="users" period={period} server={server} />
+        <TopTitles title="Most watched shows" items={data.topShows} metric="plays" period={period} server={server} />
+        <TopTitles title="Most popular shows" items={data.popularShows} metric="users" period={period} server={server} />
         <ChartCard title="Most active users" action={<span className="text-xs text-slate-500">Plays</span>}>
           {data.topUsers.length === 0 ? (
             <p className="text-sm text-slate-500">Nothing yet</p>
@@ -294,7 +353,9 @@ function Overview({ period, server, servers }: { period: StatsPeriod; server: st
               {data.topUsers.map((user, index) => (
                 <li key={user.personID} className="flex items-baseline gap-2">
                   <span className="w-4 shrink-0 text-xs tabular-nums text-slate-500">{index + 1}</span>
-                  <span className={`min-w-0 flex-1 truncate ${index === 0 ? "font-semibold" : ""}`}>{user.name}</span>
+                  <span className={`min-w-0 flex-1 truncate ${index === 0 ? "text-base font-semibold" : ""}`}>
+                    <Link to={personHref(user.personID, period, server)} className={linkClass}>{user.name}</Link>
+                  </span>
                   <span className="text-xs tabular-nums text-slate-500">{duration(user.watchSeconds)}</span>
                   <span className={`w-8 text-right tabular-nums ${index === 0 ? "font-semibold text-sky-700 dark:text-sky-300" : "text-slate-600 dark:text-slate-400"}`}>{user.plays}</span>
                 </li>
@@ -304,32 +365,49 @@ function Overview({ period, server, servers }: { period: StatsPeriod; server: st
         </ChartCard>
       </div>
       <ChartCard title="Recently watched">
-        {data.recent.length === 0 ? (
-          <p className="text-sm text-slate-500">Nothing yet</p>
-        ) : (
-          <ul className="divide-y divide-slate-100 dark:divide-slate-800">
-            {data.recent.map((play) => (
-              <li key={play.id} className="flex items-center gap-3 py-2">
-                <span className="w-10 shrink-0"><Poster src={play.poster} title={play.title} /></span>
-                <div className="min-w-0 flex-1">
-                  <p className="truncate font-medium">{play.title}</p>
-                  <p className="truncate text-xs text-slate-500">{[play.subtitle, play.user, play.player, whenFormat(play.startedAt)].filter(Boolean).join(" · ")}</p>
-                </div>
-                <div className="flex shrink-0 flex-col items-end gap-1">
-                  <span className="text-xs tabular-nums text-slate-600 dark:text-slate-400">
-                    {play.active ? "Playing" : play.percent !== undefined ? `${play.percent}%` : ""}
-                  </span>
-                  <DecisionBadge decision={play.decision} />
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
+        <PlayList plays={data.recent} period={period} server={server} />
       </ChartCard>
       <p className="text-xs text-slate-500">
         Stark records every play as it happens, imports each server's own history, and keeps it all. Opening this page doesn't ask Plex or Silo for anything.
       </p>
     </div>
+  );
+}
+
+/// Plays with poster, a link to the title and to the person, how far they got and how it played.
+export function PlayList({ plays, period, server, showUser = true }: { plays: StatsPlay[]; period: StatsPeriod; server: string; showUser?: boolean }) {
+  if (plays.length === 0) return <p className="text-sm text-slate-500">Nothing yet</p>;
+  return (
+    <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+      {plays.map((play) => {
+        const href = play.type ? titleHref(play.type, play.title, play.year, period, server) : undefined;
+        return (
+          <li key={play.id} className="flex items-center gap-3 py-2">
+            <span className="w-11 shrink-0">
+              {href ? (
+                <Link to={href} tabIndex={-1} aria-hidden="true"><Poster src={play.poster} title={play.title} /></Link>
+              ) : (
+                <Poster src={play.poster} title={play.title} />
+              )}
+            </span>
+            <div className="min-w-0 flex-1 text-sm">
+              <p className="truncate font-semibold">{href ? <Link to={href} className={linkClass}>{play.title}</Link> : play.title}</p>
+              {play.subtitle && <p className="truncate">{play.subtitle}</p>}
+              <p className="truncate text-xs text-slate-500">
+                {showUser && (play.personID !== undefined ? <Link to={personHref(play.personID, period, server)} className={linkClass}>{play.user}</Link> : play.user)}
+                {[showUser ? "" : undefined, play.player, whenFormat(play.startedAt)].filter((part) => part !== undefined).join(" · ")}
+              </p>
+            </div>
+            <div className="flex shrink-0 flex-col items-end gap-1">
+              <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                {play.active ? "Watching" : play.percent !== undefined ? `${play.percent}%` : "Unknown"}
+              </span>
+              <DecisionBadge decision={play.decision} />
+            </div>
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 
@@ -386,7 +464,9 @@ function Users({ period, server, servers }: { period: StatsPeriod; server: strin
                 </form>
               ) : (
                 <div className="flex min-w-0 items-center gap-1">
-                  <h3 className="truncate text-base font-semibold">{person.name}</h3>
+                  <h3 className="truncate text-base font-semibold">
+                    <Link to={personHref(person.id, period, server)} className={linkClass}>{person.name}</Link>
+                  </h3>
                   <button
                     onClick={() => {
                       setEditing(person.id);

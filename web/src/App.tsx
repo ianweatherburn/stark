@@ -3,6 +3,7 @@ import { Navigate, Route, Routes, useLocation } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "./lib/api";
 import { Layout } from "./components/Layout";
+import { PersonStatsPage, TitleStatsPage } from "./pages/StatsDetail";
 import { SetupPage } from "./pages/Setup";
 import { LoginPage } from "./pages/Login";
 import { ServersPage } from "./pages/Servers";
@@ -48,6 +49,8 @@ export function App() {
       >
         <Route index element={<NowPlayingPage />} />
         <Route path="monitor" element={<MonitorPage />} />
+        <Route path="monitor/stats/title" element={<TitleStatsPage />} />
+        <Route path="monitor/stats/user/:id" element={<PersonStatsPage />} />
         <Route path="logs" element={<LogsPage />} />
         <Route path="servers" element={<ServersPage />} />
         <Route path="events" element={<Navigate to="/logs" replace />} />
