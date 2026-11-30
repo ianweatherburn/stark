@@ -180,6 +180,21 @@ actor RealtimeHub {
 
     /// Keep each connection open whether or not anyone is looking (watch statistics need it).
     var alwaysOn = true
+    /// Servers whose last attempt was refused, and those already reported in the log.
+    private(set) var refused: Set<String> = []
+    private var refusedReported: Set<String> = []
+
+    /// True while the server's live connection is refused.
+    func isRefused(_ serverID: String) -> Bool { refused.contains(serverID) }
+
+    /// Tries again at once, for example after a new key.
+    func retry(_ serverID: String) {
+        pausedUntil[serverID] = nil
+        refused.remove(serverID)
+        refusedReported.remove(serverID)
+        tasks[serverID]?.cancel()
+        tasks[serverID] = nil
+    }
 
     func tick(now: Date = Date()) async {
         let activityWanted = await activity.wantsFrequentUpdates()
@@ -250,7 +265,12 @@ actor RealtimeHub {
                 return try await connectSilo(silo, status: status)
             }
         } catch ServerClientError.forbidden {
-            logger.notice("\(status.name) refused Stark's live connection; Now Playing keeps checking by polling.")
+            // Said once; Stark tries again every 30 minutes without repeating it.
+            if refusedReported.insert(serverID).inserted {
+                let hint = status.kind == .silo ? " Add a live events key with the admin:monitor:read scope on Stark's Servers page." : ""
+                logger.notice("\(status.name) refused Stark's live connection; Now Playing keeps checking by polling.\(hint)")
+            }
+            refused.insert(serverID)
             return .refused
         } catch {
             logger.debug("Live connection to \(status.name) failed: \(error)")
@@ -284,7 +304,8 @@ actor RealtimeHub {
 
     private func connectSilo(_ silo: SiloClient, status: ServerStatus) async throws -> Outcome {
         let id = status.id
-        let ticket = try await silo.eventsTicket()
+        guard let connection = status.activeConnection else { return .dropped }
+        let ticket = try await servers.siloEventsTicket(serverID: id, connection: connection)
         var headers = HTTPFields()
         headers[.secWebSocketProtocol] = "silo.events.v2, silo.ticket.\(ticket)"
         let configuration = WebSocketClientConfiguration(maxFrameSize: 1 << 20, additionalHeaders: headers, autoPing: .enabled(timePeriod: .seconds(30)))
@@ -309,6 +330,8 @@ actor RealtimeHub {
     }
 
     private func connected(_ serverID: String, kind: ServerKind) async {
+        refused.remove(serverID)
+        refusedReported.remove(serverID)
         plexStates[serverID] = nil
         await activity.setLive(serverID, true)
         if kind == .plex { await logs.setPlexLive(serverID, true) }

@@ -9,6 +9,17 @@ struct LinkAccountRequest: Decodable {
     var personId: Int?
 }
 
+struct EventsKeyRequest: Decodable {
+    /// Empty or nil removes the key.
+    var apiKey: String?
+}
+
+struct LiveConnectionResponse: ResponseCodable {
+    var live: Bool
+    var refused: Bool
+    var eventsKeySet: Bool
+}
+
 struct RenamePersonRequest: Decodable {
     var name: String
 }
@@ -39,6 +50,32 @@ func addStatsRoutes(_ group: RouterGroup<StarkRequestContext>, _ services: Stark
             period: query.get("period"), server: query.get("server"),
             offsetMinutes: query.get("tz").flatMap { Int($0) }
         )
+    }
+
+    /// Whether Stark has a live connection to a server, and for Silo whether a live events key is set.
+    group.get("servers/{id}/live") { _, context -> LiveConnectionResponse in
+        let id = try context.parameters.require("id")
+        return LiveConnectionResponse(
+            live: await services.activity.live.contains(id), refused: await services.realtime.isRefused(id),
+            eventsKeySet: (try? await services.servers.hasSiloEventsKey(serverID: id)) ?? false
+        )
+    }
+
+    group.put("servers/{id}/silo/events-key") { request, context -> Response in
+        let id = try context.parameters.require("id")
+        let body = try await request.decode(as: EventsKeyRequest.self, context: context)
+        let key = body.apiKey?.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard (key?.count ?? 0) <= 500 else { throw HTTPError(.badRequest) }
+        do {
+            try await services.servers.setSiloEventsKey(
+                serverID: id, key: key?.isEmpty == false ? key : nil, connection: await services.board.statuses[id]?.activeConnection
+            )
+        } catch ServerClientError.notFound {
+            throw HTTPError(.notFound)
+        }
+        await services.realtime.retry(id)
+        await services.audit.record(key?.isEmpty == false ? "silo.events_key.set" : "silo.events_key.removed", detail: id, ip: context.clientIP)
+        return Response(status: .noContent)
     }
 
     group.get("stats/overview") { request, _ -> StatsOverview in

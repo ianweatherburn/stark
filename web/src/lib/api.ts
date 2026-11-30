@@ -454,6 +454,10 @@ export const api = {
   logs: (serverId: string, after?: string) =>
     request<LogReport>("GET", `/api/servers/${encodeURIComponent(serverId)}/logs${after ? `?after=${encodeURIComponent(after)}` : ""}`),
   logArchiveUrl: (serverId: string) => `/api/servers/${encodeURIComponent(serverId)}/logs/archive`,
+  liveConnection: (serverId: string) =>
+    request<{ live: boolean; refused: boolean; eventsKeySet: boolean }>("GET", `/api/servers/${encodeURIComponent(serverId)}/live`),
+  setSiloEventsKey: (serverId: string, apiKey: string | null) =>
+    request<void>("PUT", `/api/servers/${encodeURIComponent(serverId)}/silo/events-key`, { apiKey }),
   statsOverview: (period: StatsPeriod, server: StatsServers) => request<StatsOverview>("GET", `/api/stats/overview?${statsQuery(period, server)}`),
   statsPeople: (period: StatsPeriod, server: StatsServers) => request<{ people: StatsPerson[] }>("GET", `/api/stats/people?${statsQuery(period, server)}`),
   statsLibraries: (period: StatsPeriod, server: StatsServers) =>

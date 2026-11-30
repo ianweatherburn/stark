@@ -30,6 +30,9 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
 - Stark keeps its own play history, forever: it records every play as it happens, imports Silo's
   full playback history and Plex's finished views, and links a person's Plex and Silo accounts by
   email or name. Accounts can be linked, unlinked and renamed on the Users view.
+- An optional live events key for Silo on the Servers page. Silo opens its live connection only for
+  a key with the admin:monitor:read scope, not for Stark's full-access key. Each server card says
+  whether the live connection is open.
 - A badge on Now Playing in the menu and the phone tab bar shows how many streams are playing on
   all your servers.
 - Pause, resume and send a message to a Silo stream from its Stream details.
@@ -43,6 +46,7 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
 - Now Playing asks each server far less often while a live connection is open: on each change, and
   otherwise every 30 seconds while something plays and every 60 seconds when nothing does. The
   progress bar moves every second between checks.
+- A refused live connection is logged once instead of every 30 minutes.
 - The Plex websocket and Silo events socket now stay open all the time, so every play is recorded
   for watch statistics. Both are idle connections that cost the servers almost nothing.
 - Menu order is now Now Playing, Monitor, Logs, Servers, Settings, About. The Events page moved to

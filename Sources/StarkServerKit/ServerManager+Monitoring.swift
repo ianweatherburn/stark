@@ -77,3 +77,37 @@ extension ServerManager {
         return try secrets.open(json: PlexCredential.self, from: server.credentialSealed).accountToken
     }
 }
+
+extension ServerManager {
+    /// A ticket for Silo's events socket, from the live events key when one is set.
+    func siloEventsTicket(serverID: String, connection: ServerConnection) async throws -> String {
+        guard let server = try await server(id: serverID), server.kind == .silo else { throw ServerClientError.notFound }
+        let credential = try secrets.open(json: SiloCredential.self, from: server.credentialSealed)
+        return try await SiloClient(transport: transport, baseURL: connection.url, apiKey: credential.eventsKey ?? credential.apiKey).eventsTicket()
+    }
+
+    func hasSiloEventsKey(serverID: String) async throws -> Bool {
+        guard let server = try await server(id: serverID), server.kind == .silo else { return false }
+        return try secrets.open(json: SiloCredential.self, from: server.credentialSealed).eventsKey != nil
+    }
+
+    /// Sets the live events key after checking Silo gives it a socket ticket, or removes it.
+    func setSiloEventsKey(serverID: String, key: String?, connection: ServerConnection?) async throws {
+        guard let server = try await server(id: serverID), server.kind == .silo else { throw ServerClientError.notFound }
+        var credential = try secrets.open(json: SiloCredential.self, from: server.credentialSealed)
+        if let key {
+            guard let connection else { throw UserFacingError(status: 503, message: "Stark can't reach Silo right now, so it can't check the key.") }
+            do {
+                _ = try await SiloClient(transport: transport, baseURL: connection.url, apiKey: key).eventsTicket()
+            } catch ServerClientError.unauthorized {
+                throw UserFacingError(status: 400, message: "Silo rejected this key. Create it again and paste it exactly.")
+            } catch ServerClientError.forbidden {
+                throw UserFacingError(status: 400, message: "Silo won't open a live connection for this key. Give it the admin:monitor:read scope.")
+            }
+        }
+        credential.eventsKey = key
+        try await database.query(
+            "UPDATE servers SET credential_sealed = ? WHERE id = ?", [.text(try secrets.seal(json: credential)), .text(serverID)]
+        )
+    }
+}

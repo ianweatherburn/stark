@@ -153,11 +153,16 @@ can read the admin routes and the logs before saving it, and tells you what's mi
 
 You can revoke the key in Silo at any time; Stark then shows the server as needing sign-in.
 
-Stark also opens Silo's live events socket with this key, so Now Playing hears about streams
-starting, pausing, resuming and stopping as they happen. Silo allows that socket for keys that hold
-the `admin:monitor:read` scope. If Silo refuses it for your key, Stark logs "refused Stark's live
-connection", keeps checking Now Playing by polling as before, and tries the socket again after 30
-minutes. Nothing else changes.
+Stark also opens Silo's live events socket, so Now Playing hears about streams starting, pausing,
+resuming and stopping as they happen, and watch statistics see every play. Silo opens that socket
+only for keys that hold a monitoring scope such as `admin:monitor:read`, and a full-access key
+doesn't count. If Silo refuses, Stark logs "refused Stark's live connection" once, keeps checking
+Now Playing by polling, and tries again every 30 minutes. To fix it, add a second key:
+
+1. In Silo, open **API keys** and create a key with only the **admin:monitor:read** scope.
+2. In Stark, open **Servers**, choose **Add live events key** on the Silo server, paste the key and
+   choose **Save key**. Stark checks Silo accepts it before saving, and connects at once.
+3. The server card then says "Live connection open".
 
 ## Apprise (optional)
 

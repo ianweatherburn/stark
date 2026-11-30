@@ -1,7 +1,7 @@
 import { Link } from "react-router";
 import { useState, type FormEvent } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Check, MapPin, Minus, Pencil, RefreshCw, Trash2 } from "lucide-react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Check, KeyRound, MapPin, Minus, Pencil, RefreshCw, Trash2 } from "lucide-react";
 import { api, type ServerStatus } from "../lib/api";
 import { setActiveServer, useActiveServer, useServers } from "../lib/hooks";
 import { capabilityLabel, healthLabel, kindLabel, requirementLabel, scopeLabel } from "../lib/labels";
@@ -71,6 +71,53 @@ function PlexAddressForm({ server, onDone }: { server: ServerStatus; onDone: () 
   );
 }
 
+/// Silo issues live-connection tickets only to keys with a monitoring scope, not to the
+/// full-access key Stark uses for everything else, so a second, narrow key can be added.
+function SiloEventsKeyForm({ server, keySet, onDone }: { server: ServerStatus; keySet: boolean; onDone: () => void }) {
+  const queryClient = useQueryClient();
+  const [key, setKey] = useState("");
+  const save = useMutation({
+    mutationFn: (value: string | null) => api.setSiloEventsKey(server.id, value),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["live", server.id] });
+      onDone();
+    },
+  });
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    if (key.trim()) save.mutate(key.trim());
+  }
+
+  return (
+    <form onSubmit={submit} className="mt-4 space-y-3 rounded-lg border border-slate-200 p-3 dark:border-slate-800">
+      <Field
+        label="Live events key"
+        type="password"
+        value={key}
+        onChange={(event) => setKey(event.target.value)}
+        autoComplete="off"
+        spellCheck={false}
+        hint="In Silo, open API keys, create a key with only the admin:monitor:read scope, and paste it here. Stark uses it only to open Silo's live connection, so Silo tells Stark about stream changes instead of Stark asking. Stark checks the key before saving."
+      />
+      <ErrorText error={save.error} />
+      <div className="flex flex-wrap gap-2">
+        <Button type="submit" disabled={save.isPending || !key.trim()}>
+          {save.isPending ? "Checking…" : "Save key"}
+        </Button>
+        {keySet && (
+          <Button type="button" variant="secondary" disabled={save.isPending} onClick={() => save.mutate(null)}>
+            Remove key
+          </Button>
+        )}
+        <Button type="button" variant="secondary" onClick={onDone}>
+          Cancel
+        </Button>
+      </div>
+    </form>
+  );
+}
+
 /// Sets or clears the friendly name shown everywhere instead of the server's own name.
 function RenameForm({ server, onDone }: { server: ServerStatus; onDone: () => void }) {
   const queryClient = useQueryClient();
@@ -120,7 +167,14 @@ function RenameForm({ server, onDone }: { server: ServerStatus; onDone: () => vo
 function ServerCard({ server, active }: { server: ServerStatus; active: boolean }) {
   const [editingAddress, setEditingAddress] = useState(false);
   const [renaming, setRenaming] = useState(false);
+  const [settingKey, setSettingKey] = useState(false);
   const queryClient = useQueryClient();
+  const live = useQuery({
+    queryKey: ["live", server.id],
+    queryFn: () => api.liveConnection(server.id),
+    enabled: server.kind === "silo" || server.kind === "plex",
+    refetchInterval: 30_000,
+  });
   const refresh = useMutation({
     mutationFn: () => api.refreshServer(server.id),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["servers"] }),
@@ -214,6 +268,18 @@ function ServerCard({ server, active }: { server: ServerStatus; active: boolean 
 
       {editingAddress && <PlexAddressForm server={server} onDone={() => setEditingAddress(false)} />}
       {renaming && <RenameForm server={server} onDone={() => setRenaming(false)} />}
+      {live.data && (server.health === "online" || server.health === "degraded") && (
+        <p className={`mt-3 text-sm ${live.data.refused ? "text-amber-800 dark:text-amber-200" : "text-slate-600 dark:text-slate-400"}`}>
+          {live.data.live
+            ? "Live connection open: the server tells Stark about stream changes as they happen."
+            : live.data.refused
+              ? server.kind === "silo"
+                ? "Silo refused Stark's live connection, so Stark checks for changes by polling. Add a live events key to fix this."
+                : "Plex refused Stark's live connection, so Stark checks for changes by polling."
+              : "Live connection not open yet. Stark checks for changes by polling meanwhile."}
+        </p>
+      )}
+      {settingKey && <SiloEventsKeyForm server={server} keySet={live.data?.eventsKeySet ?? false} onDone={() => setSettingKey(false)} />}
 
       <ErrorText error={refresh.error ?? remove.error} />
 
@@ -226,6 +292,11 @@ function ServerCard({ server, active }: { server: ServerStatus; active: boolean 
         {server.kind === "plex" && !editingAddress && (
           <Button variant="secondary" onClick={() => setEditingAddress(true)}>
             <MapPin className="size-4" aria-hidden="true" /> Set address
+          </Button>
+        )}
+        {server.kind === "silo" && !settingKey && (
+          <Button variant="secondary" onClick={() => setSettingKey(true)}>
+            <KeyRound className="size-4" aria-hidden="true" /> {live.data?.eventsKeySet ? "Change live events key" : "Add live events key"}
           </Button>
         )}
         {!renaming && (
