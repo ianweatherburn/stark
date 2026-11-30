@@ -69,3 +69,24 @@ export function PageTitle({ children, action }: { children: ReactNode; action?: 
     </div>
   );
 }
+
+/// An on/off switch with its label.
+export function Toggle({ label, checked, disabled, onChange }: { label: string; checked: boolean; disabled?: boolean; onChange: (value: boolean) => void }) {
+  return (
+    <label className={`inline-flex min-h-11 items-center gap-2 text-sm ${disabled ? "cursor-not-allowed opacity-50" : "cursor-pointer"}`}>
+      <span className="relative inline-flex">
+        <input
+          type="checkbox"
+          role="switch"
+          className="peer sr-only"
+          checked={checked}
+          disabled={disabled}
+          onChange={(event) => onChange(event.target.checked)}
+        />
+        <span className="h-6 w-10 rounded-full bg-slate-300 transition peer-checked:bg-sky-600 peer-focus-visible:ring-2 peer-focus-visible:ring-sky-500 peer-focus-visible:ring-offset-2 dark:bg-slate-700 dark:peer-checked:bg-sky-500 dark:peer-focus-visible:ring-offset-slate-900" />
+        <span className="absolute left-0.5 top-0.5 size-5 rounded-full bg-white shadow transition peer-checked:translate-x-4" />
+      </span>
+      {label}
+    </label>
+  );
+}

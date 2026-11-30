@@ -130,6 +130,8 @@ import StarkCore
     @Test func labels() {
         #expect(SiloClient.reasonLabel("audio_codec_unsupported") == "Audio codec unsupported")
         #expect(SiloClient.reasonLabel("hdr_tone_mapping") == "HDR tone mapping")
+        #expect(PlayFacts.decodedName("Plezy%20tvOS") == "Plezy tvOS")
+        #expect(PlayFacts.decodedName("Plex Web") == "Plex Web")
         #expect(PlayFacts.normalizedResolution("2160") == "4K")
         #expect(PlayFacts.normalizedResolution("1920x1080") == "1080p")
         #expect(PlayFacts.normalizedResolution("720p") == "720p")

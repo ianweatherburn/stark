@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Copy, KeyRound, Send } from "lucide-react";
 import { api, type AlertSetting, type AlertSource } from "../lib/api";
-import { Button, Card, ErrorText, Field, PageTitle } from "../components/Form";
+import { Button, Card, ErrorText, Field, PageTitle, Toggle } from "../components/Form";
 
 const sourceInfo: Record<AlertSource, { title: string; help: string }> = {
   streams: { title: "Streams", help: "Plex and Silo. Stark sees these from Now Playing, so they need no Plex Pass." },
@@ -10,26 +10,6 @@ const sourceInfo: Record<AlertSource, { title: string; help: string }> = {
   resources: { title: "Server resources", help: "Plex (Plex Pass) and Silo. While one of these is on, Stark reads the server's CPU, memory and disks every 30 seconds on Silo and every minute on Plex, even with nobody looking." },
   plexWebhook: { title: "Plex webhooks", help: "Plex only. Needs Plex Pass and the webhook set up below." },
 };
-
-function Toggle({ label, checked, disabled, onChange }: { label: string; checked: boolean; disabled?: boolean; onChange: (value: boolean) => void }) {
-  return (
-    <label className={`inline-flex min-h-11 items-center gap-2 text-sm ${disabled ? "cursor-not-allowed opacity-50" : "cursor-pointer"}`}>
-      <span className="relative inline-flex">
-        <input
-          type="checkbox"
-          role="switch"
-          className="peer sr-only"
-          checked={checked}
-          disabled={disabled}
-          onChange={(event) => onChange(event.target.checked)}
-        />
-        <span className="h-6 w-10 rounded-full bg-slate-300 transition peer-checked:bg-sky-600 peer-focus-visible:ring-2 peer-focus-visible:ring-sky-500 peer-focus-visible:ring-offset-2 dark:bg-slate-700 dark:peer-checked:bg-sky-500 dark:peer-focus-visible:ring-offset-slate-900" />
-        <span className="absolute left-0.5 top-0.5 size-5 rounded-full bg-white shadow transition peer-checked:translate-x-4" />
-      </span>
-      {label}
-    </label>
-  );
-}
 
 function AlertRow({ alert, appriseConfigured, onChange, saving }: {
   alert: AlertSetting;

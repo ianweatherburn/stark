@@ -106,10 +106,10 @@ extension SiloClient {
             positionSeconds: item.position_seconds,
             durationSeconds: item.file_duration,
             player: .init(
-                name: item.client_label ?? item.client_name,
-                product: item.client_name,
+                name: PlayFacts.decodedName(item.client_label ?? item.client_name),
+                product: PlayFacts.decodedName(item.client_name),
                 version: item.client_version,
-                platform: item.device_platform,
+                platform: PlayFacts.decodedName(item.device_platform),
                 address: item.client_ip,
                 local: item.stream_location.map { $0 == "local" }
             ),

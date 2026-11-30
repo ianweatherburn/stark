@@ -40,6 +40,8 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
   or a stream alert is on. Now Playing updates as soon as a stream starts, pauses, resumes or stops.
 - Alerts for high CPU and high memory (90% or more for 5 minutes, Plex Pass on Plex) and a nearly
   full Silo disk (90% or more), off until you turn them on.
+- Each Now Playing stream can show or hide its video, audio, container, stream and address details
+  with the arrow under the progress bar. Settings > Playing > Show stream details sets the default.
 
 ### Changed
 
@@ -53,6 +55,13 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
   the Events tab of Logs, and the Changelog opens from the About page.
 - Plex no longer lists "Message viewers" as a Plex Pass feature: Plex shows a message only as the
   reason when you stop a stream.
+- Settings is grouped into sections that open and close: Appearance, Playing, Notifications, System
+  and Account. Stark remembers which are open.
+
+### Fixed
+
+- Player and platform names that a server sends URL-encoded, such as "Plezy%20tvOS", are decoded
+  everywhere, including names already stored in watch history.
 
 ## [0.2.0] - 2026-11-30
 

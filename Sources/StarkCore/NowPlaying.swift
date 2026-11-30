@@ -189,6 +189,14 @@ public struct PlayFacts: Codable, Sendable, Hashable {
         self.posterImage = posterImage
     }
 
+    /// A device or app name as people write it: some players send theirs URL-encoded, such as
+    /// "Plezy%20tvOS".
+    public static func decodedName(_ value: String?) -> String? {
+        guard let value else { return nil }
+        guard value.contains("%"), let decoded = value.removingPercentEncoding else { return value }
+        return decoded.trimmingCharacters(in: .whitespaces)
+    }
+
     /// "4K", "1080p", "720p", "SD" from a height in pixels.
     public static func resolution(height: Int) -> String {
         switch height {

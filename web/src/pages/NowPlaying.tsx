@@ -1,13 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { useMutation } from "@tanstack/react-query";
-import { ArrowLeft, CircleStop, Cpu, Film, Gauge, Globe, Info, Lock, LockOpen, MessageSquare, MonitorPlay, Music, Pause, Play, Tv, Wifi, X } from "lucide-react";
+import { ArrowLeft, ChevronDown, CircleStop, Cpu, Film, Gauge, Globe, Info, Lock, LockOpen, MessageSquare, MonitorPlay, Music, Pause, Play, Tv, Wifi, X } from "lucide-react";
 import { api, type NowPlayingSession, type PlaybackDecision, type ServerStatus, type Track } from "../lib/api";
 import { useActiveServer, useActivity, useServers } from "../lib/hooks";
 import { Button, Card, ErrorText, PageTitle } from "../components/Form";
 import { KindMark } from "../components/ServerBits";
 import { CastRow, DetailGroup, DetailRow, MediaDetailsView, PersonView, StopPanel, useMediaDetails } from "../components/MediaPanels";
 import type { CastMember } from "../lib/api";
+import { streamDetailsKey, useFlag } from "../lib/preferences";
+
+/// Cards opened or closed by hand, kept while Stark is open so a refresh of Now Playing doesn't undo it.
+const detailChoices = new Map<string, boolean>();
 
 function formatTime(seconds?: number): string {
   if (seconds === undefined || !Number.isFinite(seconds)) return "--:--";
@@ -141,6 +145,13 @@ function SessionCard({ session: reportedSession, onOpen }: { session: NowPlaying
     ? new Date(Date.now() + remaining * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
     : undefined;
   const decision = decisionStyle[session.decision];
+  const [detailsDefault] = useFlag(streamDetailsKey, true);
+  const [choice, setChoice] = useState(detailChoices.get(session.id));
+  const showDetails = choice ?? detailsDefault;
+  const toggleDetails = () => {
+    detailChoices.set(session.id, !showDetails);
+    setChoice(!showDetails);
+  };
   const location = session.player.local === true ? "On your network" : session.player.local === false ? "Remote" : undefined;
 
   return (
@@ -212,13 +223,24 @@ function SessionCard({ session: reportedSession, onOpen }: { session: NowPlaying
         >
           <div className="h-full rounded-full bg-sky-500" style={{ width: `${progress ?? 0}%` }} />
         </div>
-        <div className="mt-1 flex justify-between text-xs text-slate-500">
+        <div className="mt-1 flex items-center justify-between gap-2 text-xs text-slate-500">
           <span>{formatTime(session.positionSeconds)} / {formatTime(session.durationSeconds)}</span>
-          <span>{endsAt ? `Ends ${endsAt}` : remaining !== undefined ? `${formatTime(remaining)} left` : ""}</span>
+          <span className="flex items-center gap-1">
+            {endsAt ? `Ends ${endsAt}` : remaining !== undefined ? `${formatTime(remaining)} left` : ""}
+            <button
+              onClick={toggleDetails}
+              aria-expanded={showDetails}
+              aria-label={showDetails ? "Hide stream details" : "Show stream details"}
+              title={showDetails ? "Hide stream details" : "Show stream details"}
+              className="-my-2 -mr-2 inline-flex size-9 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+            >
+              <ChevronDown className={`size-4 transition-transform ${showDetails ? "rotate-180" : ""}`} aria-hidden="true" />
+            </button>
+          </span>
         </div>
       </div>
 
-      <dl className="space-y-1 text-sm" onClick={onOpen}>
+      {showDetails && <dl className="space-y-1 text-sm" onClick={onOpen}>
         <TrackRow label="Video" track={session.video} />
         <TrackRow label="Audio" track={session.audio} />
         <TrackRow label="Container" track={session.container} />
@@ -242,7 +264,7 @@ function SessionCard({ session: reportedSession, onOpen }: { session: NowPlaying
             <dd className="font-mono text-xs leading-5">{session.player.address}</dd>
           </div>
         )}
-      </dl>
+      </dl>}
     </Card>
   );
 }

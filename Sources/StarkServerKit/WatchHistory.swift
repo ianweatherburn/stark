@@ -312,8 +312,29 @@ actor WatchHistory {
 
     // MARK: Server history
 
+    private var namesCleaned = false
+
+    /// Decodes device and app names stored URL-encoded before Stark decoded them, such as
+    /// "Plezy%20tvOS".
+    func cleanEncodedNames() async {
+        for column in ["player", "product", "platform"] {
+            do {
+                for row in try await database.query("SELECT DISTINCT \(column) AS value FROM plays WHERE \(column) LIKE '%\\%%' ESCAPE '\\'", []) {
+                    guard let value = row.column("value")?.string, let decoded = PlayFacts.decodedName(value), decoded != value else { continue }
+                    try await database.query("UPDATE plays SET \(column) = ? WHERE \(column) = ?", [.text(decoded), .text(value)])
+                }
+            } catch {
+                logger.info("Couldn't tidy stored \(column) names: \(error)")
+            }
+        }
+    }
+
     /// Background pass: imports and catches up with each server's own history when due.
     func tick(now: Date = Date()) async {
+        if !namesCleaned {
+            namesCleaned = true
+            await cleanEncodedNames()
+        }
         let statuses = await statusBoard.snapshot
         for status in statuses where status.activeConnection != nil && (status.health == .online || status.health == .degraded) {
             let due = pendingSync[status.id].map { $0 <= now }
@@ -440,7 +461,7 @@ actor WatchHistory {
                 text(entry.media_type == "episode" ? entry.series_title : nil, 300), int(entry.season_number), int(entry.episode_number),
                 text(entry.library_id), text(entry.library_name), .text(decision.rawValue), text(Self.reasonsText(reasons), 500),
                 text(source), text(output), int(entry.target_bitrate_kbps ?? entry.source_bitrate_kbps),
-                text(entry.client_name), text(entry.device_platform), text(entry.client_ip), text(location),
+                text(PlayFacts.decodedName(entry.client_name)), text(PlayFacts.decodedName(entry.device_platform)), text(entry.client_ip), text(location),
             ]
         )
     }

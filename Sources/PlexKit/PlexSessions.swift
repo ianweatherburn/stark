@@ -298,10 +298,10 @@ extension PlexMediaServerClient {
             positionSeconds: item.viewOffset?.value.map { $0 / 1000 },
             durationSeconds: item.duration?.value.map { $0 / 1000 },
             player: .init(
-                name: item.Player?.title,
-                product: item.Player?.product,
+                name: PlayFacts.decodedName(item.Player?.title),
+                product: PlayFacts.decodedName(item.Player?.product),
                 version: item.Player?.version,
-                platform: item.Player?.platform,
+                platform: PlayFacts.decodedName(item.Player?.platform),
                 platformVersion: item.Player?.platformVersion,
                 address: item.Player?.local?.value == false ? (item.Player?.remotePublicAddress ?? item.Player?.address) : item.Player?.address,
                 local: item.Player?.local?.value,
