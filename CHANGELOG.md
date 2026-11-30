@@ -41,8 +41,10 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
   Media Server, on the public or beta (Plex Pass) channel, and compares Silo's build with the newest
   commit on Silo's GitHub repository. Each server card shows its version and whether it's up to
   date, and a new Update available alert can go to Apprise or Events.
-- Servers page overview: streams, transcodes and bandwidth for each server, from what Stark
-  already knows, so it asks no server.
+- Servers page overview: streams, transcodes, conversions and bandwidth for each server. Streams,
+  transcodes and bandwidth come from what Stark already knows. Conversions are Plex's background
+  transcodes (Optimize, Downloads and Sync), read every 30 seconds only while Servers is open; Silo
+  has none and shows Not available.
 - Stream details no longer shows the cast. The cast is on the Info screen (the i button), and
   opening Stream details no longer asks the server for the title's details.
 - Stark keeps its own play history, forever: it records every play as it happens, imports Silo's

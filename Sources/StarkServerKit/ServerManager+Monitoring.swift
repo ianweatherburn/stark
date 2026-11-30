@@ -41,6 +41,12 @@ extension ServerManager {
         }
     }
 
+    /// Plex's background transcodes; nil for a server without them (Silo).
+    func conversions(serverID: String, connection: ServerConnection) async throws -> [PlexConversion]? {
+        guard case .plex(let plex) = try await client(serverID: serverID, connection: connection) else { return nil }
+        return try await plex.conversions()
+    }
+
     /// Silo's newest application log lines. Plex's arrive on its websocket instead.
     func siloLog(serverID: String, connection: ServerConnection, from: Date?) async throws -> [LogLine] {
         guard case .silo(let silo) = try await client(serverID: serverID, connection: connection) else { return [] }

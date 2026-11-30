@@ -60,4 +60,14 @@ import StarkCore
         #expect(!client.notificationsURL.absoluteString.contains("secret"))
         #expect(client.notificationHeaders.contains { $0.name == "X-Plex-Token" && $0.value == "secret" })
     }
+
+    @Test func conversionsSkipPlayerTranscodes() throws {
+        let json = #"{"MediaContainer":{"size":3,"TranscodeSession":[{"key":"a","context":"streaming","progress":10},{"key":"b","context":"static","progress":"42.5","speed":"3.1"},{"key":"c","context":"sync","progress":5}]}}"#
+        let envelope = try JSONDecoder().decode(PlexTranscodeEnvelope.self, from: Data(json.utf8))
+        let found = PlexMediaServerClient.conversions(envelope)
+        #expect(found.map(\.key) == ["b", "c"])
+        #expect(found.first?.progress == 42.5)
+        let empty = try JSONDecoder().decode(PlexTranscodeEnvelope.self, from: Data(#"{"MediaContainer":{"size":0}}"#.utf8))
+        #expect(PlexMediaServerClient.conversions(empty).isEmpty)
+    }
 }

@@ -200,3 +200,40 @@ extension PlexMediaServerClient {
         return response
     }
 }
+
+/// `GET /transcode/sessions`: every transcode running on the server, for playback and in the
+/// background (Optimize, Downloads and Sync).
+struct PlexTranscodeEnvelope: Decodable {
+    struct Container: Decodable {
+        var TranscodeSession: [Entry]?
+    }
+    struct Entry: Decodable {
+        var key: String?
+        var context: String?
+        var progress: Lenient<Double>?
+        var speed: Lenient<Double>?
+    }
+    var MediaContainer: Container
+}
+
+/// A background transcode: Plex converting media for Optimize, Downloads or Sync.
+public struct PlexConversion: Sendable, Equatable {
+    public var key: String
+    public var progress: Double?
+    public var speed: Double?
+}
+
+extension PlexMediaServerClient {
+    /// Transcodes that aren't feeding a player: Plex marks a player's transcode with the
+    /// "streaming" context; anything else is a conversion.
+    public func conversions() async throws -> [PlexConversion] {
+        Self.conversions(try await get("transcode/sessions", query: [], as: PlexTranscodeEnvelope.self))
+    }
+
+    static func conversions(_ envelope: PlexTranscodeEnvelope) -> [PlexConversion] {
+        (envelope.MediaContainer.TranscodeSession ?? []).compactMap { entry in
+            guard let context = entry.context, context != "streaming" else { return nil }
+            return PlexConversion(key: entry.key ?? UUID().uuidString, progress: entry.progress?.value, speed: entry.speed?.value)
+        }
+    }
+}

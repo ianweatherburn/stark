@@ -49,6 +49,23 @@ func addMonitoringRoutes(_ group: RouterGroup<StarkRequestContext>, _ services: 
         return try await services.resources.report(serverID: id, after: after)
     }
 
+    /// Plex conversions (Optimize, Downloads, Sync). Read only while the Servers page asks.
+    group.get("servers/{id}/conversions") { _, context -> ConversionsResponse in
+        let id = try context.parameters.require("id")
+        guard let status = await services.board.statuses[id] else { throw HTTPError(.notFound) }
+        guard status.kind == .plex else { return ConversionsResponse(supported: false, count: 0, items: []) }
+        guard let connection = status.activeConnection else { return ConversionsResponse(supported: true, count: 0, items: [], problem: "Offline") }
+        do {
+            let found = try await services.servers.conversions(serverID: id, connection: connection) ?? []
+            return ConversionsResponse(
+                supported: true, count: found.count,
+                items: found.map { ConversionsResponse.Item(progress: $0.progress, speed: $0.speed) }
+            )
+        } catch {
+            return ConversionsResponse(supported: true, count: 0, items: [], problem: "\(error)")
+        }
+    }
+
     /// The last 12 hours, 24 hours or 7 days, from Stark's own per-minute history. Reads no server.
     group.get("servers/{id}/resources/history") { request, context -> ResourceHistory in
         let id = try context.parameters.require("id")
@@ -123,4 +140,16 @@ func addMonitoringRoutes(_ group: RouterGroup<StarkRequestContext>, _ services: 
         await services.audit.record("stream.messaged", detail: body.sessionId, ip: context.clientIP)
         return Response(status: .noContent)
     }
+}
+
+struct ConversionsResponse: ResponseCodable {
+    struct Item: Codable, Sendable {
+        var progress: Double?
+        var speed: Double?
+    }
+    /// False for Silo, which has no background conversions.
+    var supported: Bool
+    var count: Int
+    var items: [Item]
+    var problem: String?
 }

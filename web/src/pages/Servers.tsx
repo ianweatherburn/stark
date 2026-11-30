@@ -330,7 +330,31 @@ function bandwidth(kbps: number): string {
   return `${kbps} kbps`;
 }
 
+/// Plex's background transcodes (Optimize, Downloads, Sync), read every 30 seconds while this
+/// page is open. Silo has none.
+function Conversions({ server }: { server: ServerStatus }) {
+  const query = useQuery({
+    queryKey: ["conversions", server.id],
+    queryFn: () => api.conversions(server.id),
+    enabled: server.kind === "plex" && server.health !== "offline",
+    refetchInterval: 30_000,
+  });
+  if (server.kind !== "plex") return <span className="text-xs text-slate-500" title="Silo has no background conversions"><Short full="Not available" short="N/A" /></span>;
+  if (!query.data || query.data.problem) return <span title={query.data?.problem}>–</span>;
+  return <span title={query.data.items.map((item) => (item.progress !== undefined ? `${Math.round(item.progress)}%` : "")).filter(Boolean).join(", ")}>{query.data.count}</span>;
+}
+
 /// What each server is doing now, from the Now Playing data Stark already has. Asks no server.
+/// A column heading that shortens on phones so the overview fits without scrolling.
+function Short({ full, short }: { full: string; short: string }) {
+  return (
+    <>
+      <span className="hidden sm:inline">{full}</span>
+      <abbr title={full} className="no-underline sm:hidden">{short}</abbr>
+    </>
+  );
+}
+
 function ServersOverview({ servers }: { servers: ServerStatus[] }) {
   const activity = useActivity();
   const byServer = new Map((activity.data?.servers ?? []).map((entry) => [entry.serverID, entry]));
@@ -343,7 +367,8 @@ function ServersOverview({ servers }: { servers: ServerStatus[] }) {
             <tr className="text-left text-xs text-slate-500">
               <th scope="col" className="pb-2 pr-3 font-medium">Server</th>
               <th scope="col" className="pb-2 pr-3 text-right font-medium">Streams</th>
-              <th scope="col" className="pb-2 pr-3 text-right font-medium">Transcodes</th>
+              <th scope="col" className="pb-2 pr-3 text-right font-medium"><Short full="Transcodes" short="Transc." /></th>
+              <th scope="col" className="pb-2 pr-3 text-right font-medium"><Short full="Conversions" short="Conv." /></th>
               <th scope="col" className="pb-2 text-right font-medium">Bandwidth</th>
             </tr>
           </thead>
@@ -363,6 +388,7 @@ function ServersOverview({ servers }: { servers: ServerStatus[] }) {
                   </th>
                   <td className="py-2 pr-3 text-right tabular-nums">{known ? sessions.length : "–"}</td>
                   <td className="py-2 pr-3 text-right tabular-nums">{known ? transcodes : "–"}</td>
+                  <td className="py-2 pr-3 text-right tabular-nums"><Conversions server={server} /></td>
                   <td className="py-2 text-right tabular-nums">{known ? bandwidth(kbps) : "–"}</td>
                 </tr>
               );

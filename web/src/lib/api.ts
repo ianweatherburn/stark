@@ -510,6 +510,11 @@ export const api = {
     request<void>("POST", `/api/servers/${encodeURIComponent(serverId)}/sessions/message`, { sessionId, message }),
   resources: (serverId: string, after?: number) =>
     request<ResourceReport>("GET", `/api/servers/${encodeURIComponent(serverId)}/resources${after !== undefined ? `?after=${after}` : ""}`),
+  conversions: (serverId: string) =>
+    request<{ supported: boolean; count: number; items: { progress?: number; speed?: number }[]; problem?: string }>(
+      "GET",
+      `/api/servers/${encodeURIComponent(serverId)}/conversions`,
+    ),
   updates: () => request<UpdateReport>("GET", "/api/updates"),
   saveUpdateSettings: (settings: UpdateSettings) => request<UpdateReport>("PUT", "/api/updates/settings", settings),
   checkUpdates: () => request<UpdateReport>("POST", "/api/updates/check"),

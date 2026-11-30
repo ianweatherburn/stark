@@ -278,6 +278,8 @@ Stark is built to stay out of your servers' way:
 - **Update monitoring** (Settings, off by default) never asks your servers. Once a day it asks
   plex.tv for its list of Plex releases and api.github.com to compare Silo's build with Silo's main
   branch, so Stark needs outbound HTTPS to those two hosts for it to work.
+- **Conversions** on the Servers overview: Stark asks each Plex server for its transcode sessions
+  (`/transcode/sessions`) every 30 seconds, only while the Servers page is open. Silo is not asked.
 - **Resource alerts** (high CPU, high memory, nearly full Silo disk) are the one exception: while
   one is switched on, Stark reads Silo every 30 seconds and Plex every 60 seconds, even with nobody
   looking. They are all off until you turn them on.
