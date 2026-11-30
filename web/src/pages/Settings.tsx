@@ -59,7 +59,7 @@ export function SettingsPage() {
         <div>
           <Toggle label="Show stream details" checked={showDetails} onChange={setShowDetails} />
           <p className="text-sm text-slate-600 dark:text-slate-400">
-            Video, audio, container, stream and address under each stream's progress bar. Each card can still open or close them.
+            Video, audio, container, stream and address under each stream's progress bar. The arrow under any stream opens or closes them on every stream until you leave Stark.
             Saved for this browser.
           </p>
         </div>

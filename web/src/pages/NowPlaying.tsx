@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Link } from "react-router";
 import { useMutation } from "@tanstack/react-query";
 import { ArrowLeft, ChevronDown, CircleStop, Cpu, Film, Gauge, Globe, Info, Lock, LockOpen, MessageSquare, MonitorPlay, Music, Pause, Play, Tv, Wifi, X } from "lucide-react";
@@ -10,8 +10,18 @@ import { CastRow, DetailGroup, DetailRow, MediaDetailsView, PersonView, StopPane
 import type { CastMember } from "../lib/api";
 import { streamDetailsKey, useFlag } from "../lib/preferences";
 
-/// Cards opened or closed by hand, kept while Stark is open so a refresh of Now Playing doesn't undo it.
-const detailChoices = new Map<string, boolean>();
+/// Stream details open or closed by hand. One choice covers every card, so the cards stay the same
+/// shape. It lasts while Stark is open; the next visit starts from the Settings default again.
+let detailsChoice: boolean | undefined;
+const detailsListeners = new Set<() => void>();
+function subscribeDetails(listener: () => void) {
+  detailsListeners.add(listener);
+  return () => detailsListeners.delete(listener);
+}
+function setDetailsChoice(value: boolean) {
+  detailsChoice = value;
+  detailsListeners.forEach((listener) => listener());
+}
 
 function formatTime(seconds?: number): string {
   if (seconds === undefined || !Number.isFinite(seconds)) return "--:--";
@@ -146,12 +156,9 @@ function SessionCard({ session: reportedSession, onOpen }: { session: NowPlaying
     : undefined;
   const decision = decisionStyle[session.decision];
   const [detailsDefault] = useFlag(streamDetailsKey, true);
-  const [choice, setChoice] = useState(detailChoices.get(session.id));
+  const choice = useSyncExternalStore(subscribeDetails, () => detailsChoice);
   const showDetails = choice ?? detailsDefault;
-  const toggleDetails = () => {
-    detailChoices.set(session.id, !showDetails);
-    setChoice(!showDetails);
-  };
+  const toggleDetails = () => setDetailsChoice(!showDetails);
   const location = session.player.local === true ? "On your network" : session.player.local === false ? "Remote" : undefined;
 
   return (

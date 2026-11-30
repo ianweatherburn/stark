@@ -40,8 +40,9 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
   or a stream alert is on. Now Playing updates as soon as a stream starts, pauses, resumes or stops.
 - Alerts for high CPU and high memory (90% or more for 5 minutes, Plex Pass on Plex) and a nearly
   full Silo disk (90% or more), off until you turn them on.
-- Each Now Playing stream can show or hide its video, audio, container, stream and address details
-  with the arrow under the progress bar. Settings > Playing > Show stream details sets the default.
+- Now Playing can show or hide the video, audio, container, stream and address details with the
+  arrow under any stream's progress bar. One arrow opens or closes them on every stream, so the
+  cards stay the same size. Settings > Playing > Show stream details sets how they start.
 
 ### Changed
 
