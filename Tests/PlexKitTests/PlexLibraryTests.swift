@@ -47,3 +47,35 @@ import Testing
         #expect(!PlexMediaServerClient.isImagePath("https://metadata-static.plex.tv/a.jpg?x=1"))
     }
 }
+
+/// Answers Plex's sessions and library requests and counts library reads.
+final class StubPlexTransport: HTTPTransport, @unchecked Sendable {
+    private let lock = NSLock()
+    private var _libraryReads = 0
+    var libraryReads: Int { lock.withLock { _libraryReads } }
+
+    func send(_ request: HTTPRequestData) async throws -> HTTPResponseData {
+        if request.url.path.hasSuffix("/status/sessions") {
+            return HTTPResponseData(status: 200, body: Data(PlexSessionsTests.sample.utf8))
+        }
+        lock.withLock { _libraryReads += 1 }
+        return HTTPResponseData(status: 200, body: Data(PlexSessionsTests.library.utf8))
+    }
+}
+
+@Suite struct PlexSourceCacheTests {
+    @Test func transcodeSourceIsReadOncePerStream() async throws {
+        let transport = StubPlexTransport()
+        let client = PlexMediaServerClient(
+            transport: transport, identity: PlexClientIdentity(clientIdentifier: "test", version: "0"),
+            baseURL: URL(string: "http://plex.local:32400")!, token: "t"
+        )
+        let cache = PlexSourceCache()
+        for _ in 0..<3 {
+            let sessions = try await client.sessions(serverID: "srv", posterPath: { $0 }, sourceCache: cache)
+            #expect(sessions[1].video?.source == "1080p H264 HDR10")
+        }
+        #expect(transport.libraryReads == 1)
+        #expect(await cache.count == 1)
+    }
+}

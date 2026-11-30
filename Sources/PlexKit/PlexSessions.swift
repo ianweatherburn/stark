@@ -75,8 +75,8 @@ struct PlexSessionItem: Decodable {
 }
 
 /// A `Media` element: one version of an item, with its parts and streams.
-struct PlexMediaInfo: Decodable {
-    struct MediaPart: Decodable {
+struct PlexMediaInfo: Decodable, Sendable {
+    struct MediaPart: Decodable, Sendable {
         var decision: String?
         var Stream: [PlexStreamInfo]?
     }
@@ -100,7 +100,7 @@ struct PlexMediaInfo: Decodable {
     }
 }
 
-struct PlexStreamInfo: Decodable {
+struct PlexStreamInfo: Decodable, Sendable {
     var streamType: Lenient<Int>?
     var codec: String?
     var language: String?
@@ -126,6 +126,25 @@ struct PlexMetadataEnvelope: Decodable {
         var Metadata: [Item]?
     }
     var MediaContainer: Container
+}
+
+/// The library's details of files being transcoded, kept per server between Now Playing checks
+/// so Stark reads each file's details once per stream instead of on every check.
+public actor PlexSourceCache {
+    private var entries: [String: PlexMediaInfo] = [:]
+
+    public init() {}
+
+    func media(for key: String) -> PlexMediaInfo? { entries[key] }
+
+    func store(_ media: PlexMediaInfo, for key: String) { entries[key] = media }
+
+    /// Forgets files no longer being transcoded.
+    func keepOnly(_ keys: Set<String>) {
+        entries = entries.filter { keys.contains($0.key) }
+    }
+
+    public var count: Int { entries.count }
 }
 
 /// Reads a JSON value that Plex sometimes sends as a string or a 0/1 number.
@@ -157,7 +176,9 @@ public struct Lenient<Value: Decodable & Sendable>: Decodable, Sendable {
 
 extension PlexMediaServerClient {
     /// What is playing now. `posterPath` builds Stark's address for a Plex image path.
-    public func sessions(serverID: String, posterPath: (String) -> String?, timeout: Duration = .seconds(6)) async throws -> [NowPlayingSession] {
+    public func sessions(
+        serverID: String, posterPath: (String) -> String?, sourceCache: PlexSourceCache? = nil, timeout: Duration = .seconds(6)
+    ) async throws -> [NowPlayingSession] {
         let response = try await transport.send(HTTPRequestData(
             url: baseURL.appending(path: "status/sessions"),
             headers: identity.headers(token: token),
@@ -165,18 +186,30 @@ extension PlexMediaServerClient {
         ))
         try ServerClientError.check(response)
         let items = try JSONDecoder().decodeBody(PlexSessionsEnvelope.self, from: response).MediaContainer.Metadata ?? []
-        // Transcoded items need the file's own details; fetch them side by side.
+        // Transcoded items need the file's own details. The file doesn't change during a stream,
+        // so each is read from the library once and kept while the stream lasts.
         var sources: [Int: PlexMediaInfo] = [:]
-        await withTaskGroup(of: (Int, PlexMediaInfo?).self) { group in
+        var playing: Set<String> = []
+        await withTaskGroup(of: (Int, String, PlexMediaInfo?).self) { group in
             for (offset, item) in items.enumerated() where item.TranscodeSession != nil {
                 guard let ratingKey = item.ratingKey else { continue }
                 let mediaID = item.Media?.first?.id?.value
-                group.addTask { (offset, try? await self.sourceMedia(ratingKey: ratingKey, mediaID: mediaID)) }
+                let key = "\(ratingKey):\(mediaID.map(String.init) ?? "")"
+                playing.insert(key)
+                if let cached = await sourceCache?.media(for: key) {
+                    sources[offset] = cached
+                    continue
+                }
+                group.addTask { (offset, key, try? await self.sourceMedia(ratingKey: ratingKey, mediaID: mediaID)) }
             }
-            for await (offset, media) in group {
-                if let media { sources[offset] = media }
+            for await (offset, key, media) in group {
+                if let media {
+                    sources[offset] = media
+                    await sourceCache?.store(media, for: key)
+                }
             }
         }
+        await sourceCache?.keepOnly(playing)
         return items.enumerated().map { offset, item in
             Self.session(from: item, source: sources[offset], serverID: serverID, posterPath: posterPath)
         }

@@ -5,9 +5,10 @@ import StarkCore
 
 /// Keeps Now Playing current for every server and raises stream alerts.
 ///
-/// Stark asks each online server what is playing every few seconds: every 5 seconds while
-/// something plays, every 15 seconds otherwise. A Plex playback webhook triggers an immediate
-/// check, so starts and stops show up at once on a server with webhooks set up.
+/// While a browser has Stark open, or any stream alert is switched on, Stark asks each online
+/// server what is playing every 5 seconds while something plays and every 15 seconds otherwise.
+/// With nobody looking and no stream alerts it asks once a minute, and checks at once when a
+/// browser opens Stark. A Plex playback webhook also triggers an immediate check.
 actor ActivityMonitor {
     let servers: ServerManager
     let statusBoard: StatusBoard
@@ -17,6 +18,11 @@ actor ActivityMonitor {
 
     static let activeInterval: TimeInterval = 5
     static let idleInterval: TimeInterval = 15
+    /// Nobody is looking and no stream alert needs the answer.
+    static let backgroundInterval: TimeInterval = 60
+
+    /// Browser tabs with Stark open and visible (open event streams).
+    private(set) var viewers = 0
 
     private var lastPolled: [String: Date] = [:]
     /// The last sessions seen per server, to spot starts, pauses, resumes and stops.
@@ -31,8 +37,29 @@ actor ActivityMonitor {
         self.logger = logger
     }
 
+    /// A browser opened Stark: the first one makes every server due at once.
+    func viewerJoined() {
+        viewers += 1
+        if viewers == 1 { lastPolled.removeAll() }
+    }
+
+    func viewerLeft() {
+        viewers = max(0, viewers - 1)
+    }
+
+    /// True when a stream alert goes to Apprise or the Events page, so changes must be seen
+    /// promptly even with nobody looking.
+    func streamAlertsWanted() async -> Bool {
+        let routes = await alerts.routes()
+        return AlertKind.allCases.contains { kind in
+            guard kind.source == .streams, let route = routes[kind] else { return false }
+            return route.apprise || route.events
+        }
+    }
+
     /// One pass: polls every server that is due.
     func tick(now: Date = Date()) async {
+        let background = viewers == 0 ? !(await streamAlertsWanted()) : false
         let statuses = await statusBoard.snapshot
         let ids = Set(statuses.map(\.id))
         for gone in Set(known.keys).subtracting(ids) {
@@ -41,15 +68,16 @@ actor ActivityMonitor {
             await board.remove(serverID: gone)
         }
         await withTaskGroup(of: Void.self) { group in
-            for status in statuses where isDue(status, now: now) {
+            for status in statuses where isDue(status, now: now, background: background) {
                 group.addTask { await self.poll(status) }
             }
         }
     }
 
-    private func isDue(_ status: ServerStatus, now: Date) -> Bool {
+    func isDue(_ status: ServerStatus, now: Date, background: Bool = false) -> Bool {
         guard let last = lastPolled[status.id] else { return true }
-        let interval = (known[status.id]?.isEmpty ?? true) ? Self.idleInterval : Self.activeInterval
+        let interval = background ? Self.backgroundInterval
+            : (known[status.id]?.isEmpty ?? true) ? Self.idleInterval : Self.activeInterval
         return now.timeIntervalSince(last) >= interval - 0.5
     }
 

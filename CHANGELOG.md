@@ -69,6 +69,13 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
 
 ### Changed
 
+- Less work for your servers. Stark checks Now Playing every 5 to 15 seconds only while a browser
+  has Stark open and visible, or a stream alert is on; otherwise once a minute, with an immediate
+  check when Stark is opened. A transcoded file's library details are read once per stream
+  instead of on every check. Hidden browser tabs close their live connection, and each tab now
+  opens one live connection instead of two. See "Load on your Plex and Silo servers" in
+  docs/DEPLOY.md.
+
 - Stream details are more compact: rows are grouped with space between groups,
   instead of a line under every row. Plex audio now shows the sample rate and bit depth (for
   example "DTS 48/24 5.1"), video shows HDR10, HLG or Dolby Vision, and DTS and TrueHD use

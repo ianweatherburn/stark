@@ -1,6 +1,7 @@
 import Crypto
 import Foundation
 import Testing
+import StarkCore
 @testable import StarkServerKit
 
 @Suite struct ChangelogTests {
@@ -159,5 +160,28 @@ import Testing
         #expect(!access.allows(address: "192.168.0.50", headerNames: ["forwarded"]))
         #expect(!access.allows(address: nil, headerNames: []))
         #expect(!LocalNetworkAccess(networks: []).allows(address: "192.168.0.50", headerNames: []))
+    }
+}
+
+@Suite struct ActivityPacingTests {
+    @Test func slowsDownWithNobodyLookingAndNoStreamAlerts() async throws {
+        try await RouterTests().withHarness { harness in
+            let monitor = harness.services.activity
+            let server = ServerStatus(id: "s", kind: .silo, name: "Silo", health: .online)
+            await monitor.pollNow(serverID: "s") // unknown server: nothing happens
+            #expect(await monitor.streamAlertsWanted() == false)
+            #expect(await monitor.viewers == 0)
+            await monitor.viewerJoined()
+            await monitor.viewerJoined()
+            await monitor.viewerLeft()
+            #expect(await monitor.viewers == 1)
+            await monitor.viewerLeft()
+            await monitor.viewerLeft()
+            #expect(await monitor.viewers == 0)
+            // Never checked: due either way.
+            #expect(await monitor.isDue(server, now: Date(), background: true))
+            _ = try await harness.services.alerts.update([AlertKind.streamStarted.rawValue: AlertRoute(apprise: false, events: true)])
+            #expect(await monitor.streamAlertsWanted())
+        }
     }
 }

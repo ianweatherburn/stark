@@ -2,7 +2,7 @@ import { NavLink, Outlet, useNavigate } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bell, Info, ListOrdered, LogOut, MonitorPlay, Server, Settings } from "lucide-react";
 import { api } from "../lib/api";
-import { setActiveServer, useActiveServer, useServers } from "../lib/hooks";
+import { setActiveServer, useActiveServer, useLiveUpdates, useServers } from "../lib/hooks";
 import { kindLabel } from "../lib/labels";
 import { ConnectionBadge, HealthIcon, KindMark } from "./ServerBits";
 import { ThemeCycleButton } from "./ThemePicker";
@@ -20,6 +20,7 @@ const navItems = [
 
 export function Layout() {
   const servers = useServers();
+  useLiveUpdates();
   const active = useActiveServer(servers.data?.servers);
   const version = useQuery({ queryKey: ["version"], queryFn: api.version, staleTime: Infinity });
   const queryClient = useQueryClient();

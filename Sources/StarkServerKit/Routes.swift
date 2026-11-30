@@ -434,16 +434,25 @@ private func addEventRoutes(_ group: RouterGroup<StarkRequestContext>, _ service
                 }
                 continuation.finish()
             }
-            defer {
+            // Someone is looking: Stark checks the servers often until the last viewer leaves.
+            await services.activity.viewerJoined()
+            func cleanUp() async {
                 producer.cancel()
                 activityProducer.cancel()
                 eventsProducer.cancel()
                 heartbeat.cancel()
+                await services.activity.viewerLeft()
             }
-            for await chunk in stream {
-                try await writer.write(ByteBuffer(string: chunk))
+            do {
+                for await chunk in stream {
+                    try await writer.write(ByteBuffer(string: chunk))
+                }
+                try await writer.finish(nil)
+            } catch {
+                await cleanUp()
+                throw error
             }
-            try await writer.finish(nil)
+            await cleanUp()
         }
         return Response(
             status: .ok,

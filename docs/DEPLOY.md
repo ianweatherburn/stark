@@ -236,6 +236,23 @@ All of these except the secret key can be set in `.env` (see `.env.example`).
 | `STARK_LOG_LEVEL` | `info` | `trace`, `debug`, `info`, `notice`, `warning` or `error`. |
 | `TZ` | UTC | Time zone for log timestamps. |
 
+## Load on your Plex and Silo servers
+
+Stark is built to stay out of your servers' way:
+
+- **Now Playing** reads each server's list of live sessions, a quick in-memory answer on both Plex
+  and Silo. While a browser has Stark open and visible, or any stream alert is switched on, it
+  asks every 5 seconds while something plays and every 15 seconds otherwise. With nobody looking
+  and no stream alerts, it asks once a minute, and checks at once when you open Stark. Any number
+  of open browsers share one check.
+- **Transcoding streams** need the file's own details from the library. Stark reads them once per
+  stream, not on every check.
+- **Health checks** send one small identity request per connection address every 60 seconds.
+- **Posters, Media Details and cast** are fetched only when you open them. Browsers keep posters
+  for an hour.
+- A browser tab that is hidden or in the background closes its live connection, so it doesn't
+  keep Stark checking often.
+
 ## Skip sign-in on your home network
 
 Set `STARK_LOCAL_NETWORKS` to let devices on your own network open Stark without signing in. They

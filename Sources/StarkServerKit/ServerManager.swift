@@ -68,6 +68,8 @@ actor ServerManager {
     let plexIdentity: PlexClientIdentity
     let board: StatusBoard
     let logger: Logger
+    /// Per Plex server: transcoded files' library details, read once per stream.
+    private var plexSourceCaches: [String: PlexSourceCache] = [:]
 
     init(database: Database, secrets: SecretBox, transport: any HTTPTransport, plexIdentity: PlexClientIdentity, board: StatusBoard, logger: Logger) {
         self.database = database
@@ -447,8 +449,10 @@ actor ServerManager {
         switch server.kind {
         case .plex:
             let credential = try secrets.open(json: PlexCredential.self, from: server.credentialSealed)
+            let cache = plexSourceCaches[serverID] ?? PlexSourceCache()
+            plexSourceCaches[serverID] = cache
             return try await PlexMediaServerClient(transport: transport, identity: plexIdentity, baseURL: connection.url, token: credential.serverToken)
-                .sessions(serverID: serverID, posterPath: poster)
+                .sessions(serverID: serverID, posterPath: poster, sourceCache: cache)
         case .silo:
             let credential = try secrets.open(json: SiloCredential.self, from: server.credentialSealed)
             return try await SiloClient(transport: transport, baseURL: connection.url, apiKey: credential.apiKey)
