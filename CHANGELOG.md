@@ -22,6 +22,14 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
 - Logs page with two tabs: Events (the alerts you send to Stark) and Server log for Plex and Silo,
   with a level filter, a text filter, following new lines, and a Live badge while Plex's live feed
   is connected. Plex's log files can be downloaded as a zip.
+- Watch stats, a tab on Monitor next to System: plays over time, watch time, concurrent streams,
+  plays by day, peak hours, when users are active, stream quality, why streams transcode, direct
+  play by device, resolution changes, bandwidth, top platforms, most watched and most popular
+  movies and shows, most active users and recently watched. Overview, Users and Libraries views,
+  for a week, month, year or all time, and for all servers, Plex or Silo.
+- Stark keeps its own play history, forever: it records every play as it happens, imports Silo's
+  full playback history and Plex's finished views, and links a person's Plex and Silo accounts by
+  email or name. Accounts can be linked, unlinked and renamed on the Users view.
 - A badge on Now Playing in the menu and the phone tab bar shows how many streams are playing on
   all your servers.
 - Pause, resume and send a message to a Silo stream from its Stream details.
@@ -35,6 +43,8 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
 - Now Playing asks each server far less often while a live connection is open: on each change, and
   otherwise every 30 seconds while something plays and every 60 seconds when nothing does. The
   progress bar moves every second between checks.
+- The Plex websocket and Silo events socket now stay open all the time, so every play is recorded
+  for watch statistics. Both are idle connections that cost the servers almost nothing.
 - Menu order is now Now Playing, Monitor, Logs, Servers, Settings, About. The Events page moved to
   the Events tab of Logs, and the Changelog opens from the About page.
 - Plex no longer lists "Message viewers" as a Plex Pass feature: Plex shows a message only as the

@@ -69,3 +69,11 @@ extension ServerManager {
         return try await plex.logArchive()
     }
 }
+
+extension ServerManager {
+    /// The plex.tv account token stored with a Plex server, for its share list.
+    func plexAccountToken(serverID: String) async throws -> String? {
+        guard let server = try await server(id: serverID), server.kind == .plex else { return nil }
+        return try secrets.open(json: PlexCredential.self, from: server.credentialSealed).accountToken
+    }
+}

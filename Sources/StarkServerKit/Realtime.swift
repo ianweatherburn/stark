@@ -27,9 +27,9 @@ struct LogReport: ResponseCodable {
 /// - Silo: Stark asks for lines newer than the last one it has, at most every 5 seconds, and
 ///   only while someone has the Logs page open. (Silo's own live log socket accepts only a
 ///   signed-in Silo admin, not an API key.)
-/// - Plex: lines arrive on Plex's websocket, which Stark keeps open only while the Logs page,
-///   Now Playing or a stream alert needs it. Plex sends lines from the moment Stark connects;
-///   for older lines, download Plex's log files.
+/// - Plex: lines arrive on Plex's websocket, which Stark keeps open all the time (see
+///   `RealtimeHub`). Plex sends lines from the moment Stark connects; for older lines, download
+///   Plex's log files.
 actor LogCenter {
     let statusBoard: StatusBoard
     let servers: ServerManager
@@ -148,10 +148,11 @@ actor LogCenter {
 /// "what's playing changed" makes Now Playing check that server at once, so Now Playing can
 /// check much less often in between.
 ///
-/// A connection is open only while a browser has Stark open, a stream alert is on, or (Plex) the
-/// Logs page is open, and closes a minute after the last of these ends. If a server refuses or
-/// drops the connection, Stark tries again after a growing pause and keeps checking by polling
-/// meanwhile.
+/// Watch statistics record every play, so each connection stays open all the time; an open
+/// socket costs the server nothing while nothing changes. (With `alwaysOn` off, a connection is
+/// open only while a browser has Stark open, a stream alert is on, or (Plex) the Logs page is
+/// open.) If a server refuses or drops the connection, Stark tries again after a growing pause
+/// and keeps checking by polling meanwhile.
 actor RealtimeHub {
     let statusBoard: StatusBoard
     let servers: ServerManager
@@ -177,6 +178,9 @@ actor RealtimeHub {
         self.logger = logger
     }
 
+    /// Keep each connection open whether or not anyone is looking (watch statistics need it).
+    var alwaysOn = true
+
     func tick(now: Date = Date()) async {
         let activityWanted = await activity.wantsFrequentUpdates()
         let logViewers = await logs.viewedServers(now: now)
@@ -188,7 +192,9 @@ actor RealtimeHub {
                   status.kind == .plex || status.kind == .silo
             else { continue }
             usable.insert(status.id)
-            let wanted = activityWanted || (status.kind == .plex && logViewers.contains(status.id))
+            // Watch statistics record every play, so the connection stays open all the time: an
+            // open socket costs the server nothing while nothing changes.
+            let wanted = alwaysOn || activityWanted || (status.kind == .plex && logViewers.contains(status.id))
             if wanted { lastWanted[status.id] = now }
             let recentlyWanted = lastWanted[status.id].map { now.timeIntervalSince($0) < Self.lingerAfterUse } ?? false
             if recentlyWanted, tasks[status.id] == nil, (pausedUntil[status.id] ?? .distantPast) <= now {

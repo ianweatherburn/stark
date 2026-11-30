@@ -246,16 +246,23 @@ All of these except the secret key can be set in `.env` (see `.env.example`).
 
 Stark is built to stay out of your servers' way:
 
-- **Live connections.** While a browser has Stark open and visible, or a stream alert is on, Stark
-  keeps one connection open to each server: Plex's notifications websocket and Silo's events
-  socket. These cost the server almost nothing while idle, and they tell Stark the moment a stream
-  starts, pauses, resumes or stops. Stark closes them a minute after nobody needs them.
+- **Live connections.** Stark keeps one connection open to each server all the time: Plex's
+  notifications websocket and Silo's events socket. These cost the server almost nothing while
+  idle, and they tell Stark the moment a stream starts, pauses, resumes or stops, which watch
+  statistics need to record every play.
 - **Now Playing** reads each server's list of live sessions, a quick in-memory answer on both Plex
   and Silo. With a live connection, Stark reads it when the server reports a change, and otherwise
   only every 30 seconds while something plays (to refresh positions and bandwidth; the progress bar
   moves on its own in between) and every 60 seconds when nothing plays. Without a live connection
   it asks every 5 seconds while something plays and every 15 seconds otherwise. With nobody looking
   and no stream alerts, it asks once a minute. Any number of open browsers share one check.
+- **Watch statistics** come from Stark's own history, so opening Monitor > Watch stats asks no
+  server for anything. Stark records each play from the Now Playing checks above. From Silo it also
+  imports the whole playback history once (in pages of 200), then reads only plays that ended since
+  the last read: about 90 seconds after a stream ends, and every 30 minutes. From Plex it imports
+  the finished views in Plex's own history once. Account names and emails are read every 6 hours,
+  to link a person's Plex and Silo accounts. Silo posters on the statistics page ask Silo for a
+  fresh poster link at most once per title every 30 minutes.
 - **Monitor (CPU, memory, network, GPU, disk)** reads a server only while the Monitor page is open
   and visible: Silo every 5 seconds (Silo samples on its own schedule, and this read never probes
   hardware), Plex every 6 seconds (Plex's own recent history, the same data the Plex dashboard

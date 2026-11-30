@@ -26,6 +26,10 @@ both Plex and Silo. Jellyfin follows later.
 - Plex's live notification connection and Silo's events socket, so Now Playing changes arrive the
   moment they happen and Stark polls far less.
 - Opt-in alerts for high CPU, high memory and a nearly full Silo disk.
+- Watch statistics for all servers, Plex or Silo, over a week, month, year or all time: plays,
+  watch time, concurrent streams, weekday and hour patterns, stream quality and transcode reasons,
+  bandwidth, top platforms, titles and users, per user and per library. Stark keeps its own play
+  history forever and links a person's Plex and Silo accounts.
 
 ## Next
 

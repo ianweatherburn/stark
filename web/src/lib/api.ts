@@ -280,6 +280,100 @@ export class ApiError extends Error {
   }
 }
 
+export type StatsPeriod = "week" | "month" | "year" | "all";
+/** "all", "plex", "silo", or one server's id. */
+export type StatsServers = string;
+
+export interface StatsBucket {
+  start: number;
+  plays: number;
+  watchSeconds: number;
+  streams: number;
+  transcodes: number;
+  peakBps: number;
+  lanBps: number;
+  wanBps: number;
+}
+
+export interface StatsCount {
+  name: string;
+  count: number;
+  direct?: number;
+}
+
+export interface StatsTitle {
+  title: string;
+  subtitle?: string;
+  plays: number;
+  users: number;
+  poster?: string;
+  serverID: string;
+}
+
+export interface StatsPlay {
+  id: number;
+  serverID: string;
+  title: string;
+  subtitle?: string;
+  user: string;
+  player?: string;
+  startedAt: number;
+  percent?: number;
+  decision?: string;
+  poster?: string;
+  active: boolean;
+}
+
+export interface StatsOverview {
+  period: StatsPeriod;
+  monthly: boolean;
+  totals: { plays: number; watchSeconds: number; users: number; titles: number; untimedPlays: number };
+  buckets: StatsBucket[];
+  peakStreams?: { at: number; value: number; transcodes?: number };
+  peakBandwidth?: { at: number; value: number };
+  byWeekday: number[];
+  byHour: number[];
+  heatmap: number[][];
+  quality: StatsCount[];
+  reasons: StatsCount[];
+  devices: StatsCount[];
+  resolutions: StatsCount[];
+  platforms: StatsCount[];
+  topMovies: StatsTitle[];
+  popularMovies: StatsTitle[];
+  topShows: StatsTitle[];
+  popularShows: StatsTitle[];
+  topUsers: { personID: number; name: string; plays: number; watchSeconds: number }[];
+  recent: StatsPlay[];
+  recordingSince: Record<string, number>;
+}
+
+export interface StatsPerson {
+  id: number;
+  name: string;
+  accounts: { id: number; serverID: string; name?: string }[];
+  plays: number;
+  watchSeconds: number;
+  lastPlayed?: number;
+  platform?: string;
+  topTitle?: string;
+}
+
+export interface StatsLibrary {
+  serverID: string;
+  id?: string;
+  name: string;
+  plays: number;
+  watchSeconds: number;
+  users: number;
+  lastPlayed?: number;
+  topTitle?: string;
+}
+
+function statsQuery(period: StatsPeriod, server: StatsServers) {
+  return new URLSearchParams({ period, server, tz: String(-new Date().getTimezoneOffset()) }).toString();
+}
+
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   const response = await fetch(path, {
     method,
@@ -360,6 +454,12 @@ export const api = {
   logs: (serverId: string, after?: string) =>
     request<LogReport>("GET", `/api/servers/${encodeURIComponent(serverId)}/logs${after ? `?after=${encodeURIComponent(after)}` : ""}`),
   logArchiveUrl: (serverId: string) => `/api/servers/${encodeURIComponent(serverId)}/logs/archive`,
+  statsOverview: (period: StatsPeriod, server: StatsServers) => request<StatsOverview>("GET", `/api/stats/overview?${statsQuery(period, server)}`),
+  statsPeople: (period: StatsPeriod, server: StatsServers) => request<{ people: StatsPerson[] }>("GET", `/api/stats/people?${statsQuery(period, server)}`),
+  statsLibraries: (period: StatsPeriod, server: StatsServers) =>
+    request<{ libraries: StatsLibrary[] }>("GET", `/api/stats/libraries?${statsQuery(period, server)}`),
+  linkAccount: (accountId: number, personId: number | null) => request<void>("POST", `/api/stats/accounts/${accountId}/link`, { personId }),
+  renamePerson: (personId: number, name: string) => request<void>("PUT", `/api/stats/people/${personId}`, { name }),
   events: () => request<{ events: EventRecord[] }>("GET", "/api/events/alerts"),
   clearEvents: () => request<void>("DELETE", "/api/events/alerts"),
 

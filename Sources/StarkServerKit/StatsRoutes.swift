@@ -1,0 +1,110 @@
+import Foundation
+import Hummingbird
+import HTTPTypes
+import NIOCore
+import StarkCore
+
+struct LinkAccountRequest: Decodable {
+    /// The person to join, or nil to make the account a person of its own.
+    var personId: Int?
+}
+
+struct RenamePersonRequest: Decodable {
+    var name: String
+}
+
+/// Silo's poster links expire, so Stark keeps a fresh one per title for a while.
+actor PosterLinks {
+    private var links: [String: (path: String, at: Date)] = [:]
+    static let keep: TimeInterval = 30 * 60
+
+    func path(_ key: String, now: Date = Date()) -> String? {
+        guard let entry = links[key], now.timeIntervalSince(entry.at) < Self.keep else { return nil }
+        return entry.path
+    }
+
+    func store(_ key: String, _ path: String, now: Date = Date()) {
+        if links.count > 2000 { links = links.filter { now.timeIntervalSince($0.value.at) < Self.keep } }
+        links[key] = (path, now)
+    }
+}
+
+/// Watch statistics. Everything comes from Stark's own history; only Silo posters ask Silo.
+func addStatsRoutes(_ group: RouterGroup<StarkRequestContext>, _ services: StarkServices) {
+    let posterLinks = PosterLinks()
+
+    @Sendable func filter(_ request: Request) -> StatsFilter {
+        let query = request.uri.queryParameters
+        return StatsFilter(
+            period: query.get("period"), server: query.get("server"),
+            offsetMinutes: query.get("tz").flatMap { Int($0) }
+        )
+    }
+
+    group.get("stats/overview") { request, _ -> StatsOverview in
+        try await services.watchStats.overview(filter(request))
+    }
+
+    group.get("stats/people") { request, _ -> StatsPeople in
+        try await services.watchStats.people(filter(request))
+    }
+
+    group.get("stats/libraries") { request, _ -> StatsLibraries in
+        try await services.watchStats.libraries(filter(request))
+    }
+
+    /// Links an account to a person, or splits it off on its own.
+    group.post("stats/accounts/{id}/link") { request, context -> Response in
+        guard let id = context.parameters.get("id").flatMap({ Int($0) }) else { throw HTTPError(.badRequest) }
+        let body = try await request.decode(as: LinkAccountRequest.self, context: context)
+        do {
+            try await services.watchHistory.link(accountID: id, personID: body.personId)
+        } catch WatchHistoryError.notFound {
+            throw HTTPError(.notFound, message: "That account or person isn't in Stark's history.")
+        }
+        await services.audit.record("stats.account_linked", detail: "\(id) → \(body.personId.map(String.init) ?? "own")", ip: context.clientIP)
+        return Response(status: .noContent)
+    }
+
+    group.put("stats/people/{id}") { request, context -> Response in
+        guard let id = context.parameters.get("id").flatMap({ Int($0) }) else { throw HTTPError(.badRequest) }
+        let body = try await request.decode(as: RenamePersonRequest.self, context: context)
+        let name = body.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard (1...100).contains(name.count) else { throw HTTPError(.badRequest, message: "Use a name of 1 to 100 characters.") }
+        do {
+            try await services.watchHistory.rename(personID: id, name: name)
+        } catch WatchHistoryError.notFound {
+            throw HTTPError(.notFound)
+        }
+        return Response(status: .noContent)
+    }
+
+    /// A Silo title's poster, through a fresh link from Silo.
+    group.get("stats/poster/{server}/{item}") { _, context -> Response in
+        let server = try context.parameters.require("server")
+        let item = try context.parameters.require("item")
+        guard item.count <= 100, item.allSatisfy({ $0.isLetter || $0.isNumber || "-_.".contains($0) }) else { throw HTTPError(.badRequest) }
+        guard let connection = await services.board.statuses[server]?.activeConnection else { throw HTTPError(.notFound) }
+        let key = "\(server)|\(item)"
+        let image: HTTPResponseData
+        do {
+            var path = await posterLinks.path(key)
+            if path == nil {
+                let details = try await services.servers.mediaDetails(serverID: server, itemID: item, connection: connection)
+                path = details.posterPath.flatMap { URLComponents(string: $0)?.queryItems?.first { $0.name == "p" }?.value }
+                if let path { await posterLinks.store(key, path) }
+            }
+            guard let path else { throw HTTPError(.notFound) }
+            image = try await services.servers.poster(serverID: server, path: path, connection: connection)
+        } catch {
+            throw HTTPError(.notFound)
+        }
+        let type = image.headers.first { $0.name.lowercased() == "content-type" }?.value ?? "image/jpeg"
+        guard type.lowercased().hasPrefix("image/"), !type.lowercased().contains("svg") else { throw HTTPError(.notFound) }
+        return Response(
+            status: .ok,
+            headers: [.contentType: type, .cacheControl: "private, max-age=86400"],
+            body: .init(byteBuffer: ByteBuffer(bytes: image.body))
+        )
+    }
+}

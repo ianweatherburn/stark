@@ -39,6 +39,7 @@ public enum StarkApplication {
                 HealthAlertService(board: services.board, health: services.healthAlerts),
                 ResourceService(monitor: services.resources),
                 RealtimeService(hub: services.realtime),
+                WatchHistoryService(history: services.watchHistory),
             ],
             logger: logger
         )
@@ -96,7 +97,8 @@ public enum StarkApplication {
         await eventFeed.load(try await alerts.recentEvents())
         let plexWebhooks = PlexWebhookService(database: database, secrets: secrets, servers: servers, alerts: alerts, logger: logger)
         let activityBoard = await ActivityBoard()
-        let activity = ActivityMonitor(servers: servers, statusBoard: board, board: activityBoard, alerts: alerts, logger: logger)
+        let watchHistory = WatchHistory(database: database, servers: servers, statusBoard: board, logger: logger)
+        let activity = ActivityMonitor(servers: servers, statusBoard: board, board: activityBoard, alerts: alerts, watch: watchHistory, logger: logger)
         await plexWebhooks.onPlayback { serverID in
             // Plex sends the webhook as playback changes; give its session list a moment to catch up.
             try? await Task.sleep(for: .milliseconds(500))
@@ -132,6 +134,8 @@ public enum StarkApplication {
             resources: resources,
             logs: logs,
             realtime: realtime,
+            watchHistory: watchHistory,
+            watchStats: WatchStats(database: database),
             webhookLimiter: AttemptLimiter(maxFailures: 10),
             logger: logger
         )

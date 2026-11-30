@@ -35,6 +35,8 @@ struct StarkServices: Sendable {
     let resources: ResourceMonitor
     let logs: LogCenter
     let realtime: RealtimeHub
+    let watchHistory: WatchHistory
+    let watchStats: WatchStats
     /// Wrong webhook secrets per address, so the secret can't be guessed by brute force.
     let webhookLimiter: AttemptLimiter
     let logger: Logger
@@ -84,6 +86,7 @@ func buildRouter(_ services: StarkServices) -> Router<StarkRequestContext> {
     addEventRoutes(protected, services)
     addWebhookSettingsRoutes(protected, services)
     addMonitoringRoutes(protected, services)
+    addStatsRoutes(protected, services)
 
     // Unknown /api paths are 404; any other GET serves the web app so client-side routes work.
     api.get("**") { _, _ -> Response in throw HTTPError(.notFound) }
@@ -273,6 +276,7 @@ private func addServerRoutes(_ group: RouterGroup<StarkRequestContext>, _ servic
         guard try await services.servers.remove(id: id) else { throw HTTPError(.notFound) }
         await services.resources.forget(id)
         await services.logs.forget(id)
+        await services.watchHistory.forget(id)
         await services.audit.record("server.removed", detail: id, ip: context.clientIP)
         return Response(status: .noContent)
     }

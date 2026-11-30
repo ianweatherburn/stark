@@ -10,8 +10,11 @@ struct SiloSessionsPage: Decodable {
 struct SiloPlaybackSession: Decodable {
     var session_id: String
     var media_item_id: String?
+    var user_id: String?
     var username: String?
     var profile_name: String?
+    var adaptation_reasons: [String]?
+    var source_video_height: Int?
     var media_title: String?
     var media_type: String?
     var series_title: String?
@@ -124,8 +127,32 @@ extension SiloClient {
             location: item.stream_location == "local" ? "lan" : (item.stream_location == "remote" ? "wan" : nil),
             hardwareTranscode: videoTranscoding ? (item.transcode_hw_accel.map { !$0.isEmpty && $0 != "none" }) : nil,
             posterPath: item.poster_url.flatMap(posterPath),
-            startedAt: item.started_at.flatMap(parseDate)
+            startedAt: item.started_at.flatMap(parseDate),
+            facts: PlayFacts(
+                userID: item.user_id,
+                userName: item.username,
+                profileName: item.profile_name.flatMap { $0 == item.username ? nil : $0 },
+                seriesTitle: item.media_type == "episode" ? item.series_title : nil,
+                season: item.media_type == "episode" ? item.season_number : nil,
+                episode: item.media_type == "episode" ? item.episode_number : nil,
+                sourceResolution: item.source_video_height.map(PlayFacts.resolution(height:)) ?? PlayFacts.normalizedResolution(item.source_video_resolution),
+                outputResolution: videoTranscoding
+                    ? PlayFacts.normalizedResolution(item.target_resolution)
+                    : (item.source_video_height.map(PlayFacts.resolution(height:)) ?? PlayFacts.normalizedResolution(item.source_video_resolution)),
+                transcodeReasons: item.adaptation_reasons.map { $0.map(Self.reasonLabel) }.flatMap { $0.isEmpty ? nil : $0 }
+            )
         )
+    }
+
+    /// Silo's adaptation reason codes, such as `video_codec_unsupported`, in words. Silo
+    /// doesn't publish a fixed list, so any code is turned into a readable phrase.
+    public static func reasonLabel(_ code: String) -> String {
+        let acronyms = ["hdr": "HDR", "sdr": "SDR", "hevc": "HEVC", "h264": "H.264", "h265": "H.265", "av1": "AV1", "vp9": "VP9",
+                        "aac": "AAC", "ac3": "AC3", "eac3": "E-AC3", "dts": "DTS", "truehd": "TrueHD", "pgs": "PGS", "srt": "SRT",
+                        "ass": "ASS", "4k": "4K", "hls": "HLS"]
+        let words = code.lowercased().split(whereSeparator: { $0 == "_" || $0 == "-" || $0 == " " }).map { acronyms[String($0)] ?? String($0) }
+        guard let first = words.first else { return code }
+        return ([first.prefix(1).uppercased() + first.dropFirst()] + words.dropFirst()).joined(separator: " ")
     }
 
     /// RFC 3339, with or without fractional seconds.

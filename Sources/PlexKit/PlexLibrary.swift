@@ -81,6 +81,7 @@ struct PlexSectionsEnvelope: Decodable {
         struct Directory: Decodable {
             var key: String?
             var type: String?
+            var title: String?
         }
         var Directory: [Directory]?
     }

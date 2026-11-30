@@ -19,6 +19,8 @@ actor ActivityMonitor {
     let statusBoard: StatusBoard
     let board: ActivityBoard
     let alerts: AlertCenter
+    /// Records every play for watch statistics.
+    let watch: WatchHistory?
     let logger: Logger
 
     static let activeInterval: TimeInterval = 5
@@ -42,11 +44,12 @@ actor ActivityMonitor {
     private(set) var live: Set<String> = []
     private var pendingRealtime: Set<String> = []
 
-    init(servers: ServerManager, statusBoard: StatusBoard, board: ActivityBoard, alerts: AlertCenter, logger: Logger) {
+    init(servers: ServerManager, statusBoard: StatusBoard, board: ActivityBoard, alerts: AlertCenter, watch: WatchHistory? = nil, logger: Logger) {
         self.servers = servers
         self.statusBoard = statusBoard
         self.board = board
         self.alerts = alerts
+        self.watch = watch
         self.logger = logger
     }
 
@@ -148,6 +151,7 @@ actor ActivityMonitor {
             let sessions = try await servers.nowPlaying(serverID: status.id, connection: connection)
             await board.update(ServerActivity(serverID: status.id, sessions: sessions, checkedAt: Date()))
             await compare(server: status, sessions: sessions)
+            await watch?.observe(server: status, sessions: sessions)
         } catch {
             logger.debug("Now Playing check of \(status.name) failed: \(error)")
             var previous = await board.activity[status.id] ?? ServerActivity(serverID: status.id)
