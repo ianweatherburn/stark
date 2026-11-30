@@ -3,7 +3,7 @@ import { useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, KeyRound, MapPin, Minus, Pencil, RefreshCw, Trash2 } from "lucide-react";
 import { api, type ServerStatus } from "../lib/api";
-import { setActiveServer, useActiveServer, useServers } from "../lib/hooks";
+import { setActiveServer, useActiveServer, useActivity, useServers } from "../lib/hooks";
 import { capabilityLabel, healthLabel, kindLabel, requirementLabel, scopeLabel } from "../lib/labels";
 import { Button, Card, ErrorText, Field, PageTitle } from "../components/Form";
 import { ConnectionBadge, HealthIcon, KindMark } from "../components/ServerBits";
@@ -315,6 +315,55 @@ function ServerCard({ server, active }: { server: ServerStatus; active: boolean 
   );
 }
 
+function bandwidth(kbps: number): string {
+  if (kbps >= 1000) return `${(kbps / 1000).toFixed(1)} Mbps`;
+  return `${kbps} kbps`;
+}
+
+/// What each server is doing now, from the Now Playing data Stark already has. Asks no server.
+function ServersOverview({ servers }: { servers: ServerStatus[] }) {
+  const activity = useActivity();
+  const byServer = new Map((activity.data?.servers ?? []).map((entry) => [entry.serverID, entry]));
+  return (
+    <Card className="mb-4">
+      <h2 className="mb-3 text-xs font-semibold uppercase tracking-wide text-slate-500">Overview</h2>
+      <div className="overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="text-left text-xs text-slate-500">
+              <th scope="col" className="pb-2 pr-3 font-medium">Server</th>
+              <th scope="col" className="pb-2 pr-3 text-right font-medium">Streams</th>
+              <th scope="col" className="pb-2 pr-3 text-right font-medium">Transcodes</th>
+              <th scope="col" className="pb-2 text-right font-medium">Bandwidth</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+            {servers.map((server) => {
+              const sessions = byServer.get(server.id)?.sessions ?? [];
+              const transcodes = sessions.filter((session) => session.decision === "transcode").length;
+              const kbps = sessions.reduce((total, session) => total + (session.bitrateKbps ?? 0), 0);
+              const known = byServer.has(server.id) && !byServer.get(server.id)?.problem;
+              return (
+                <tr key={server.id}>
+                  <th scope="row" className="py-2 pr-3 text-left font-medium">
+                    <span className="flex min-w-0 items-center gap-2">
+                      <KindMark kind={server.kind} />
+                      <span className="truncate">{server.name}</span>
+                    </span>
+                  </th>
+                  <td className="py-2 pr-3 text-right tabular-nums">{known ? sessions.length : "–"}</td>
+                  <td className="py-2 pr-3 text-right tabular-nums">{known ? transcodes : "–"}</td>
+                  <td className="py-2 text-right tabular-nums">{known ? bandwidth(kbps) : "–"}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </Card>
+  );
+}
+
 export function ServersPage() {
   const servers = useServers();
   const active = useActiveServer(servers.data?.servers);
@@ -337,6 +386,7 @@ export function ServersPage() {
           </div>
         </Card>
       )}
+      {list.length > 0 && <ServersOverview servers={list} />}
       <div className="grid gap-4 xl:grid-cols-2">
         {list.map((server) => (
           <ServerCard key={server.id} server={server} active={server.id === active?.id} />
