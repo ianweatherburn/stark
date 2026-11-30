@@ -697,6 +697,20 @@ struct WatchStats: Sendable {
         return StatsPersonDetail(person: person, stats: stats, deviceList: deviceList, addresses: addresses)
     }
 
+    /// The person behind a server's user, by the user's id on that server, else by name.
+    func personID(serverID: String, userID: String?, name: String?) async throws -> Int? {
+        for (column, value) in [("external_id", userID), ("name", name)] {
+            guard let value, !value.isEmpty else { continue }
+            if let id = try await database.query(
+                "SELECT person_id FROM watch_accounts WHERE server_id = ? AND \(column) = ? COLLATE NOCASE ORDER BY id LIMIT 1",
+                [.text(serverID), .text(value)]
+            ).first?.column("person_id")?.integer {
+                return id
+            }
+        }
+        return nil
+    }
+
     private func counts(_ sql: String, _ binds: [SQLiteData]) async throws -> [StatsCount] {
         try await database.query(sql, binds).compactMap { row in
             guard let name = row.column("name")?.string else { return nil }

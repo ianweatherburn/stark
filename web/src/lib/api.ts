@@ -129,6 +129,8 @@ export interface NowPlayingSession {
   /** The server's id for what is playing, for Media Details. */
   mediaID?: string;
   user: string;
+  /** Who is playing, as the server knows them; the API sends more, only these are used here. */
+  facts?: { userID?: string; userName?: string };
   title: string;
   subtitle?: string;
   mediaType?: string;
@@ -499,6 +501,11 @@ export const api = {
       "GET",
       // encodeURIComponent, not URLSearchParams: Stark's server reads "+" as a plus sign, not a space.
       `/api/stats/title?${statsQuery(period, server)}&type=${type}&title=${encodeURIComponent(title)}${year !== undefined ? `&year=${year}` : ""}`,
+    ),
+  statsPersonLookup: (serverId: string, userId: string | undefined, name: string) =>
+    request<{ personID?: number }>(
+      "GET",
+      `/api/stats/person-lookup?server=${encodeURIComponent(serverId)}&name=${encodeURIComponent(name)}${userId ? `&user=${encodeURIComponent(userId)}` : ""}`,
     ),
   statsPerson: (period: StatsPeriod, server: StatsServers, id: number) =>
     request<StatsPersonDetail>("GET", `/api/stats/people/${id}?${statsQuery(period, server)}`),

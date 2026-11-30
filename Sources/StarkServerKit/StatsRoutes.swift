@@ -20,6 +20,10 @@ struct LiveConnectionResponse: ResponseCodable {
     var eventsKeySet: Bool
 }
 
+struct PersonLookupResponse: ResponseCodable {
+    var personID: Int?
+}
+
 struct RenamePersonRequest: Decodable {
     var name: String
 }
@@ -93,6 +97,15 @@ func addStatsRoutes(_ group: RouterGroup<StarkRequestContext>, _ services: Stark
         default: throw HTTPError(.badRequest)
         }
         return try await services.watchStats.title(scoped)
+    }
+
+    /// Which Stark user a server's user is: ?server=…&user=…&name=…
+    group.get("stats/person-lookup") { request, _ -> PersonLookupResponse in
+        let query = request.uri.queryParameters
+        guard let server = query.get("server"), server.count <= 100 else { throw HTTPError(.badRequest) }
+        let user = query.get("user").map { String($0.prefix(200)) }
+        let name = query.get("name").map { String($0.prefix(200)) }
+        return PersonLookupResponse(personID: try await services.watchStats.personID(serverID: server, userID: user, name: name))
     }
 
     group.get("stats/people/{id}") { request, context -> StatsPersonDetail in

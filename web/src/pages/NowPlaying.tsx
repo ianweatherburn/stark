@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Link } from "react-router";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { ArrowLeft, ChevronDown, CircleStop, Cpu, Film, Gauge, Globe, Info, Lock, LockOpen, MessageSquare, MonitorPlay, Music, Pause, Play, Tv, Wifi, X } from "lucide-react";
 import { api, type NowPlayingSession, type PlaybackDecision, type ServerStatus, type Track } from "../lib/api";
 import { useActiveServer, useActivity, useServers } from "../lib/hooks";
@@ -9,6 +9,7 @@ import { KindMark } from "../components/ServerBits";
 import { CastRow, DetailGroup, DetailRow, MediaDetailsView, PersonView, StopPanel, useMediaDetails } from "../components/MediaPanels";
 import type { CastMember } from "../lib/api";
 import { streamDetailsKey, useFlag } from "../lib/preferences";
+import { linkClass, personHref } from "./WatchStats";
 
 /// Stream details open or closed by hand. One choice covers every card, so the cards stay the same
 /// shape. It lasts while Stark is open; the next visit starts from the Settings default again.
@@ -21,6 +22,23 @@ function subscribeDetails(listener: () => void) {
 function setDetailsChoice(value: boolean) {
   detailsChoice = value;
   detailsListeners.forEach((listener) => listener());
+}
+
+/// The stream's user, linked to their watch stats once Stark knows who they are.
+function UserLink({ session }: { session: NowPlayingSession }) {
+  const name = session.facts?.userName ?? session.user;
+  const lookup = useQuery({
+    queryKey: ["stats", "person-lookup", session.serverID, session.facts?.userID, name],
+    queryFn: () => api.statsPersonLookup(session.serverID, session.facts?.userID ?? undefined, name),
+    staleTime: 5 * 60_000,
+  });
+  const id = lookup.data?.personID;
+  if (id === undefined) return <>{session.user}</>;
+  return (
+    <Link to={personHref(id, "week", "all")} className={linkClass}>
+      {session.user}
+    </Link>
+  );
 }
 
 function formatTime(seconds?: number): string {
@@ -442,7 +460,7 @@ function SessionDetails({ session: reportedSession, server, onClose }: { session
         </div>
         <dl className="px-4 pb-4 text-sm">
           <DetailGroup>
-            <DetailRow label="User">{session.user}</DetailRow>
+            <DetailRow label="User"><UserLink session={session} /></DetailRow>
             {server && <DetailRow label="Server">{server.name}</DetailRow>}
           </DetailGroup>
           <DetailGroup>
