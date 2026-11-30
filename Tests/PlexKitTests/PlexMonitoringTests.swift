@@ -26,6 +26,13 @@ import StarkCore
         #expect(samples[0].lanOutBps == nil)
     }
 
+    @Test func bandwidthIntervalComesFromTheEntries() {
+        #expect(PlexMediaServerClient.bucketSeconds([10, 11, 12, 13, 20], declared: 6) == 1)
+        #expect(PlexMediaServerClient.bucketSeconds([0, 6, 12, 30], declared: 6) == 6)
+        #expect(PlexMediaServerClient.bucketSeconds([5], declared: 6) == 6)
+        #expect(PlexMediaServerClient.bucketSeconds([], declared: nil) == 6)
+    }
+
     @Test func readsNotifications() {
         let playing = PlexMediaServerClient.notification(from: """
         {"NotificationContainer":{"type":"playing","size":1,"PlaySessionStateNotification":[{"sessionKey":"12","state":"paused","viewOffset":1000}]}}

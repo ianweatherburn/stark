@@ -244,6 +244,10 @@ export interface DiskUsage {
 export interface ResourceReport {
   serverID: string;
   samples: ResourceSample[];
+  /** Send back as `after` to get only readings added or changed since. */
+  cursor: number;
+  /** True when `samples` is everything, to replace what the page has. */
+  reset: boolean;
   disks?: DiskUsage[];
   refreshSeconds: number;
   problem?: string;
@@ -351,8 +355,8 @@ export const api = {
     request<void>("POST", `/api/servers/${encodeURIComponent(serverId)}/sessions/pause`, { sessionId, paused }),
   messageSession: (serverId: string, sessionId: string, message: string) =>
     request<void>("POST", `/api/servers/${encodeURIComponent(serverId)}/sessions/message`, { sessionId, message }),
-  resources: (serverId: string, since?: string) =>
-    request<ResourceReport>("GET", `/api/servers/${encodeURIComponent(serverId)}/resources${since ? `?since=${encodeURIComponent(since)}` : ""}`),
+  resources: (serverId: string, after?: number) =>
+    request<ResourceReport>("GET", `/api/servers/${encodeURIComponent(serverId)}/resources${after !== undefined ? `?after=${after}` : ""}`),
   logs: (serverId: string, after?: string) =>
     request<LogReport>("GET", `/api/servers/${encodeURIComponent(serverId)}/logs${after ? `?after=${encodeURIComponent(after)}` : ""}`),
   logArchiveUrl: (serverId: string) => `/api/servers/${encodeURIComponent(serverId)}/logs/archive`,

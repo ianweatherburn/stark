@@ -13,9 +13,10 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
 
 ### Added
 
-- Monitor page: CPU, memory and network charts over the last 5, 15 or 30 minutes, for the whole
-  server and for Plex or Silo itself, with a readout at the pointer and a table view. Plex shows
-  bandwidth sent to local and remote players (Plex Pass). Silo also shows GPU use (busy, video
+- Monitor page: CPU, RAM and network charts over the last 1, 5, 15 or 30 minutes, for the whole
+  system and for Plex Media Server or Silo itself, with a readout at the pointer and a table view.
+  Each chart has its own colours, and Plex and Silo have different colours for their own line.
+  Plex shows bandwidth sent to players on your network (LAN) and outside it (WAN) (Plex Pass). Silo also shows GPU use (busy, video
   engine, hardware streams, VRAM) and free space on the transcode folder and each library disk.
   Stark reads a server only while the page is open and keeps 30 minutes in memory.
 - Logs page for Plex and Silo: level filter, text filter, follows new lines, and a Live badge while

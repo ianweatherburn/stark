@@ -41,11 +41,12 @@ func addMonitoringRoutes(_ group: RouterGroup<StarkRequestContext>, _ services: 
         return String(value.dropFirst(prefix.count))
     }
 
-    /// CPU, memory, network, GPU and disk readings. `since` returns only newer readings.
+    /// CPU, memory, network, GPU and disk readings. `after` (the last report's cursor) returns
+    /// only readings added or changed since.
     group.get("servers/{id}/resources") { request, context -> ResourceReport in
         let id = try context.parameters.require("id")
-        let since = request.uri.queryParameters.get("since").flatMap { ISO8601DateFormatter().date(from: $0) }
-        return try await services.resources.report(serverID: id, since: since)
+        let after = request.uri.queryParameters.get("after").flatMap { Int($0) }
+        return try await services.resources.report(serverID: id, after: after)
     }
 
     /// Log lines. `after` is the id of the newest line the page has.

@@ -20,6 +20,10 @@ enum ResourceThresholds {
 struct ResourceReport: ResponseCodable {
     var serverID: String
     var samples: [ResourceSample]
+    /// Pass back as `after` to get only readings added or changed since this report.
+    var cursor: Int
+    /// True when `samples` is everything Stark holds, so the page should replace what it has.
+    var reset: Bool
     var disks: [DiskUsage]?
     /// How often the page should ask, in seconds. Stark reads the server no more often than this.
     var refreshSeconds: Int
@@ -49,6 +53,12 @@ actor ResourceMonitor {
     static let alertKinds: [AlertKind] = [.resourceCPU, .resourceMemory, .resourceDisk]
 
     private var history: [String: [ResourceSample]] = [:]
+    /// A counter per server that goes up with each read, and the count at which each reading (by
+    /// time) last changed. Plex returns CPU, memory and bandwidth readings for different moments,
+    /// and its history can fill in moments before the newest one, so the page asks by this
+    /// counter rather than by time.
+    private var revision: [String: Int] = [:]
+    private var changed: [String: [Date: Int]] = [:]
     private var disks: [String: [DiskUsage]] = [:]
     private var problems: [String: String] = [:]
     private var lastRead: [String: Date] = [:]
@@ -67,22 +77,33 @@ actor ResourceMonitor {
 
     /// The readings for the Monitor page. Reads the server first when the last read is older
     /// than the page's interval.
-    func report(serverID: String, since: Date? = nil, now: Date = Date()) async throws -> ResourceReport {
+    func report(serverID: String, after: Int? = nil, now: Date = Date()) async throws -> ResourceReport {
         guard let status = await statusBoard.statuses[serverID] else { throw HTTPError(.notFound) }
         let interval = Self.viewInterval(status.kind)
         if let blocked = Self.unavailable(status) {
-            return ResourceReport(serverID: serverID, samples: [], refreshSeconds: 30, problem: blocked.message, requirement: blocked.requirement)
+            return ResourceReport(serverID: serverID, samples: [], cursor: 0, reset: true, refreshSeconds: 30, problem: blocked.message, requirement: blocked.requirement)
         }
         if isDue(serverID, interval: interval, now: now) {
             await read(status)
         }
+        return storedReport(serverID: serverID, after: after, refreshSeconds: Int(interval))
+    }
+
+    /// What Stark holds for a server, without reading it.
+    func storedReport(serverID: String, after: Int?, refreshSeconds: Int = 5) -> ResourceReport {
         var samples = history[serverID] ?? []
-        if let since { samples = samples.filter { $0.at > since } }
+        let current = revision[serverID] ?? 0
+        let reset = after == nil || after! > current
+        if !reset, let after {
+            let marks = changed[serverID] ?? [:]
+            samples = samples.filter { (marks[$0.at] ?? 0) > after }
+        }
         return ResourceReport(
-            serverID: serverID, samples: samples, disks: disks[serverID],
-            refreshSeconds: Int(interval), problem: problems[serverID]
+            serverID: serverID, samples: samples, cursor: current, reset: reset, disks: disks[serverID],
+            refreshSeconds: refreshSeconds, problem: problems[serverID]
         )
     }
+
 
     /// Why a server can't give readings now, if it can't.
     static func unavailable(_ status: ServerStatus) -> (message: String, requirement: CapabilityRequirement?)? {
@@ -127,6 +148,8 @@ actor ResourceMonitor {
 
     func forget(_ serverID: String) {
         history[serverID] = nil
+        revision[serverID] = nil
+        changed[serverID] = nil
         disks[serverID] = nil
         problems[serverID] = nil
         lastRead[serverID] = nil
@@ -163,7 +186,11 @@ actor ResourceMonitor {
 
     func store(_ result: ResourceReading, serverID: String, now: Date = Date()) {
         var samples = history[serverID] ?? []
+        let rev = (revision[serverID] ?? 0) + 1
+        revision[serverID] = rev
+        var marks = changed[serverID] ?? [:]
         for sample in result.samples {
+            marks[sample.at] = rev
             if let index = samples.lastIndex(where: { $0.at == sample.at }) {
                 samples[index] = sample.merged(with: samples[index])
             } else {
@@ -172,7 +199,9 @@ actor ResourceMonitor {
         }
         samples.sort { $0.at < $1.at }
         samples.removeAll { now.timeIntervalSince($0.at) > Self.keep }
+        marks = marks.filter { now.timeIntervalSince($0.key) <= Self.keep }
         history[serverID] = samples
+        changed[serverID] = marks
         if let found = result.disks { disks[serverID] = found }
     }
 

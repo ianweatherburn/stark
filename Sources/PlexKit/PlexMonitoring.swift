@@ -105,24 +105,40 @@ extension PlexMediaServerClient {
             byMoment[at] = byMoment[at].map { $0.merged(with: sample) } ?? sample
         }
         // Bytes per interval, summed over devices and accounts, then turned into bits per second.
-        var lan: [Double: (bytes: Double, span: Double)] = [:]
-        var wan: [Double: (bytes: Double, span: Double)] = [:]
-        for entry in bandwidth?.MediaContainer.StatisticsBandwidth ?? [] {
+        // Plex labels these entries with `timespan` 6, but the entries can be closer together
+        // than 6 seconds, so the interval is taken from the spacing of the entries themselves.
+        let entries = bandwidth?.MediaContainer.StatisticsBandwidth ?? []
+        let interval = Self.bucketSeconds(entries.compactMap { $0.at?.value }, declared: entries.first?.timespan?.value)
+        var lan: [Double: Double] = [:]
+        var wan: [Double: Double] = [:]
+        for entry in entries {
             guard let at = entry.at?.value, let bytes = entry.bytes?.value else { continue }
-            let span = max(1, entry.timespan?.value ?? 6)
             if entry.lan?.value == true {
-                lan[at, default: (0, span)].bytes += bytes
+                lan[at, default: 0] += bytes
             } else {
-                wan[at, default: (0, span)].bytes += bytes
+                wan[at, default: 0] += bytes
             }
         }
         for at in Set(lan.keys).union(wan.keys) {
-            let lanBps = lan[at].map { $0.bytes * 8 / $0.span } ?? 0
-            let wanBps = wan[at].map { $0.bytes * 8 / $0.span } ?? 0
+            let lanBps = (lan[at] ?? 0) * 8 / interval
+            let wanBps = (wan[at] ?? 0) * 8 / interval
             let sample = ResourceSample(at: Date(timeIntervalSince1970: at), lanOutBps: lanBps, wanOutBps: wanBps)
             byMoment[at] = byMoment[at].map { $0.merged(with: sample) } ?? sample
         }
         return byMoment.values.sorted { $0.at < $1.at }
+    }
+
+    /// Seconds each bandwidth entry covers: the most common spacing between entries, but never
+    /// more than Plex's declared `timespan`.
+    static func bucketSeconds(_ times: [Double], declared: Double?) -> Double {
+        let ceiling = max(1, declared ?? 6)
+        let sorted = Array(Set(times)).sorted()
+        let gaps = zip(sorted.dropFirst(), sorted).map { $0 - $1 }.filter { $0 > 0 }
+        guard !gaps.isEmpty else { return ceiling }
+        var counts: [Double: Int] = [:]
+        for gap in gaps { counts[gap, default: 0] += 1 }
+        let common = counts.max { $0.value == $1.value ? $0.key > $1.key : $0.value < $1.value }!.key
+        return min(ceiling, max(1, common))
     }
 
     /// The websocket that carries Plex's live notifications.

@@ -78,11 +78,10 @@ export function TimeChart({ title, times, series, window: [start, end], max, for
     let d = "";
     let previous: number | undefined;
     for (const index of visible) {
+      // A reading without this value (Plex reports CPU and bandwidth for different moments)
+      // is skipped; only a gap in time breaks the line.
       const value = s.values[index];
-      if (value === undefined) {
-        previous = undefined;
-        continue;
-      }
+      if (value === undefined) continue;
       const time = times[index];
       const join = previous !== undefined && time - previous <= gap;
       d += `${join ? "L" : "M"}${x(time).toFixed(1)},${y(value).toFixed(1)}`;
@@ -91,7 +90,6 @@ export function TimeChart({ title, times, series, window: [start, end], max, for
     return d;
   });
 
-  const latest = visible.length ? visible[visible.length - 1] : undefined;
   const ticks = [0, top / 2, top];
   const xTicks = [start, start + (end - start) / 2, end];
 
@@ -106,7 +104,12 @@ export function TimeChart({ title, times, series, window: [start, end], max, for
     setHover(best);
   }
 
-  const shown = hover ?? latest;
+  // Without a pointer, each series shows its newest value.
+  const newestOf = (s: Series) => {
+    for (let i = visible.length - 1; i >= 0; i--) if (s.values[visible[i]] !== undefined) return visible[i];
+    return undefined;
+  };
+  const shownFor = (s: Series) => (hover !== null ? hover : newestOf(s));
 
   return (
     <figure aria-labelledby={titleId} className="min-w-0">
@@ -119,7 +122,10 @@ export function TimeChart({ title, times, series, window: [start, end], max, for
               <span className="inline-block h-0.5 w-3 rounded-full" style={{ background: s.color }} aria-hidden="true" />
               <span>{s.label}</span>
               <span className="font-semibold tabular-nums text-slate-900 dark:text-slate-100">
-                {shown !== undefined && s.values[shown] !== undefined ? format(s.values[shown]!) : "–"}
+                {(() => {
+                  const index = shownFor(s);
+                  return index !== undefined && s.values[index] !== undefined ? format(s.values[index]!) : "–";
+                })()}
               </span>
             </li>
           ))}
@@ -143,7 +149,7 @@ export function TimeChart({ title, times, series, window: [start, end], max, for
               textAnchor={index === 0 ? "start" : index === 2 ? "end" : "middle"}
               className="fill-slate-500 text-[10px] tabular-nums"
             >
-              {index === 2 ? "Now" : timeFormat(tick)}
+              {index === 2 ? "Now" : end - start <= 120_000 ? `${Math.round((end - tick) / 1000)}s` : timeFormat(tick)}
             </text>
           ))}
           {paths.map((d, index) => (

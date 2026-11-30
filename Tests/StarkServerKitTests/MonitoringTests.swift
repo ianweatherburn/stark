@@ -1,7 +1,14 @@
 import Foundation
 import Testing
 @testable import StarkServerKit
+import Crypto
+import Logging
+import PlexKit
 import StarkCore
+
+struct NoNetwork: HTTPTransport {
+    func send(_ request: HTTPRequestData) async throws -> HTTPResponseData { throw ServerClientError.unreachable("no network in tests") }
+}
 
 @Suite struct ResourceThresholdTests {
     let now = Date(timeIntervalSince1970: 1_800_000_000)
@@ -50,5 +57,30 @@ import StarkCore
         #expect(LogLine.Level(loose: "trace") == .debug)
         #expect(LogLine.Level(loose: nil) == .info)
         #expect(LogLine.Level.error > LogLine.Level.warning)
+    }
+}
+
+@Suite struct ResourceCursorTests {
+    @Test func returnsReadingsChangedSinceTheCursorEvenIfOlder() async throws {
+        var logger = Logger(label: "test")
+        logger.logLevel = .critical
+        let database = try await Database.open(path: nil, logger: logger)
+        let board = await StatusBoard()
+        let servers = ServerManager(
+            database: database, secrets: SecretBox(key: .init(size: .bits256)), transport: NoNetwork(),
+            plexIdentity: PlexClientIdentity(clientIdentifier: "stark-test", version: "0"), board: board, logger: logger
+        )
+        let alerts = AlertCenter(database: database, notifier: Notifier(appriseURL: nil, database: database, transport: NoNetwork(), logger: logger), feed: await EventFeed(), logger: logger)
+        let monitor = ResourceMonitor(statusBoard: board, servers: servers, alerts: alerts, logger: logger)
+        let now = Date()
+        await monitor.store(ResourceReading(samples: [ResourceSample(at: now.addingTimeInterval(-10), lanOutBps: 1)], disks: nil), serverID: "s", now: now)
+        let first = await monitor.storedReport(serverID: "s", after: nil)
+        #expect(first.reset && first.samples.count == 1)
+        // An older moment arrives later, as Plex's CPU readings can after its bandwidth readings.
+        await monitor.store(ResourceReading(samples: [ResourceSample(at: now.addingTimeInterval(-20), cpuPercent: 5)], disks: nil), serverID: "s", now: now)
+        let next = await monitor.storedReport(serverID: "s", after: first.cursor)
+        #expect(!next.reset)
+        #expect(next.samples.map(\.cpuPercent) == [5])
+        try await database.close()
     }
 }

@@ -10,6 +10,7 @@ import { KindMark } from "../components/ServerBits";
 import { TimeChart, UsageBar } from "../components/Charts";
 
 const windows = [
+  { minutes: 1, label: "1 min" },
   { minutes: 5, label: "5 min" },
   { minutes: 15, label: "15 min" },
   { minutes: 30, label: "30 min" },
@@ -37,24 +38,26 @@ function diskLabel(disk: DiskUsage): string {
 /// Readings for one server, kept while the page is open. Each request asks only for what's new.
 function useResourceHistory(server: ServerStatus | undefined) {
   const [samples, setSamples] = useState<ResourceSample[]>([]);
-  const newest = useRef<string | undefined>(undefined);
+  const cursor = useRef<number | undefined>(undefined);
   const serverId = server?.id;
   useEffect(() => {
     setSamples([]);
-    newest.current = undefined;
+    cursor.current = undefined;
   }, [serverId]);
   const query = useQuery({
     queryKey: ["resources", serverId],
     enabled: !!serverId,
     queryFn: async () => {
-      const report = await api.resources(serverId!, newest.current);
-      if (report.samples.length) {
-        newest.current = report.samples[report.samples.length - 1].at;
+      const report = await api.resources(serverId!, cursor.current);
+      cursor.current = report.cursor;
+      if (report.reset || report.samples.length) {
         setSamples((current) => {
-          const known = new Set(current.map((sample) => sample.at));
-          const merged = [...current, ...report.samples.filter((sample) => !known.has(sample.at))];
+          // Stark sends readings added or changed since the last cursor, which can be for moments
+          // before the newest one; each replaces any reading the page has for the same moment.
+          const byTime = new Map(report.reset ? [] : current.map((sample) => [sample.at, sample]));
+          for (const sample of report.samples) byTime.set(sample.at, sample);
           const cutoff = Date.now() - 31 * 60 * 1000;
-          return merged.filter((sample) => Date.parse(sample.at) >= cutoff).sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+          return [...byTime.values()].filter((sample) => Date.parse(sample.at) >= cutoff).sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
         });
       }
       return report;
@@ -67,7 +70,7 @@ function useResourceHistory(server: ServerStatus | undefined) {
 }
 
 function ServerMonitor({ server }: { server: ServerStatus }) {
-  const [minutes, setMinutes] = useState(15);
+  const [minutes, setMinutes] = useState(5);
   const [now, setNow] = useState(Date.now());
   const { samples, report, error, loading } = useResourceHistory(server);
   useEffect(() => {
@@ -78,7 +81,7 @@ function ServerMonitor({ server }: { server: ServerStatus }) {
   const times = samples.map((sample) => Date.parse(sample.at));
   const range: [number, number] = [now - minutes * 60 * 1000, now];
   const gap = (report?.refreshSeconds ?? 6) * 3 * 1000;
-  const name = kindLabel[server.kind];
+  const name = server.kind === "plex" ? "Plex Media Server" : kindLabel[server.kind];
   const pick = (get: (sample: ResourceSample) => number | undefined) => samples.map(get);
   const has = (get: (sample: ResourceSample) => number | undefined) => samples.some((sample) => get(sample) !== undefined);
   const latest = samples[samples.length - 1];
@@ -96,8 +99,8 @@ function ServerMonitor({ server }: { server: ServerStatus }) {
         gap={gap}
         format={percent}
         series={[
-          { key: "host", label: "Server", color: "var(--series-1)", values: pick((s) => s.cpuPercent) },
-          { key: "process", label: name, color: "var(--series-2)", values: pick((s) => s.processCPUPercent) },
+          { key: "host", label: "System", color: "var(--chart-cpu-system)", values: pick((s) => s.cpuPercent) },
+          { key: "process", label: name, color: `var(--chart-cpu-${server.kind})`, values: pick((s) => s.processCPUPercent) },
         ]}
         note={latest?.load1 !== undefined && latest.cores ? `Load ${latest.load1.toFixed(2)} on ${latest.cores} cores.` : undefined}
       />,
@@ -107,15 +110,15 @@ function ServerMonitor({ server }: { server: ServerStatus }) {
     charts.push(
       <TimeChart
         key="memory"
-        title="Memory"
+        title="RAM"
         times={times}
         window={range}
         max={100}
         gap={gap}
         format={percent}
         series={[
-          { key: "host", label: "Server", color: "var(--series-1)", values: pick((s) => s.memoryPercent) },
-          { key: "process", label: name, color: "var(--series-2)", values: pick((s) => s.processMemoryPercent) },
+          { key: "host", label: "System", color: "var(--chart-ram-system)", values: pick((s) => s.memoryPercent) },
+          { key: "process", label: name, color: `var(--chart-ram-${server.kind})`, values: pick((s) => s.processMemoryPercent) },
         ]}
         note={latest?.memoryUsedMB !== undefined && latest.memoryTotalMB
           ? `${(latest.memoryUsedMB / 1024).toFixed(1)} GB used of ${(latest.memoryTotalMB / 1024).toFixed(1)} GB.`
@@ -127,15 +130,16 @@ function ServerMonitor({ server }: { server: ServerStatus }) {
     charts.push(
       <TimeChart
         key="bandwidth"
-        title="Bandwidth sent to players"
+        title="Bandwidth"
         times={times}
         window={range}
         gap={gap}
         format={bits}
         series={[
-          { key: "lan", label: "Local", color: "var(--series-1)", values: pick((s) => s.lanOutBps) },
-          { key: "wan", label: "Remote", color: "var(--series-2)", values: pick((s) => s.wanOutBps) },
+          { key: "lan", label: "LAN", color: "var(--chart-net-lan)", values: pick((s) => s.lanOutBps) },
+          { key: "wan", label: "WAN", color: "var(--chart-net-wan)", values: pick((s) => s.wanOutBps) },
         ]}
+        note="What Plex sent to players on your network (LAN) and outside it (WAN)."
       />,
     );
   }
@@ -149,8 +153,8 @@ function ServerMonitor({ server }: { server: ServerStatus }) {
         gap={gap}
         format={bits}
         series={[
-          { key: "in", label: "In", color: "var(--series-1)", values: pick((s) => s.networkInBps) },
-          { key: "out", label: "Out", color: "var(--series-2)", values: pick((s) => s.networkOutBps) },
+          { key: "in", label: "In", color: "var(--chart-net-lan)", values: pick((s) => s.networkInBps) },
+          { key: "out", label: "Out", color: "var(--chart-net-wan)", values: pick((s) => s.networkOutBps) },
         ]}
         note="Everything on Silo's network, not only streams."
       />,
@@ -169,8 +173,8 @@ function ServerMonitor({ server }: { server: ServerStatus }) {
         gap={gap}
         format={percent}
         series={[
-          { key: "busy", label: "Busy", color: "var(--series-1)", values: pick((s) => s.gpus?.[index]?.busyPercent) },
-          { key: "video", label: "Video engine", color: "var(--series-2)", values: pick((s) => s.gpus?.[index]?.videoPercent) },
+          { key: "busy", label: "Busy", color: "var(--chart-gpu-busy)", values: pick((s) => s.gpus?.[index]?.busyPercent) },
+          { key: "video", label: "Video engine", color: "var(--chart-gpu-video)", values: pick((s) => s.gpus?.[index]?.videoPercent) },
         ]}
         note={[
           label,
