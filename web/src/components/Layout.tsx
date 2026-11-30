@@ -1,23 +1,29 @@
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Activity, Info, LayoutGrid, LogOut, MonitorPlay, ScrollText, Server, Settings } from "lucide-react";
+import { Activity, History, Info, LayoutGrid, LogOut, Menu, MonitorPlay, ScrollText, Server, Settings, Users } from "lucide-react";
 import { api } from "../lib/api";
 import { setActiveServer, useActiveServer, useActivity, useLiveUpdates, useServers } from "../lib/hooks";
 import { kindLabel } from "../lib/labels";
 import { ConnectionBadge, HealthIcon, KindMark } from "./ServerBits";
 import { ThemeCycleButton } from "./ThemePicker";
 
-// `tab`: also shown in the phone tab bar, which has room for five. On phones Logs opens from
-// Monitor, About from Settings, and Changelog only from About.
-const navItems = [
+// The sidebar lists every page. The phone tab bar has room for five: the pages with `tab`, then
+// More, which lists the rest (`more`).
+export const navItems = [
   { to: "/", label: "Now Playing", icon: MonitorPlay, end: true, tab: true },
+  { to: "/history", label: "History", icon: History, end: false, tab: true },
+  { to: "/users", label: "Users", icon: Users, end: false, tab: false },
   { to: "/monitor", label: "Monitor", icon: Activity, end: false, tab: true },
   { to: "/features", label: "Features", icon: LayoutGrid, end: false, tab: true },
   { to: "/logs", label: "Logs", icon: ScrollText, end: false, tab: false },
-  { to: "/servers", label: "Servers", icon: Server, end: false, tab: true },
-  { to: "/settings", label: "Settings", icon: Settings, end: false, tab: true },
+  { to: "/servers", label: "Servers", icon: Server, end: false, tab: false },
+  { to: "/settings", label: "Settings", icon: Settings, end: false, tab: false },
   { to: "/about", label: "About", icon: Info, end: false, tab: false },
 ];
+const moreItem = { to: "/more", label: "More", icon: Menu, end: false, tab: true };
+const tabItems = [...navItems.filter((item) => item.tab), moreItem];
+/// Pages reached from More, which light up the More tab.
+const morePaths = navItems.filter((item) => !item.tab).map((item) => item.to);
 
 export function Layout() {
   const servers = useServers();
@@ -134,14 +140,14 @@ export function Layout() {
 
         {/* Bottom tab bar: phones and tablets in portrait. */}
         <nav className="fixed inset-x-0 bottom-0 z-10 flex border-t border-slate-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden dark:border-slate-800 dark:bg-slate-900/95">
-          {navItems.filter((item) => item.tab).map(({ to, label, icon: Icon, end }) => (
+          {tabItems.map(({ to, label, icon: Icon, end }) => (
             <NavLink
               key={to}
               to={to}
               end={end}
               className={({ isActive }) =>
                 `flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 text-[11px] font-medium ${
-                  isActive || (to === "/monitor" && location.pathname.startsWith("/logs")) ? "text-sky-600 dark:text-sky-400" : "text-slate-500"
+                  isActive || (to === "/more" && morePaths.some((path) => location.pathname.startsWith(path))) ? "text-sky-600 dark:text-sky-400" : "text-slate-500"
                 }`
               }
             >

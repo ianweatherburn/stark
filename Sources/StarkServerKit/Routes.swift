@@ -89,6 +89,8 @@ func buildRouter(_ services: StarkServices) -> Router<StarkRequestContext> {
     addWebhookSettingsRoutes(protected, services)
     addMonitoringRoutes(protected, services)
     addStatsRoutes(protected, services)
+    addHistoryRoutes(protected, services)
+    addManageUserRoutes(protected, services)
     addUpdateRoutes(protected, services)
     addFeatureRoutes(protected, services)
 

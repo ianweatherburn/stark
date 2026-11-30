@@ -31,6 +31,15 @@ both Plex and Silo. Jellyfin follows later.
   bandwidth, top platforms, titles and users, per user and per library. Stark keeps its own play
   history forever and links a person's Plex and Silo accounts.
 
+## 0.4.0: History and Users
+
+- History of every play, newest first, with an Everyone, Others or Me filter, search, and History
+  Details: who played a title and when, on any server, how it played, and Media details.
+- Users: everyone on the servers with their Movies and TV watch time over the last 24 hours to all
+  time, search, and totals.
+- Manage Users for Plex and Silo: libraries, restrictions, removing access, pending invitations,
+  and invitations by Plex email, Silo invite code or a new Silo account.
+
 ## Next
 
 - Web Push notifications, with the reverse-proxy and HTTPS release: iPhone and iPad allow Web Push
@@ -38,7 +47,6 @@ both Plex and Silo. Jellyfin follows later.
 
 ## Later
 
-- History and statistics recorded by Stark, top media and users, recently added.
 - Library browsing, refresh and scan.
 - Users and devices, tasks, server update monitoring. Users get an optional alias,
   shown everywhere instead of the Plex or Silo username when set.

@@ -373,6 +373,8 @@ actor WatchHistory {
             case .silo(let silo):
                 for user in try await silo.users() {
                     _ = try await accountID(serverID: status.id, externalID: user.id, name: user.username, email: user.email)
+                    // History's and Users' "Me" is the owner's plays.
+                    if user.is_owner == true { try await setSetting("watch.\(status.id).owner", user.id) }
                 }
             case .plex(let plex):
                 let names = (try? await plex.accounts()) ?? [:]

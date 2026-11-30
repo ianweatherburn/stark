@@ -1,0 +1,249 @@
+import Foundation
+import Hummingbird
+import SQLiteNIO
+import StarkCore
+
+// History and Users pages. Both read Stark's own watch history only, never a media server.
+
+struct HistoryPage: ResponseCodable {
+    var plays: [StatsPlay]
+    /// Pass back as `before` for the next page; nil at the end.
+    var next: String?
+}
+
+/// One play of a title, with how it was played.
+struct HistoryPlayDetail: Codable, Sendable {
+    var id: Int
+    var serverID: String
+    var user: String
+    var personID: Int?
+    var startedAt: Double
+    var endedAt: Double?
+    var watchSeconds: Double?
+    var percent: Int?
+    /// The device's name, the app, and the platform.
+    var device: String?
+    var product: String?
+    var platform: String?
+    var decision: String?
+    var reasons: [String]
+    var sourceResolution: String?
+    var outputResolution: String?
+    /// "lan" or "wan".
+    var location: String?
+    var active: Bool
+    /// Imported from Plex's own history, which keeps only when and who.
+    var imported: Bool
+}
+
+/// History Details: the title and every play of it, on any server.
+struct HistoryDetail: ResponseCodable {
+    var play: StatsPlay
+    /// Where Media details opens: the tapped play's server and item.
+    var itemID: String?
+    var mediaType: String?
+    var plays: [HistoryPlayDetail]
+}
+
+struct UserCard: Codable, Sendable {
+    var id: Int
+    var name: String
+    var accounts: [StatsAccount]
+    var plays: Int
+    var movieSeconds: Double
+    var tvSeconds: Double
+    var moviePlays: Int
+    var tvPlays: Int
+    var lastPlayed: Double?
+    var isOwner: Bool
+}
+
+struct UsersSummary: ResponseCodable {
+    var users: [UserCard]
+    var totalPlays: Int
+    var totalSeconds: Double
+    /// Plays imported from Plex's history, which have no watch time.
+    var untimedPlays: Int
+}
+
+struct HistoryQueries: Sendable {
+    let database: Database
+
+    static let playColumns = """
+        p.id, p.server_id, p.server_kind, p.title, p.series_title, p.season, p.episode, p.media_type, p.year, w.name AS person,
+        p.user_name, p.player, p.product, p.platform, p.started_at, p.position_seconds, p.duration_seconds, p.completed, p.decision,
+        p.poster_image, p.item_id, p.status, a.person_id
+        """
+    static let joins = "FROM plays p LEFT JOIN watch_accounts a ON a.id = p.account_id LEFT JOIN watch_people w ON w.id = a.person_id"
+
+    /// Plays newest first. `before` is "<started_at>:<id>" from the previous page.
+    func history(_ filter: StatsFilter, before: String?, search: String?, limit: Int = 50) async throws -> HistoryPage {
+        var (clause, binds) = filter.playsClause
+        if let before {
+            let parts = before.split(separator: ":")
+            guard parts.count == 2, let at = Double(parts[0]), let id = Int(parts[1]) else { throw HTTPError(.badRequest) }
+            clause += " AND (p.started_at < ? OR (p.started_at = ? AND p.id < ?))"
+            binds += [.float(at), .float(at), .integer(id)]
+        }
+        if let search = search?.trimmingCharacters(in: .whitespacesAndNewlines), !search.isEmpty {
+            let like = "%" + search.prefix(100).replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "%", with: "\\%")
+                .replacingOccurrences(of: "_", with: "\\_") + "%"
+            clause += " AND (p.title LIKE ? ESCAPE '\\' OR p.series_title LIKE ? ESCAPE '\\' OR COALESCE(w.name, p.user_name) LIKE ? ESCAPE '\\')"
+            binds += [.text(like), .text(like), .text(like)]
+        }
+        let rows = try await database.query(
+            "SELECT \(Self.playColumns) \(Self.joins) WHERE \(clause) ORDER BY p.started_at DESC, p.id DESC LIMIT \(limit + 1)", binds
+        )
+        let plays = rows.prefix(limit).compactMap(WatchStats.play)
+        let next = rows.count > limit ? plays.last.map { "\($0.startedAt / 1000):\($0.id)" } : nil
+        return HistoryPage(plays: plays, next: next)
+    }
+
+    /// The tapped play's title and every play of it. Movies match by title and year and episodes by
+    /// show, season and episode, so the same title on Plex and Silo shows together.
+    func detail(playID: Int) async throws -> HistoryDetail {
+        guard let row = try await database.query("SELECT \(Self.playColumns) \(Self.joins) WHERE p.id = ?", [.integer(playID)]).first,
+              let play = WatchStats.play(row) else { throw HTTPError(.notFound) }
+        let type = row.column("media_type")?.string
+        let item = row.column("item_id")?.string
+        let match: (String, [SQLiteData])
+        if type == "movie", let title = row.column("title")?.string {
+            match = ("p.media_type = 'movie' AND LOWER(p.title) = LOWER(?) AND COALESCE(p.year, -1) = ?", [.text(title), .integer(row.column("year")?.integer ?? -1)])
+        } else if type == "episode", let series = row.column("series_title")?.string, let season = row.column("season")?.integer,
+                  let episode = row.column("episode")?.integer {
+            match = ("p.media_type = 'episode' AND LOWER(p.series_title) = LOWER(?) AND p.season = ? AND p.episode = ?",
+                     [.text(series), .integer(season), .integer(episode)])
+        } else if let item {
+            match = ("p.server_id = ? AND p.item_id = ?", [.text(play.serverID), .text(item)])
+        } else {
+            match = ("p.id = ?", [.integer(playID)])
+        }
+        let plays = try await database.query(
+            """
+            SELECT p.id, p.server_id, p.started_at, p.ended_at, p.updated_at, p.watched_seconds, p.position_seconds, p.duration_seconds,
+                p.completed, p.player, p.product, p.platform, p.decision, p.transcode_reasons, p.source_resolution, p.output_resolution,
+                p.location, p.status, p.origin, a.person_id, COALESCE(w.name, p.user_name) AS user
+            \(Self.joins) WHERE \(match.0) ORDER BY p.started_at DESC LIMIT 500
+            """, match.1
+        ).compactMap(Self.playDetail)
+        return HistoryDetail(play: play, itemID: item, mediaType: type, plays: plays)
+    }
+
+    static func playDetail(_ row: SQLiteRow) -> HistoryPlayDetail? {
+        guard let id = row.column("id")?.integer, let server = row.column("server_id")?.string, let started = row.column("started_at")?.double else { return nil }
+        var percent: Int?
+        if let position = row.column("position_seconds")?.double, let duration = row.column("duration_seconds")?.double, duration > 0 {
+            percent = Int((min(1, position / duration) * 100).rounded())
+        } else if row.column("completed")?.integer == 1 {
+            percent = 100
+        }
+        let active = row.column("status")?.string == "active"
+        let imported = row.column("origin")?.string == "import"
+        let decision = row.column("decision")?.string
+        return HistoryPlayDetail(
+            id: id, serverID: server, user: row.column("user")?.string ?? "Unknown user", personID: row.column("person_id")?.integer,
+            startedAt: started * 1000, endedAt: active || imported ? nil : (row.column("ended_at")?.double ?? row.column("updated_at")?.double).map { $0 * 1000 },
+            watchSeconds: row.column("watched_seconds")?.double, percent: percent,
+            device: row.column("player")?.string, product: row.column("product")?.string, platform: row.column("platform")?.string,
+            decision: decision == "unknown" ? nil : decision,
+            reasons: (row.column("transcode_reasons")?.string ?? "").split(separator: "\n").map(String.init),
+            sourceResolution: row.column("source_resolution")?.string, outputResolution: row.column("output_resolution")?.string,
+            location: row.column("location")?.string, active: active, imported: imported
+        )
+    }
+
+    /// Every person with an account on a server, with their Movies and TV watch time in the period.
+    func users(_ filter: StatsFilter) async throws -> UsersSummary {
+        var accounts: [Int: [StatsAccount]] = [:]
+        var names: [Int: String] = [:]
+        let serverClause: String
+        var serverBinds: [SQLiteData] = []
+        switch filter.servers {
+        case .all: serverClause = "1 = 1"
+        case .kind(let kind):
+            serverClause = "a.server_id IN (SELECT id FROM servers WHERE kind = ?)"
+            serverBinds = [.text(kind.rawValue)]
+        case .server(let id):
+            serverClause = "a.server_id = ?"
+            serverBinds = [.text(id)]
+        }
+        // Accounts on servers Stark still has; a removed server's people stay in its history.
+        for row in try await database.query(
+            """
+            SELECT a.id, a.server_id, a.name, a.person_id, w.name AS person FROM watch_accounts a JOIN watch_people w ON w.id = a.person_id
+            WHERE a.server_id IN (SELECT id FROM servers) AND a.external_id != 'unknown' AND \(serverClause) ORDER BY a.id
+            """, serverBinds
+        ) {
+            guard let id = row.column("id")?.integer, let person = row.column("person_id")?.integer, let server = row.column("server_id")?.string else { continue }
+            accounts[person, default: []].append(StatsAccount(id: id, serverID: server, name: row.column("name")?.string))
+            names[person] = row.column("person")?.string
+        }
+        let owners = Set(try await database.query("SELECT DISTINCT person_id FROM \(StatsFilter.ownerPeople)", []).compactMap { $0.column("person_id")?.integer })
+
+        let (clause, binds) = filter.playsClause
+        struct Totals { var plays = 0, moviePlays = 0, tvPlays = 0; var movie = 0.0, tv = 0.0; var last: Double? }
+        var totals: [Int: Totals] = [:]
+        for row in try await database.query(
+            """
+            SELECT a.person_id AS person, p.media_type AS type, COUNT(*) AS plays, COALESCE(SUM(p.watched_seconds), 0) AS watch, MAX(p.started_at) AS last
+            FROM plays p JOIN watch_accounts a ON a.id = p.account_id WHERE \(clause) AND p.media_type IN ('movie', 'episode')
+            GROUP BY a.person_id, p.media_type
+            """, binds
+        ) {
+            guard let person = row.column("person")?.integer else { continue }
+            var entry = totals[person] ?? Totals()
+            let plays = row.column("plays")?.integer ?? 0
+            let watch = row.column("watch")?.double ?? 0
+            entry.plays += plays
+            if row.column("type")?.string == "movie" {
+                entry.moviePlays += plays
+                entry.movie += watch
+            } else {
+                entry.tvPlays += plays
+                entry.tv += watch
+            }
+            if let last = row.column("last")?.double { entry.last = max(entry.last ?? 0, last) }
+            totals[person] = entry
+        }
+        let untimed = try await database.query(
+            "SELECT COUNT(*) AS n FROM plays p WHERE \(clause) AND p.media_type IN ('movie', 'episode') AND p.watched_seconds IS NULL", binds
+        ).first?.column("n")?.integer ?? 0
+
+        let cards = accounts.keys.map { id -> UserCard in
+            let entry = totals[id] ?? Totals()
+            return UserCard(
+                id: id, name: names[id] ?? "Unknown user", accounts: accounts[id] ?? [], plays: entry.plays, movieSeconds: entry.movie,
+                tvSeconds: entry.tv, moviePlays: entry.moviePlays, tvPlays: entry.tvPlays, lastPlayed: entry.last.map { $0 * 1000 },
+                isOwner: owners.contains(id)
+            )
+        }.sorted { ($0.movieSeconds + $0.tvSeconds, $0.plays, $1.name.lowercased()) > ($1.movieSeconds + $1.tvSeconds, $1.plays, $0.name.lowercased()) }
+        return UsersSummary(
+            users: cards, totalPlays: cards.reduce(0) { $0 + $1.plays },
+            totalSeconds: cards.reduce(0) { $0 + $1.movieSeconds + $1.tvSeconds }, untimedPlays: untimed
+        )
+    }
+}
+
+func addHistoryRoutes(_ group: RouterGroup<StarkRequestContext>, _ services: StarkServices) {
+    let queries = HistoryQueries(database: services.database)
+
+    /// History: every play, newest first, for everyone, the owner (Me) or everyone else.
+    group.get("history") { request, _ -> HistoryPage in
+        let query = request.uri.queryParameters
+        var filter = StatsFilter(period: query.get("period") ?? "all", server: query.get("server"), offsetMinutes: nil)
+        filter.who = query.get("who").flatMap(StatsFilter.Who.init(rawValue:)) ?? .everyone
+        let limit = query.get("limit").flatMap { Int($0) }.map { max(1, min(100, $0)) } ?? 50
+        return try await queries.history(filter, before: query.get("before").map { String($0.prefix(60)) }, search: query.get("q"), limit: limit)
+    }
+
+    group.get("history/{id}") { _, context -> HistoryDetail in
+        guard let id = context.parameters.get("id").flatMap({ Int($0) }) else { throw HTTPError(.badRequest) }
+        return try await queries.detail(playID: id)
+    }
+
+    /// Users: everyone on the servers, with Movies and TV watch time in the period.
+    group.get("users") { request, _ -> UsersSummary in
+        let query = request.uri.queryParameters
+        return try await queries.users(StatsFilter(period: query.get("period") ?? "month", server: query.get("server"), offsetMinutes: nil))
+    }
+}

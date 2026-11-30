@@ -499,6 +499,149 @@ export interface GraphsResponse {
   readAt: string;
 }
 
+// History, Users and Manage Users.
+
+export type HistoryWho = "everyone" | "others" | "me";
+export type UsersPeriod = "day" | "week" | "month" | "quarter" | "year" | "all";
+
+export interface HistoryPlayDetail {
+  id: number;
+  serverID: string;
+  user: string;
+  personID?: number;
+  startedAt: number;
+  endedAt?: number;
+  watchSeconds?: number;
+  percent?: number;
+  device?: string;
+  product?: string;
+  platform?: string;
+  decision?: string;
+  reasons: string[];
+  sourceResolution?: string;
+  outputResolution?: string;
+  location?: "lan" | "wan";
+  active: boolean;
+  imported: boolean;
+}
+
+export interface HistoryDetail {
+  play: StatsPlay;
+  itemID?: string;
+  mediaType?: string;
+  plays: HistoryPlayDetail[];
+}
+
+export interface UserCard {
+  id: number;
+  name: string;
+  accounts: { id: number; serverID: string; name?: string }[];
+  plays: number;
+  movieSeconds: number;
+  tvSeconds: number;
+  moviePlays: number;
+  tvPlays: number;
+  lastPlayed?: number;
+  isOwner: boolean;
+}
+
+export interface UsersSummary {
+  users: UserCard[];
+  totalPlays: number;
+  totalSeconds: number;
+  untimedPlays: number;
+}
+
+export interface ManagedUserSummary {
+  id: string;
+  name: string;
+  detail?: string;
+  thumb?: string;
+  status: "active" | "pending" | "disabled";
+  libraryCount?: number;
+  restricted: boolean;
+  home: boolean;
+  owner: boolean;
+  admin: boolean;
+  personID?: number;
+}
+
+export interface ManagedInvite {
+  id: string;
+  name: string;
+  detail?: string;
+  createdAt?: number;
+  code?: string;
+  uses?: number;
+  maxUses?: number;
+}
+
+export interface ManagedLibrary {
+  id: string;
+  name: string;
+  type?: string;
+}
+
+export interface ManageServer {
+  serverID: string;
+  kind: ServerKind;
+  users: ManagedUserSummary[];
+  invites: ManagedInvite[];
+  libraries: ManagedLibrary[];
+  signupEnabled?: boolean;
+  signupURL?: string;
+}
+
+export interface PlexContentFilter {
+  ratings: string[];
+  labels: string[];
+  excludedLabels: string[];
+  other: string[];
+}
+
+export interface PlexRestrictions {
+  allowDownloads: boolean;
+  allowCameraUpload: boolean;
+  allowLiveTV: boolean;
+  movies: PlexContentFilter;
+  television: PlexContentFilter;
+}
+
+export interface SiloRestrictionValues {
+  downloadAllowed?: boolean;
+  transcodeAllowed?: boolean;
+  maxStreams?: number;
+  maxTranscodes?: number;
+  maxQuality?: string;
+  maxRemoteBitrateKbps?: number;
+}
+
+export interface SiloRestrictions extends SiloRestrictionValues {
+  enabled: boolean;
+  profiles: { id: string; name: string; primary: boolean; maxAge?: number }[];
+  defaults?: SiloRestrictionValues;
+}
+
+export interface ManagedUserDetail {
+  user: ManagedUserSummary;
+  libraryIDs?: string[];
+  plex?: PlexRestrictions;
+  silo?: SiloRestrictions;
+}
+
+export interface InviteRequest {
+  kind: "plex" | "code" | "account";
+  user?: string;
+  allLibraries?: boolean;
+  libraryIDs?: string[];
+  allowDownloads?: boolean;
+  label?: string;
+  maxUses?: number;
+  username?: string;
+  password?: string;
+  email?: string;
+}
+
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   const response = await fetch(path, {
     method,
@@ -625,6 +768,27 @@ export const api = {
     request<{ libraries: StatsLibrary[] }>("GET", `/api/stats/libraries?${statsQuery(period, server)}`),
   linkAccount: (accountId: number, personId: number | null) => request<void>("POST", `/api/stats/accounts/${accountId}/link`, { personId }),
   renamePerson: (personId: number, name: string) => request<void>("PUT", `/api/stats/people/${personId}`, { name }),
+  history: (who: HistoryWho, server: string, before?: string, q?: string) =>
+    request<{ plays: StatsPlay[]; next?: string }>(
+      "GET",
+      `/api/history?who=${who}&server=${encodeURIComponent(server)}${before ? `&before=${encodeURIComponent(before)}` : ""}${q ? `&q=${encodeURIComponent(q)}` : ""}`,
+    ),
+  historyDetail: (id: number) => request<HistoryDetail>("GET", `/api/history/${id}`),
+  users: (period: UsersPeriod, server: string) => request<UsersSummary>("GET", `/api/users?period=${period}&server=${encodeURIComponent(server)}`),
+  manage: (serverId: string) => request<ManageServer>("GET", `/api/manage/${encodeURIComponent(serverId)}`),
+  managedUser: (serverId: string, userId: string) =>
+    request<ManagedUserDetail>("GET", `/api/manage/${encodeURIComponent(serverId)}/users/${encodeURIComponent(userId)}`),
+  saveManagedUser: (
+    serverId: string,
+    userId: string,
+    body: { allLibraries: boolean; libraryIDs?: string[]; plex?: PlexRestrictions; silo?: SiloRestrictions },
+  ) => request<void>("PUT", `/api/manage/${encodeURIComponent(serverId)}/users/${encodeURIComponent(userId)}`, body),
+  removeManagedUser: (serverId: string, userId: string) =>
+    request<void>("DELETE", `/api/manage/${encodeURIComponent(serverId)}/users/${encodeURIComponent(userId)}`),
+  invite: (serverId: string, body: InviteRequest) =>
+    request<{ message: string; code?: string; signupURL?: string }>("POST", `/api/manage/${encodeURIComponent(serverId)}/invites`, body),
+  cancelInvite: (serverId: string, inviteId: string) =>
+    request<void>("DELETE", `/api/manage/${encodeURIComponent(serverId)}/invites/${encodeURIComponent(inviteId)}`),
   events: () => request<{ events: EventRecord[] }>("GET", "/api/events/alerts"),
   clearEvents: () => request<void>("DELETE", "/api/events/alerts"),
 
