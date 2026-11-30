@@ -1,0 +1,71 @@
+import Foundation
+import PlexKit
+import SiloKit
+import StarkCore
+
+/// A client for one configured server, through the connection the last health check chose.
+enum ServerClient: Sendable {
+    case plex(PlexMediaServerClient)
+    case silo(SiloClient)
+}
+
+/// One resource read from a server.
+struct ResourceReading: Sendable {
+    var samples: [ResourceSample]
+    var disks: [DiskUsage]?
+}
+
+extension ServerManager {
+    func client(serverID: String, connection: ServerConnection) async throws -> ServerClient {
+        guard let server = try await server(id: serverID) else { throw ServerClientError.notFound }
+        switch server.kind {
+        case .plex:
+            let credential = try secrets.open(json: PlexCredential.self, from: server.credentialSealed)
+            return .plex(PlexMediaServerClient(transport: transport, identity: plexIdentity, baseURL: connection.url, token: credential.serverToken))
+        case .silo:
+            let credential = try secrets.open(json: SiloCredential.self, from: server.credentialSealed)
+            return .silo(SiloClient(transport: transport, baseURL: connection.url, apiKey: credential.apiKey))
+        case .jellyfin:
+            throw ServerClientError.notFound
+        }
+    }
+
+    /// CPU, memory, network, and on Silo also GPU and disk.
+    func resources(serverID: String, connection: ServerConnection) async throws -> ResourceReading {
+        switch try await client(serverID: serverID, connection: connection) {
+        case .plex(let plex):
+            return ResourceReading(samples: try await plex.resourceSamples(), disks: nil)
+        case .silo(let silo):
+            guard let reading = try await silo.resourceReading() else { return ResourceReading(samples: [], disks: nil) }
+            return ResourceReading(samples: [reading.sample], disks: reading.disks)
+        }
+    }
+
+    /// Silo's newest application log lines. Plex's arrive on its websocket instead.
+    func siloLog(serverID: String, connection: ServerConnection, from: Date?) async throws -> [LogLine] {
+        guard case .silo(let silo) = try await client(serverID: serverID, connection: connection) else { return [] }
+        return try await silo.appLog(limit: from == nil ? 200 : 100, from: from)
+    }
+
+    /// Pauses or resumes a stream (Silo).
+    func setPaused(serverID: String, sessionID: String, paused: Bool, connection: ServerConnection) async throws {
+        guard case .silo(let silo) = try await client(serverID: serverID, connection: connection) else {
+            throw UserFacingError(status: 400, message: "Plex doesn't let Stark pause or resume a player. Stop is available with Plex Pass.")
+        }
+        try await silo.setPaused(sessionID: sessionID, paused: paused)
+    }
+
+    /// Shows a message on a player (Silo).
+    func sendMessage(serverID: String, sessionID: String, text: String, connection: ServerConnection) async throws {
+        guard case .silo(let silo) = try await client(serverID: serverID, connection: connection) else {
+            throw UserFacingError(status: 400, message: "Plex doesn't let Stark send a message to a player. When you stop a stream, Plex shows your reason.")
+        }
+        try await silo.sendMessage(sessionID: sessionID, text: text)
+    }
+
+    /// Plex's log files as one zip.
+    func plexLogArchive(serverID: String, connection: ServerConnection) async throws -> HTTPResponseData {
+        guard case .plex(let plex) = try await client(serverID: serverID, connection: connection) else { throw ServerClientError.notFound }
+        return try await plex.logArchive()
+    }
+}

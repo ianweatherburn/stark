@@ -1,0 +1,186 @@
+import Foundation
+import StarkCore
+
+/// `GET /statistics/resources?timespan=6`: Plex's own recent CPU and memory samples, the same
+/// ones the Plex Web dashboard draws. Needs Plex Pass. Plex keeps the history itself, so Stark
+/// reads it only while someone looks at the chart.
+struct PlexResourcesEnvelope: Decodable {
+    struct Container: Decodable {
+        var StatisticsResources: [Entry]?
+    }
+    struct Entry: Decodable {
+        var at: Lenient<Double>?
+        var timespan: Lenient<Double>?
+        var hostCpuUtilization: Lenient<Double>?
+        var processCpuUtilization: Lenient<Double>?
+        var hostMemoryUtilization: Lenient<Double>?
+        var processMemoryUtilization: Lenient<Double>?
+    }
+    var MediaContainer: Container
+}
+
+/// `GET /statistics/bandwidth?timespan=6`: bytes Plex sent per device and account per interval,
+/// split by local network or not. Needs Plex Pass.
+struct PlexBandwidthEnvelope: Decodable {
+    struct Container: Decodable {
+        var StatisticsBandwidth: [Entry]?
+    }
+    struct Entry: Decodable {
+        var at: Lenient<Double>?
+        var timespan: Lenient<Double>?
+        var lan: Lenient<Bool>?
+        var bytes: Lenient<Double>?
+    }
+    var MediaContainer: Container
+}
+
+/// A notification from Plex's websocket. Only the parts Stark reads.
+struct PlexNotificationEnvelope: Decodable {
+    struct Container: Decodable {
+        struct Log: Decodable {
+            var level: Lenient<Int>?
+            var message: String?
+            var source: String?
+        }
+        struct PlaySession: Decodable {
+            var sessionKey: String?
+            var state: String?
+        }
+        var type: String?
+        var Log: [Log]?
+        var PlaySessionStateNotification: [PlaySession]?
+    }
+    var NotificationContainer: Container
+}
+
+/// What a Plex websocket message means to Stark.
+public enum PlexNotification: Sendable, Equatable {
+    /// A player reported its state. Plex sends these every few seconds while something plays,
+    /// mostly with only a new position, so Stark compares the state before asking for sessions.
+    case playing([PlaySessionState])
+    /// A transcoder started or ended.
+    case activity
+    case log([LogLine])
+    case other
+}
+
+/// One player's state from a `playing` notification: `playing`, `paused`, `buffering` or `stopped`.
+public struct PlaySessionState: Sendable, Hashable {
+    public var sessionKey: String
+    public var state: String
+
+    public init(sessionKey: String, state: String) {
+        self.sessionKey = sessionKey
+        self.state = state
+    }
+}
+
+extension PlexMediaServerClient {
+    /// Recent CPU, memory and bandwidth samples, oldest first, merged per moment.
+    public func resourceSamples() async throws -> [ResourceSample] {
+        async let resources = get("statistics/resources", query: [("timespan", "6")], as: PlexResourcesEnvelope.self)
+        async let bandwidth = try? get("statistics/bandwidth", query: [("timespan", "6")], as: PlexBandwidthEnvelope.self)
+        return Self.samples(resources: try await resources, bandwidth: await bandwidth)
+    }
+
+    func get<T: Decodable>(_ path: String, query: [(String, String)], as type: T.Type, timeout: Duration = .seconds(8)) async throws -> T {
+        var components = URLComponents(url: baseURL.appending(path: path), resolvingAgainstBaseURL: false)!
+        components.queryItems = query.map { URLQueryItem(name: $0.0, value: $0.1) }
+        let response = try await transport.send(HTTPRequestData(url: components.url!, headers: identity.headers(token: token), timeout: timeout))
+        try ServerClientError.check(response)
+        return try JSONDecoder().decodeBody(T.self, from: response)
+    }
+
+    static func samples(resources: PlexResourcesEnvelope, bandwidth: PlexBandwidthEnvelope?) -> [ResourceSample] {
+        var byMoment: [Double: ResourceSample] = [:]
+        for entry in resources.MediaContainer.StatisticsResources ?? [] {
+            guard let at = entry.at?.value else { continue }
+            let sample = ResourceSample(
+                at: Date(timeIntervalSince1970: at),
+                cpuPercent: entry.hostCpuUtilization?.value,
+                processCPUPercent: entry.processCpuUtilization?.value,
+                memoryPercent: entry.hostMemoryUtilization?.value,
+                processMemoryPercent: entry.processMemoryUtilization?.value
+            )
+            byMoment[at] = byMoment[at].map { $0.merged(with: sample) } ?? sample
+        }
+        // Bytes per interval, summed over devices and accounts, then turned into bits per second.
+        var lan: [Double: (bytes: Double, span: Double)] = [:]
+        var wan: [Double: (bytes: Double, span: Double)] = [:]
+        for entry in bandwidth?.MediaContainer.StatisticsBandwidth ?? [] {
+            guard let at = entry.at?.value, let bytes = entry.bytes?.value else { continue }
+            let span = max(1, entry.timespan?.value ?? 6)
+            if entry.lan?.value == true {
+                lan[at, default: (0, span)].bytes += bytes
+            } else {
+                wan[at, default: (0, span)].bytes += bytes
+            }
+        }
+        for at in Set(lan.keys).union(wan.keys) {
+            let lanBps = lan[at].map { $0.bytes * 8 / $0.span } ?? 0
+            let wanBps = wan[at].map { $0.bytes * 8 / $0.span } ?? 0
+            let sample = ResourceSample(at: Date(timeIntervalSince1970: at), lanOutBps: lanBps, wanOutBps: wanBps)
+            byMoment[at] = byMoment[at].map { $0.merged(with: sample) } ?? sample
+        }
+        return byMoment.values.sorted { $0.at < $1.at }
+    }
+
+    /// The websocket that carries Plex's live notifications.
+    public var notificationsURL: URL {
+        var components = URLComponents(url: baseURL, resolvingAgainstBaseURL: false)!
+        components.scheme = components.scheme == "https" ? "wss" : "ws"
+        components.path = "/:/websockets/notifications"
+        return components.url!
+    }
+
+    /// Headers for the websocket handshake. The token goes in a header, never the URL.
+    public var notificationHeaders: [(name: String, value: String)] {
+        identity.headers(token: token)
+    }
+
+    /// Reads one websocket message.
+    public static func notification(from text: String, now: Date = Date()) -> PlexNotification {
+        guard let container = try? JSONDecoder().decode(PlexNotificationEnvelope.self, from: Data(text.utf8)).NotificationContainer else {
+            return .other
+        }
+        switch container.type {
+        case "playing":
+            return .playing((container.PlaySessionStateNotification ?? []).compactMap { entry in
+                guard let key = entry.sessionKey else { return nil }
+                return PlaySessionState(sessionKey: key, state: entry.state ?? "")
+            })
+        case "transcodeSession.start", "transcodeSession.end":
+            return .activity
+        case "log":
+            let lines = (container.Log ?? []).enumerated().compactMap { index, entry -> LogLine? in
+                guard let message = entry.message, !message.isEmpty else { return nil }
+                return LogLine(
+                    id: "\(Int(now.timeIntervalSince1970 * 1000))-\(index)",
+                    at: now, level: Self.level(entry.level?.value), message: message, source: entry.source
+                )
+            }
+            return .log(lines)
+        default:
+            return .other
+        }
+    }
+
+    /// Plex's levels: 0 error, 1 warning, 2 info, 3 debug, 4 verbose.
+    static func level(_ value: Int?) -> LogLine.Level {
+        switch value {
+        case 0: .error
+        case 1: .warning
+        case 3, 4: .debug
+        default: .info
+        }
+    }
+
+    /// `GET /diagnostics/logs`: every Plex log file as one zip, for download.
+    public func logArchive() async throws -> HTTPResponseData {
+        let response = try await transport.send(HTTPRequestData(
+            url: baseURL.appending(path: "diagnostics/logs"), headers: identity.headers(token: token).map { $0.name == "Accept" ? ("Accept", "application/zip") : $0 }, timeout: .seconds(120)
+        ))
+        try ServerClientError.check(response)
+        return response
+    }
+}

@@ -37,6 +37,8 @@ public enum StarkApplication {
                 StatusRefreshService(servers: services.servers, interval: .seconds(60)),
                 ActivityService(monitor: services.activity),
                 HealthAlertService(board: services.board, health: services.healthAlerts),
+                ResourceService(monitor: services.resources),
+                RealtimeService(hub: services.realtime),
             ],
             logger: logger
         )
@@ -100,6 +102,9 @@ public enum StarkApplication {
             try? await Task.sleep(for: .milliseconds(500))
             await activity.pollNow(serverID: serverID)
         }
+        let resources = ResourceMonitor(statusBoard: board, servers: servers, alerts: alerts, logger: logger)
+        let logs = LogCenter(statusBoard: board, servers: servers, logger: logger)
+        let realtime = RealtimeHub(statusBoard: board, servers: servers, activity: activity, logs: logs, logger: logger)
         return StarkServices(
             configuration: configuration,
             buildInfo: buildInfo,
@@ -124,6 +129,9 @@ public enum StarkApplication {
             activity: activity,
             activityBoard: activityBoard,
             healthAlerts: HealthAlerts(alerts: alerts),
+            resources: resources,
+            logs: logs,
+            realtime: realtime,
             webhookLimiter: AttemptLimiter(maxFailures: 10),
             logger: logger
         )

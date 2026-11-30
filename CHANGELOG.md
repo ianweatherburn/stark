@@ -9,6 +9,13 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
 
 ## [Unreleased]
 
+### Added
+
+- Server side of monitoring: CPU, memory and network readings for Plex (Plex Pass) and Silo, plus
+  GPU and disk space for Silo; Silo's application log and Plex's live log feed; pausing, resuming
+  and messaging Silo streams; live connections to Plex's websocket and Silo's events socket; and
+  opt-in alerts for high CPU, high memory and a nearly full Silo disk.
+
 ## [0.2.0] - 2026-11-30
 
 ### Added

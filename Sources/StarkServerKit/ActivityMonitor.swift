@@ -9,6 +9,11 @@ import StarkCore
 /// server what is playing every 5 seconds while something plays and every 15 seconds otherwise.
 /// With nobody looking and no stream alerts it asks once a minute, and checks at once when a
 /// browser opens Stark. A Plex playback webhook also triggers an immediate check.
+///
+/// While Stark has a live connection to a server (Plex's websocket or Silo's events socket, see
+/// `RealtimeHub`), that server tells Stark when a stream starts, pauses, resumes or stops, so
+/// Stark checks at once on each change and otherwise only every 30 seconds while something plays
+/// (to refresh positions and bandwidth) and every 60 seconds otherwise.
 actor ActivityMonitor {
     let servers: ServerManager
     let statusBoard: StatusBoard
@@ -20,6 +25,11 @@ actor ActivityMonitor {
     static let idleInterval: TimeInterval = 15
     /// Nobody is looking and no stream alert needs the answer.
     static let backgroundInterval: TimeInterval = 60
+    /// With a live connection: changes arrive as they happen, so these are only safety checks.
+    static let liveActiveInterval: TimeInterval = 30
+    static let liveIdleInterval: TimeInterval = 60
+    /// At least this long between checks a live connection asks for.
+    static let realtimeSpacing: TimeInterval = 2
 
     /// Browser tabs with Stark open and visible (open event streams).
     private(set) var viewers = 0
@@ -28,6 +38,9 @@ actor ActivityMonitor {
     /// The last sessions seen per server, to spot starts, pauses, resumes and stops.
     private var known: [String: [String: NowPlayingSession]] = [:]
     private var polling: Set<String> = []
+    /// Servers with a live connection.
+    private(set) var live: Set<String> = []
+    private var pendingRealtime: Set<String> = []
 
     init(servers: ServerManager, statusBoard: StatusBoard, board: ActivityBoard, alerts: AlertCenter, logger: Logger) {
         self.servers = servers
@@ -45,6 +58,29 @@ actor ActivityMonitor {
 
     func viewerLeft() {
         viewers = max(0, viewers - 1)
+    }
+
+    /// True while Now Playing needs to be current: someone is looking or a stream alert is on.
+    func wantsFrequentUpdates() async -> Bool {
+        if viewers > 0 { return true }
+        return await streamAlertsWanted()
+    }
+
+    func setLive(_ serverID: String, _ isLive: Bool) {
+        if isLive { live.insert(serverID) } else { live.remove(serverID) }
+    }
+
+    /// A live connection says what's playing changed. Checks now, or once the spacing has passed
+    /// when the last check was moments ago, so a burst of messages makes one check.
+    func realtimeChanged(serverID: String) async {
+        guard !pendingRealtime.contains(serverID) else { return }
+        let since = lastPolled[serverID].map { Date().timeIntervalSince($0) } ?? .infinity
+        if since < Self.realtimeSpacing {
+            pendingRealtime.insert(serverID)
+            try? await Task.sleep(for: .seconds(Self.realtimeSpacing - since))
+            pendingRealtime.remove(serverID)
+        }
+        await pollNow(serverID: serverID)
     }
 
     /// True when a stream alert goes to Apprise or the Events page, so changes must be seen
@@ -76,8 +112,14 @@ actor ActivityMonitor {
 
     func isDue(_ status: ServerStatus, now: Date, background: Bool = false) -> Bool {
         guard let last = lastPolled[status.id] else { return true }
-        let interval = background ? Self.backgroundInterval
-            : (known[status.id]?.isEmpty ?? true) ? Self.idleInterval : Self.activeInterval
+        let idle = known[status.id]?.isEmpty ?? true
+        let interval: TimeInterval = if live.contains(status.id) {
+            background || idle ? Self.liveIdleInterval : Self.liveActiveInterval
+        } else if background {
+            Self.backgroundInterval
+        } else {
+            idle ? Self.idleInterval : Self.activeInterval
+        }
         return now.timeIntervalSince(last) >= interval - 0.5
     }
 
