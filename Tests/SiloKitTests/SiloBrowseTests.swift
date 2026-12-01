@@ -25,4 +25,12 @@ import StarkCore
         #expect(page.items[0].kind == "season" && page.items[0].title == "Season 1" && page.items[0].count == 4)
         #expect(page.items[1].kind == "episode" && page.items[1].index == 3 && page.items[1].posterPath == "/api/v2/images/s")
     }
+
+    @Test func posterFromTheAdminCatalog() throws {
+        let json = #"{"items":[{"content_id":"ep1","type":"episode","poster_url":"/api/v2/item-posters/s1?exp=1&sig=x"}],"page":{"has_more":false}}"#
+        let page = try JSONDecoder().decode(SiloAdminItems.self, from: Data(json.utf8))
+        #expect(SiloClient.posterImage(page) == "/api/v2/item-posters/s1?exp=1&sig=x")
+        let foreign = #"{"items":[{"content_id":"m1","poster_url":"https://elsewhere.example/p.jpg"}]}"#
+        #expect(SiloClient.posterImage(try JSONDecoder().decode(SiloAdminItems.self, from: Data(foreign.utf8))) == nil)
+    }
 }

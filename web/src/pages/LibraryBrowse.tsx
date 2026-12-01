@@ -505,7 +505,7 @@ function percent(count: number, total: number) {
 /// A ring with one arc per resolution, the count on each big enough arc.
 function Donut({ entries, total, noun }: { entries: { label: string; count: number; color: string }[]; total: number; noun: string }) {
   const size = 280;
-  const radius = 110;
+  const radius = 104; // outer edge 136 of 140, so the stroke is never clipped
   const width = 64;
   const center = size / 2;
   let angle = -Math.PI / 2;

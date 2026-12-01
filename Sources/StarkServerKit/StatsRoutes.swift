@@ -180,11 +180,12 @@ func addStatsRoutes(_ group: RouterGroup<StarkRequestContext>, _ services: Stark
         do {
             var path = await posterLinks.path(key)
             if path == nil {
-                let details = try await services.servers.mediaDetails(serverID: server, itemID: item, connection: connection)
-                path = details.posterPath.flatMap { URLComponents(string: $0)?.queryItems?.first { $0.name == "p" }?.value }
-                if let path { await posterLinks.store(key, path) }
+                // A title with no poster, or a failed lookup, is remembered too ("") so a long
+                // History list doesn't ask Silo again for every row on every visit.
+                path = (try? await services.servers.siloPosterImage(serverID: server, itemID: item, connection: connection)) ?? ""
+                await posterLinks.store(key, path ?? "")
             }
-            guard let path else { throw HTTPError(.notFound) }
+            guard let path, !path.isEmpty else { throw HTTPError(.notFound) }
             image = try await services.servers.poster(serverID: server, path: path, connection: connection)
         } catch {
             throw HTTPError(.notFound)

@@ -93,6 +93,10 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
 
 - Count now in Insights > Library showed "The string did not match the expected pattern" in Safari,
   though the count still ran. Requests the server answers with no body no longer show an error.
+- Silo titles had no posters in Insights > Stats (Titles, Recently watched) and History. Stark now
+  finds a Silo title's poster in Silo's admin catalog, which its admin key can read, and remembers
+  each one (or that there is none) for 30 minutes so a long list doesn't ask Silo again.
+- The Statistics donut was clipped at its edges.
 - Library scan finished alerts no longer end with the last folder Plex looked at (such as
   "Godzilla (1998) {tmdb-929}"), which read as if only that title had been scanned.
 

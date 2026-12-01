@@ -24,6 +24,7 @@ struct SiloAdminItems: Decodable {
         var content_id: String?
         var type: String?
         var added_at: String?
+        var poster_url: String?
         var versions: [Version]?
     }
     var items: [Item]
@@ -50,6 +51,18 @@ struct SiloCatalogCards: Decodable {
 }
 
 extension SiloClient {
+    /// A title's poster path (an episode's is its series poster), from the admin catalog, which an
+    /// admin key reads without naming a household profile. Silo signs these links and they expire,
+    /// so callers keep them only briefly.
+    public func posterImage(contentID: String) async throws -> String? {
+        let page = try await get("api/v2/admin/catalog/items", query: [("content_ids", contentID), ("limit", "1")], as: SiloAdminItems.self)
+        return Self.posterImage(page)
+    }
+
+    static func posterImage(_ page: SiloAdminItems) -> String? {
+        page.items.first?.poster_url.flatMap { isImagePath($0) ? $0 : nil }
+    }
+
     /// The server's movie and TV libraries, in Silo's own order. Books, podcasts and manga are left out.
     public func libraries() async throws -> [LibraryInfo] {
         Self.libraries(try await get("api/v2/libraries", as: SiloLibraryList.self).items)
