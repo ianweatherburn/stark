@@ -170,6 +170,10 @@ public actor Database {
             PRIMARY KEY (server_id, minute)
         )
         """,
+        // 5 (0.5.0): an alias per person, shown everywhere instead of the server's username.
+        """
+        ALTER TABLE watch_people ADD COLUMN alias TEXT
+        """,
     ]
 
     private func migrate() async throws {

@@ -158,6 +158,7 @@ actor RealtimeHub {
     let servers: ServerManager
     let activity: ActivityMonitor
     let logs: LogCenter
+    let maintenance: MaintenanceCenter
     let logger: Logger
 
     static let lingerAfterUse: TimeInterval = 60
@@ -170,11 +171,12 @@ actor RealtimeHub {
     /// Each Plex player's last reported state, to tell a real change from a position update.
     private var plexStates: [String: [String: String]] = [:]
 
-    init(statusBoard: StatusBoard, servers: ServerManager, activity: ActivityMonitor, logs: LogCenter, logger: Logger) {
+    init(statusBoard: StatusBoard, servers: ServerManager, activity: ActivityMonitor, logs: LogCenter, maintenance: MaintenanceCenter, logger: Logger) {
         self.statusBoard = statusBoard
         self.servers = servers
         self.activity = activity
         self.logs = logs
+        self.maintenance = maintenance
         self.logger = logger
     }
 
@@ -234,6 +236,7 @@ actor RealtimeHub {
             let outcome = await connectOnce(serverID: serverID)
             await activity.setLive(serverID, false)
             await logs.setPlexLive(serverID, false)
+            await maintenance.setPlexLive(serverID, false)
             if Task.isCancelled { break }
             switch outcome {
             case .refused:
@@ -334,7 +337,15 @@ actor RealtimeHub {
         refusedReported.remove(serverID)
         plexStates[serverID] = nil
         await activity.setLive(serverID, true)
-        if kind == .plex { await logs.setPlexLive(serverID, true) }
+        if kind == .plex {
+            await logs.setPlexLive(serverID, true)
+            // Start from what Plex is doing now; changes then arrive on the connection.
+            if let status = await statusBoard.statuses[serverID], let connection = status.activeConnection,
+               case .plex(let plex)? = try? await servers.client(serverID: serverID, connection: connection) {
+                await maintenance.seedPlex(serverID, (try? await plex.activities()) ?? [])
+            }
+            await maintenance.setPlexLive(serverID, true)
+        }
         // Catch up on anything missed while disconnected.
         await activity.realtimeChanged(serverID: serverID)
     }
@@ -352,6 +363,8 @@ actor RealtimeHub {
             if changed { await activity.realtimeChanged(serverID: serverID) }
         case .activity:
             await activity.realtimeChanged(serverID: serverID)
+        case .backgroundActivity(let events):
+            await maintenance.plexEvents(serverID, events)
         case .log(let lines):
             await logs.append(serverID, lines)
         case .other:

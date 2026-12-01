@@ -42,6 +42,7 @@ public enum StarkApplication {
                 WatchHistoryService(history: services.watchHistory),
                 UpdateService(checker: services.updates),
                 LibraryCountService(features: services.features),
+                MaintenanceService(center: services.maintenance),
             ],
             logger: logger
         )
@@ -108,7 +109,8 @@ public enum StarkApplication {
         }
         let resources = ResourceMonitor(statusBoard: board, servers: servers, alerts: alerts, database: database, logger: logger)
         let logs = LogCenter(statusBoard: board, servers: servers, logger: logger)
-        let realtime = RealtimeHub(statusBoard: board, servers: servers, activity: activity, logs: logs, logger: logger)
+        let maintenance = MaintenanceCenter(servers: servers, board: board, alerts: alerts, logger: logger)
+        let realtime = RealtimeHub(statusBoard: board, servers: servers, activity: activity, logs: logs, maintenance: maintenance, logger: logger)
         return StarkServices(
             configuration: configuration,
             buildInfo: buildInfo,
@@ -140,6 +142,7 @@ public enum StarkApplication {
             watchStats: WatchStats(database: database),
             updates: UpdateChecker(database: database, transport: transport, servers: servers, statusBoard: board, alerts: alerts, logger: logger),
             features: FeatureService(database: database, servers: servers, board: board, logger: logger),
+            maintenance: maintenance,
             webhookLimiter: AttemptLimiter(maxFailures: 10),
             logger: logger
         )

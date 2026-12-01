@@ -305,6 +305,28 @@ actor WatchHistory {
         try await database.query("DELETE FROM watch_people WHERE id NOT IN (SELECT person_id FROM watch_accounts)", [])
     }
 
+    /// Sets or clears a person's alias.
+    func setAlias(personID: Int, alias: String?) async throws {
+        let rows = try await database.query(
+            "UPDATE watch_people SET alias = ? WHERE id = ? RETURNING id", [alias.map { .text(String($0.prefix(60))) } ?? .null, .integer(personID)]
+        )
+        if rows.isEmpty { throw WatchHistoryError.notFound }
+    }
+
+    /// The name to show for each account on a server, by the server's user id: the person's
+    /// alias when set, otherwise nil (the server's own name stands).
+    func aliases(serverID: String) async -> [String: String] {
+        let rows = (try? await database.query(
+            "SELECT a.external_id, w.alias FROM watch_accounts a JOIN watch_people w ON w.id = a.person_id WHERE a.server_id = ? AND w.alias IS NOT NULL AND w.alias != ''",
+            [.text(serverID)]
+        )) ?? []
+        var result: [String: String] = [:]
+        for row in rows {
+            if let id = row.column("external_id")?.string, let alias = row.column("alias")?.string { result[id] = alias }
+        }
+        return result
+    }
+
     func rename(personID: Int, name: String) async throws {
         let rows = try await database.query("UPDATE watch_people SET name = ? WHERE id = ? RETURNING id", [.text(String(name.prefix(100))), .integer(personID)])
         if rows.isEmpty { throw WatchHistoryError.notFound }

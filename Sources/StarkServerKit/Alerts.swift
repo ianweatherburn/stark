@@ -28,6 +28,9 @@ enum AlertKind: String, Codable, Sendable, CaseIterable {
     case plexDeviceNew = "plex.device.new"
     case plexDatabaseBackup = "plex.database.backup"
     case plexDatabaseCorrupted = "plex.database.corrupted"
+    // Server management: scans, refreshes and scheduled tasks.
+    case taskFinished = "server.task.finished"
+    case taskFailed = "server.task.failed"
 
     enum Source: String, Codable, Sendable {
         /// Plex and Silo, from Now Playing.
@@ -38,6 +41,8 @@ enum AlertKind: String, Codable, Sendable, CaseIterable {
         case resources
         /// Plex only, from webhooks, which need Plex Pass.
         case plexWebhook
+        /// Plex and Silo: background work and scheduled tasks.
+        case maintenance
     }
 
     var source: Source {
@@ -45,6 +50,7 @@ enum AlertKind: String, Codable, Sendable, CaseIterable {
         case .streamStarted, .streamPaused, .streamResumed, .streamStopped: .streams
         case .serverOffline, .serverOnline, .serverUpdate: .health
         case .resourceCPU, .resourceMemory, .resourceDisk: .resources
+        case .taskFinished, .taskFailed: .maintenance
         default: .plexWebhook
         }
     }
@@ -68,6 +74,8 @@ enum AlertKind: String, Codable, Sendable, CaseIterable {
         case .plexDeviceNew: "New device"
         case .plexDatabaseBackup: "Database backed up"
         case .plexDatabaseCorrupted: "Database corrupted"
+        case .taskFinished: "Task finished"
+        case .taskFailed: "Task failed"
         }
     }
 
@@ -90,6 +98,8 @@ enum AlertKind: String, Codable, Sendable, CaseIterable {
         case .plexDeviceNew: "A device Plex hasn't seen connects. Plex's own connection tests can trigger it too."
         case .plexDatabaseBackup: "Plex's scheduled database backup finishes."
         case .plexDatabaseCorrupted: "Plex finds corruption in its database."
+        case .taskFinished: "A library scan, metadata refresh or scheduled task finishes. Plex reports these the moment they end; for Silo, Stark checks its task list once a minute while this alert is on."
+        case .taskFailed: "A Silo task ends with an error or is cancelled. Plex doesn't report failures, so this is Silo only."
         }
     }
 }

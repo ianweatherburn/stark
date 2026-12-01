@@ -229,17 +229,17 @@ public struct PlexSharingSettings: Sendable, Equatable {
 }
 
 extension PlexTVClient {
-    private func xmlHeaders(_ token: String) -> [(name: String, value: String)] {
+    func xmlHeaders(_ token: String) -> [(name: String, value: String)] {
         identity.headers(token: token).map { $0.name == "Accept" ? ("Accept", "application/xml") : $0 }
     }
 
-    private func xml(_ path: String, token: String) async throws -> PlexXMLElement {
+    func xml(_ path: String, token: String) async throws -> PlexXMLElement {
         let response = try await transport.send(HTTPRequestData(url: Self.plexTV.appending(path: path), headers: xmlHeaders(token), timeout: .seconds(20)))
         try ServerClientError.check(response)
         return try PlexXML.parse(response.body)
     }
 
-    private func send(_ method: String, _ url: URL, token: String, json: [String: Any]? = nil) async throws {
+    func send(_ method: String, _ url: URL, token: String, json: [String: Any]? = nil) async throws {
         var headers = xmlHeaders(token)
         var body: Data?
         if let json {

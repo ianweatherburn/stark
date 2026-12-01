@@ -269,7 +269,7 @@ actor FeatureService {
     /// Person names Stark knows for a server's accounts, so a person reads the same everywhere.
     func names(serverID: String) async -> [String: String] {
         let rows = (try? await database.query(
-            "SELECT a.external_id, p.name FROM watch_accounts a JOIN watch_people p ON p.id = a.person_id WHERE a.server_id = ?", [.text(serverID)]
+            "SELECT a.external_id, COALESCE(NULLIF(p.alias, ''), p.name) AS name FROM watch_accounts a JOIN watch_people p ON p.id = a.person_id WHERE a.server_id = ?", [.text(serverID)]
         )) ?? []
         var names: [String: String] = [:]
         for row in rows {

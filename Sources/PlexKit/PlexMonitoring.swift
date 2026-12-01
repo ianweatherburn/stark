@@ -46,9 +46,15 @@ struct PlexNotificationEnvelope: Decodable {
             var sessionKey: String?
             var state: String?
         }
+        struct ActivityEntry: Decodable {
+            var event: String?
+            var uuid: String?
+            var Activity: PlexActivityPayload?
+        }
         var type: String?
         var Log: [Log]?
         var PlaySessionStateNotification: [PlaySession]?
+        var ActivityNotification: [ActivityEntry]?
     }
     var NotificationContainer: Container
 }
@@ -60,6 +66,8 @@ public enum PlexNotification: Sendable, Equatable {
     case playing([PlaySessionState])
     /// A transcoder started or ended.
     case activity
+    /// Background work started, moved on or ended: scans, refreshes, analysis, backups.
+    case backgroundActivity([PlexActivityEvent])
     case log([LogLine])
     case other
 }
@@ -167,6 +175,12 @@ extension PlexMediaServerClient {
             })
         case "transcodeSession.start", "transcodeSession.end":
             return .activity
+        case "activity":
+            return .backgroundActivity((container.ActivityNotification ?? []).compactMap { entry in
+                guard let uuid = entry.uuid ?? entry.Activity?.uuid else { return nil }
+                let ended = ["ended", "cancelled", "canceled"].contains(entry.event ?? "")
+                return PlexActivityEvent(id: uuid, ended: ended, activity: entry.Activity.map { $0.activity(fallbackID: uuid) })
+            })
         case "log":
             let lines = (container.Log ?? []).enumerated().compactMap { index, entry -> LogLine? in
                 guard let message = entry.message, !message.isEmpty else { return nil }

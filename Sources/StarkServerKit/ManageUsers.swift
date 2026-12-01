@@ -18,6 +18,8 @@ struct ManagedLibrary: Codable, Sendable, Equatable {
 struct ManagedUserSummary: Codable, Sendable {
     var id: String
     var name: String
+    /// The person's alias in Stark, shown before the server's name.
+    var alias: String?
     /// Username or email, when it differs from the name.
     var detail: String?
     var thumb: String?
@@ -441,7 +443,11 @@ func addManageUserRoutes(_ group: RouterGroup<StarkRequestContext>, _ services: 
     let manage = ManageUsers(servers: services.servers, board: services.board, stats: services.watchStats)
 
     group.get("manage/{server}") { _, context -> ManageServerResponse in
-        try await manage.overview(try ManageUsers.validID(context.parameters.get("server")))
+        let server = try ManageUsers.validID(context.parameters.get("server"))
+        var overview = try await manage.overview(server)
+        let aliases = await services.watchHistory.aliases(serverID: server)
+        for index in overview.users.indices { overview.users[index].alias = aliases[overview.users[index].id] }
+        return overview
     }
 
     group.get("manage/{server}/users/{user}") { _, context -> ManagedUserDetail in

@@ -148,16 +148,42 @@ actor ActivityMonitor {
             return
         }
         do {
-            let sessions = try await servers.nowPlaying(serverID: status.id, connection: connection)
+            let reported = try await servers.nowPlaying(serverID: status.id, connection: connection)
+            // History keeps the server's own names; Now Playing and alerts show aliases.
+            await watch?.observe(server: status, sessions: reported)
+            let sessions = await aliased(reported, serverID: status.id)
             await board.update(ServerActivity(serverID: status.id, sessions: sessions, checkedAt: Date()))
             await compare(server: status, sessions: sessions)
-            await watch?.observe(server: status, sessions: sessions)
         } catch {
             logger.debug("Now Playing check of \(status.name) failed: \(error)")
             var previous = await board.activity[status.id] ?? ServerActivity(serverID: status.id)
             previous.checkedAt = Date()
             previous.problem = "Stark couldn't read what's playing: \(error)"
             await board.update(previous)
+        }
+    }
+
+    /// Aliases per server, by the server's user id. Cleared when an alias changes.
+    private var aliasCache: [String: [String: String]] = [:]
+
+    /// An alias or person name changed: read them again on the next check.
+    func namesChanged() {
+        aliasCache = [:]
+    }
+
+    /// Shows each person's alias instead of the server's username, keeping a Silo profile name.
+    func aliased(_ sessions: [NowPlayingSession], serverID: String) async -> [NowPlayingSession] {
+        if aliasCache[serverID] == nil { aliasCache[serverID] = await watch?.aliases(serverID: serverID) ?? [:] }
+        guard let map = aliasCache[serverID], !map.isEmpty else { return sessions }
+        return sessions.map { session in
+            guard let id = session.facts?.userID, let alias = map[id] else { return session }
+            var changed = session
+            if let profile = session.facts?.profileName, !profile.isEmpty, profile != session.facts?.userName {
+                changed.user = "\(alias) · \(profile)"
+            } else {
+                changed.user = alias
+            }
+            return changed
         }
     }
 

@@ -25,7 +25,9 @@ struct PersonLookupResponse: ResponseCodable {
 }
 
 struct RenamePersonRequest: Decodable {
-    var name: String
+    var name: String?
+    /// Sets the alias; an empty alias clears it.
+    var alias: String?
 }
 
 /// Silo's poster links expire, so Stark keeps a fresh one per title for a while.
@@ -139,10 +141,22 @@ func addStatsRoutes(_ group: RouterGroup<StarkRequestContext>, _ services: Stark
     group.put("stats/people/{id}") { request, context -> Response in
         guard let id = context.parameters.get("id").flatMap({ Int($0) }) else { throw HTTPError(.badRequest) }
         let body = try await request.decode(as: RenamePersonRequest.self, context: context)
-        let name = body.name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard (1...100).contains(name.count) else { throw HTTPError(.badRequest, message: "Use a name of 1 to 100 characters.") }
         do {
-            try await services.watchHistory.rename(personID: id, name: name)
+            if let alias = body.alias {
+                let trimmed = alias.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard trimmed.count <= 60, !trimmed.contains(where: \.isNewline) else {
+                    throw HTTPError(.badRequest, message: "Use an alias of up to 60 characters.")
+                }
+                try await services.watchHistory.setAlias(personID: id, alias: trimmed.isEmpty ? nil : trimmed)
+                await services.activity.namesChanged()
+                await services.audit.record("users.alias_set", detail: "\(id)", ip: context.clientIP)
+            }
+            if let name = body.name {
+                let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard (1...100).contains(trimmed.count) else { throw HTTPError(.badRequest, message: "Use a name of 1 to 100 characters.") }
+                try await services.watchHistory.rename(personID: id, name: trimmed)
+                await services.activity.namesChanged()
+            }
         } catch WatchHistoryError.notFound {
             throw HTTPError(.notFound)
         }

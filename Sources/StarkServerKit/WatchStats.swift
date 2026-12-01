@@ -229,7 +229,11 @@ struct StatsAccount: Codable, Sendable {
 
 struct StatsPerson: Codable, Sendable {
     var id: Int
+    /// The alias when one is set, otherwise the person's name.
     var name: String
+    var alias: String?
+    /// The name from the server, shown next to an alias.
+    var accountName: String?
     var accounts: [StatsAccount]
     var plays: Int
     var watchSeconds: Double
@@ -485,7 +489,7 @@ struct WatchStats: Sendable {
 
         let topUsers = try await database.query(
             """
-            SELECT a.person_id AS person, w.name AS name, COUNT(*) AS plays, COALESCE(SUM(p.watched_seconds), 0) AS watch
+            SELECT a.person_id AS person, COALESCE(NULLIF(w.alias, ''), w.name) AS name, COUNT(*) AS plays, COALESCE(SUM(p.watched_seconds), 0) AS watch
             \(from) AND a.person_id IS NOT NULL GROUP BY a.person_id ORDER BY plays DESC, watch DESC LIMIT 5
             """.replacingOccurrences(of: "LEFT JOIN watch_accounts a ON a.id = p.account_id", with: "LEFT JOIN watch_accounts a ON a.id = p.account_id LEFT JOIN watch_people w ON w.id = a.person_id"),
             binds
@@ -497,7 +501,7 @@ struct WatchStats: Sendable {
 
         let recent = try await database.query(
             """
-            SELECT p.id, p.server_id, p.server_kind, p.title, p.series_title, p.season, p.episode, p.media_type, p.year, w.name AS person,
+            SELECT p.id, p.server_id, p.server_kind, p.title, p.series_title, p.season, p.episode, p.media_type, p.year, COALESCE(NULLIF(w.alias, ''), w.name) AS person,
                 p.user_name, p.player, p.product, p.platform, p.started_at, p.position_seconds, p.duration_seconds, p.completed, p.decision,
                 p.poster_image, p.item_id, p.status, a.person_id
             FROM plays p LEFT JOIN watch_accounts a ON a.id = p.account_id LEFT JOIN watch_people w ON w.id = a.person_id
@@ -524,12 +528,16 @@ struct WatchStats: Sendable {
         let (clause, binds) = filter.playsClause
         var accounts: [Int: [StatsAccount]] = [:]
         var names: [Int: String] = [:]
+        var aliases: [Int: String] = [:]
+        var realNames: [Int: String] = [:]
         for row in try await database.query(
-            "SELECT a.id, a.server_id, a.name, a.person_id, w.name AS person FROM watch_accounts a JOIN watch_people w ON w.id = a.person_id ORDER BY a.id", []
+            "SELECT a.id, a.server_id, a.name, a.person_id, COALESCE(NULLIF(w.alias, ''), w.name) AS person, w.alias AS alias, w.name AS realname FROM watch_accounts a JOIN watch_people w ON w.id = a.person_id ORDER BY a.id", []
         ) {
             guard let id = row.column("id")?.integer, let person = row.column("person_id")?.integer, let server = row.column("server_id")?.string else { continue }
             accounts[person, default: []].append(StatsAccount(id: id, serverID: server, name: row.column("name")?.string))
             names[person] = row.column("person")?.string
+            if let alias = row.column("alias")?.string, !alias.isEmpty { aliases[person] = alias }
+            realNames[person] = row.column("realname")?.string
         }
         var stats: [Int: (plays: Int, watch: Double, last: Double?)] = [:]
         for row in try await database.query(
@@ -561,7 +569,7 @@ struct WatchStats: Sendable {
         }
         let people = accounts.keys.map { id in
             StatsPerson(
-                id: id, name: names[id] ?? "Unknown user", accounts: accounts[id] ?? [], plays: stats[id]?.plays ?? 0,
+                id: id, name: names[id] ?? "Unknown user", alias: aliases[id], accountName: realNames[id], accounts: accounts[id] ?? [], plays: stats[id]?.plays ?? 0,
                 watchSeconds: stats[id]?.watch ?? 0, lastPlayed: stats[id]?.last.map { $0 * 1000 }, platform: platform[id], topTitle: topTitle[id]
             )
         }
@@ -628,7 +636,7 @@ struct WatchStats: Sendable {
         let episodeKey = "COALESCE(p.item_id, p.season || 'x' || p.episode, LOWER(p.title))"
         let viewers = try await database.query(
             """
-            SELECT a.person_id AS person, COALESCE(MAX(w.name), MAX(p.user_name)) AS name, COUNT(*) AS plays,
+            SELECT a.person_id AS person, COALESCE(MAX(COALESCE(NULLIF(w.alias, ''), w.name)), MAX(p.user_name)) AS name, COUNT(*) AS plays,
                 COALESCE(SUM(p.watched_seconds), 0) AS watch, MAX(p.started_at) AS last,
                 COUNT(DISTINCT CASE WHEN p.completed = 1 THEN \(episodeKey) END) AS finished
             \(from) GROUP BY COALESCE(a.person_id, -p.id) ORDER BY plays DESC, last DESC LIMIT 50
