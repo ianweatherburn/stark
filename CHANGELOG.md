@@ -52,8 +52,18 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
 - Hide on each person in Users (the eye at the top right of their card). Hidden people leave the
   list and its totals until you tap the hidden count to show them. Their plays still count in
   watch statistics and History, and nothing changes on Plex or Silo.
+- Library browsing: tap a library in Insights > Library for Library, Collections or Statistics.
+  - Library lists every movie or show A to Z, with the letter you're scrolling through (# for
+    titles that start with a number), Filter and Refresh at the top right. Tap a movie for its
+    details, or a show for its seasons, then episodes, then an episode's details.
+  - Filter offers every filter Plex has for the library (Actor, Director, Genre, Country, Year,
+    Decade, Resolution, Audio language and more), each with its list of values, plus yes/no filters such as
+    Unwatched. Silo offers Genre, Decade and Content rating, the filters its API documents.
+  - Collections lists the library's collections with poster, name and item count; tap one for its
+    titles.
+  - Statistics shows a donut of the library's video resolutions (4K, 1080p, 720p, SD and so on),
+    with counts and percentages.
 
-### Changed
 
 - Plays imported from Plex's own history count as the full length of what was watched, in Stats
   and Users, because Plex keeps no watch time. Stark looks each title's length up once, a few

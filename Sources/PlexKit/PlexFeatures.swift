@@ -44,12 +44,14 @@ extension PlexMediaServerClient {
         var size: Int64 = 0
         var count = 0
         var start = 0
+        var resolutions: [String: Int] = [:]
         while start < 1_000_000 {
             let page = try await libraryPage(section: library.id, type: itemType, start: start, size: 500)
             if start == 0, let newest = page.items.first { facts.backdropImage = newest.art ?? newest.grandparentArt ?? newest.thumb }
             for item in page.items {
                 count += 1
                 size += Self.fileSize(item)
+                if let label = Resolution.label(item.Media?.first?.videoResolution) { resolutions[label, default: 0] += 1 }
                 if let added = item.addedAt?.value {
                     let date = Date(timeIntervalSince1970: TimeInterval(added))
                     if facts.oldestAddedAt.map({ date < $0 }) ?? true { facts.oldestAddedAt = date }
@@ -65,6 +67,7 @@ extension PlexMediaServerClient {
             facts.shows = try await libraryPage(section: library.id, type: 2, start: 0, size: 0).total
         }
         facts.sizeBytes = size
+        facts.resolutions = resolutions
         return facts
     }
 

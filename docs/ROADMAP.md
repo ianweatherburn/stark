@@ -56,6 +56,8 @@ both Plex and Silo. Jellyfin follows later.
   Playback, all from Stark's own history, with Movies or TV, Everyone, Others or Me, and plays or
   duration, over the last 24 hours to all time.
 - Plays imported from Plex's history count as the full length of what was watched.
+- Library browsing: each library's titles A to Z with filters, its collections, and a resolution
+  breakdown.
 
 ## Next
 
@@ -64,7 +66,6 @@ both Plex and Silo. Jellyfin follows later.
 
 ## Later
 
-- Library browsing.
 - Sign in to Stark with a linked Plex or Silo account.
 - TOTP and passkeys, more Stark users and roles.
 - Reverse proxy deployment guide; Tailscale.

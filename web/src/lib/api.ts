@@ -538,6 +538,38 @@ export interface LibraryCard {
   sizeBytes?: number;
   since?: string;
   backdrop?: string;
+  /** Movies (or episodes) by resolution, from the daily count. */
+  resolutions?: Record<string, number>;
+}
+
+export type BrowseKind = "movie" | "show" | "season" | "episode" | "collection";
+
+export interface BrowseItem {
+  id: string;
+  kind: BrowseKind;
+  title: string;
+  sortTitle?: string;
+  year?: number;
+  count?: number;
+  index?: number;
+  posterPath?: string;
+}
+
+export interface BrowsePage {
+  items: BrowseItem[];
+  total?: number;
+  next?: string;
+}
+
+export interface BrowseFilter {
+  key: string;
+  title: string;
+  kind: "boolean" | "list";
+}
+
+export interface BrowseFilterValue {
+  value: string;
+  title: string;
 }
 
 export interface LibrariesResponse {
@@ -795,6 +827,30 @@ export const api = {
     request<{ supported: boolean; count: number; items: { progress?: number; speed?: number }[]; problem?: string }>(
       "GET",
       `/api/servers/${encodeURIComponent(serverId)}/conversions`,
+    ),
+  browse: (serverId: string, library: string, kind: string, filter?: { key: string; value: string }, next?: string) => {
+    // encodeURIComponent, not URLSearchParams: Stark's server reads "+" as a plus sign, not a space.
+    const parts = [`kind=${kind}`];
+    if (filter) parts.push(`filter=${encodeURIComponent(filter.key)}`, `value=${encodeURIComponent(filter.value)}`);
+    if (next) parts.push(`next=${encodeURIComponent(next)}`);
+    return request<{ page: BrowsePage }>("GET", `/api/features/${encodeURIComponent(serverId)}/libraries/${encodeURIComponent(library)}/items?${parts.join("&")}`);
+  },
+  browseFilters: (serverId: string, library: string, kind: string) =>
+    request<{ filters: BrowseFilter[] }>("GET", `/api/features/${encodeURIComponent(serverId)}/libraries/${encodeURIComponent(library)}/filters?kind=${kind}`),
+  browseFilterValues: (serverId: string, library: string, kind: string, filter: string) =>
+    request<{ values: BrowseFilterValue[] }>(
+      "GET",
+      `/api/features/${encodeURIComponent(serverId)}/libraries/${encodeURIComponent(library)}/filters/${encodeURIComponent(filter)}?kind=${kind}`,
+    ),
+  browseCollections: (serverId: string, library: string, next?: string) =>
+    request<{ page: BrowsePage }>(
+      "GET",
+      `/api/features/${encodeURIComponent(serverId)}/libraries/${encodeURIComponent(library)}/collections${next ? `?next=${encodeURIComponent(next)}` : ""}`,
+    ),
+  browseChildren: (serverId: string, library: string, id: string, kind: "collection" | "show" | "season", next?: string) =>
+    request<{ page: BrowsePage }>(
+      "GET",
+      `/api/features/${encodeURIComponent(serverId)}/libraries/${encodeURIComponent(library)}/children/${encodeURIComponent(id)}?kind=${kind}${next ? `&next=${encodeURIComponent(next)}` : ""}`,
     ),
   libraries: (serverId: string) => request<LibrariesResponse>("GET", `/api/features/${encodeURIComponent(serverId)}/libraries`),
   saveLibraryLayout: (serverId: string, layout: LibraryLayout) =>

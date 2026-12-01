@@ -18,6 +18,7 @@ import { InsightsPage } from "./pages/Insights";
 import { LogsPage } from "./pages/Logs";
 import { LibraryLayoutPage } from "./pages/Library";
 import { LinkAccountsPage } from "./pages/LinkAccounts";
+import { LibraryChildrenPage, LibraryCollectionsPage, LibraryStatsPage, LibraryTitlesPage } from "./pages/LibraryBrowse";
 import { HistoryPage } from "./pages/History";
 import { UsersPage } from "./pages/Users";
 import { ManageUsersPage } from "./pages/ManageUsers";
@@ -87,6 +88,10 @@ export function App() {
         <Route path="insights/title" element={<TitleStatsPage />} />
         <Route path="insights/user/:id" element={<PersonStatsPage />} />
         <Route path="insights/libraries/edit" element={<LibraryLayoutPage />} />
+        <Route path="insights/library/:server/:library" element={<LibraryTitlesPage />} />
+        <Route path="insights/library/:server/:library/collections" element={<LibraryCollectionsPage />} />
+        <Route path="insights/library/:server/:library/stats" element={<LibraryStatsPage />} />
+        <Route path="insights/library/:server/:library/children/:id" element={<LibraryChildrenPage />} />
         <Route path="users/link" element={<LinkAccountsPage />} />
         <Route path="monitor" element={<MonitorRedirect />} />
         <Route path="monitor/stats/title" element={<KeepQuery to="/insights/title" />} />

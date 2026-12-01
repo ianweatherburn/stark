@@ -296,6 +296,12 @@ Stark is built to stay out of your servers' way:
   - **Libraries** reads the list of libraries when opened. Counts and sizes need every movie and
     episode read once (Plex 500 a request, Silo 200), so Stark does it the first time you open
     Libraries, then once a day from 4 AM in Stark's time zone (`TZ`), and when you press Count now.
+  - **Browsing a library** (Library, Collections, a show's seasons and episodes) reads 100 titles
+    at a time, the next 100 only as you scroll near the end. Filter lists are read when you open
+    Filter, and a filter's values when you pick it. Refresh reads the first page again. Nothing
+    is read while you aren't on these pages.
+  - **Statistics** (resolutions) asks the server nothing: the counts come from the daily library
+    count above, which now also notes each title's resolution.
 - **Resource alerts** (high CPU, high memory, nearly full Silo disk) are the one exception: while
   one is switched on, Stark reads Silo every 30 seconds and Plex every 60 seconds, even with nobody
   looking. They are all off until you turn them on.

@@ -33,6 +33,8 @@ struct LibraryCard: Codable, Sendable, Equatable {
     /// Plex: when the library was created. Silo: when its oldest item was added.
     var since: Date?
     var backdrop: String?
+    /// Movies (or episodes) by resolution, from the daily count.
+    var resolutions: [String: Int]?
 }
 
 struct LibrariesResponse: ResponseCodable {
@@ -44,6 +46,18 @@ struct LibrariesResponse: ResponseCodable {
 
 struct RecentlyAddedResponse: ResponseCodable {
     var items: [AddedItem]
+}
+
+struct BrowseResponse: ResponseCodable {
+    var page: BrowsePage
+}
+
+struct BrowseFiltersResponse: ResponseCodable {
+    var filters: [BrowseFilter]
+}
+
+struct BrowseFilterValuesResponse: ResponseCodable {
+    var values: [BrowseFilterValue]
 }
 
 actor FeatureService {
@@ -97,7 +111,7 @@ actor FeatureService {
             return LibraryCard(
                 id: library.id, name: library.name, kind: library.kind, hidden: layout.hidden.contains(library.id),
                 movies: fact?.movies, shows: fact?.shows, episodes: fact?.episodes, sizeBytes: fact?.sizeBytes,
-                since: plex ? library.createdAt : fact?.oldestAddedAt, backdrop: backdrop
+                since: plex ? library.createdAt : fact?.oldestAddedAt, backdrop: backdrop, resolutions: fact?.resolutions
             )
         }
     }
@@ -155,6 +169,59 @@ actor FeatureService {
     static func lastCountTime(now: Date, calendar: Calendar) -> Date? {
         guard let today = calendar.date(bySettingHour: countHour, minute: 0, second: 0, of: now) else { return nil }
         return today <= now ? today : calendar.date(byAdding: .day, value: -1, to: today)
+    }
+
+    // MARK: Browsing
+
+    /// One page of a library: movies or shows by title, optionally filtered. Read only while
+    /// someone is browsing, a page of 100 at a time.
+    func browse(serverID: String, library: String, kind: String, filter: String?, value: String?, next: String?) async throws -> BrowsePage {
+        let (_, client) = try await client(serverID)
+        let poster: (String) -> String? = { ServerManager.posterPath(serverID: serverID, imagePath: $0) }
+        switch client {
+        case .plex(let plex):
+            return try await plex.browse(section: library, shows: kind == "show", filter: filter, value: value, start: next.flatMap(Int.init) ?? 0,
+                                         posterPath: poster)
+        case .silo(let silo):
+            return try await silo.browse(library: library, kind: kind, filter: filter, value: value, cursor: next, posterPath: poster)
+        }
+    }
+
+    func browseFilters(serverID: String, library: String, kind: String) async throws -> [BrowseFilter] {
+        let (_, client) = try await client(serverID)
+        switch client {
+        case .plex(let plex): return try await plex.browseFilters(section: library, shows: kind == "show")
+        case .silo: return SiloClient.browseFilters
+        }
+    }
+
+    func browseFilterValues(serverID: String, library: String, kind: String, filter: String) async throws -> [BrowseFilterValue] {
+        let (_, client) = try await client(serverID)
+        switch client {
+        case .plex(let plex): return try await plex.browseFilterValues(section: library, shows: kind == "show", filter: filter)
+        case .silo(let silo): return try await silo.browseFilterValues(library: library, kind: kind, filter: filter)
+        }
+    }
+
+    func browseCollections(serverID: String, library: String, next: String?) async throws -> BrowsePage {
+        let (_, client) = try await client(serverID)
+        let poster: (String) -> String? = { ServerManager.posterPath(serverID: serverID, imagePath: $0) }
+        switch client {
+        case .plex(let plex): return try await plex.browseCollections(section: library, start: next.flatMap(Int.init) ?? 0, posterPath: poster)
+        case .silo(let silo): return try await silo.browseCollections(library: library, posterPath: poster)
+        }
+    }
+
+    /// The titles in a collection, the seasons of a show, or the episodes of a season.
+    func browseChildren(serverID: String, library: String, id: String, kind: String, next: String?) async throws -> BrowsePage {
+        let (_, client) = try await client(serverID)
+        let poster: (String) -> String? = { ServerManager.posterPath(serverID: serverID, imagePath: $0) }
+        switch client {
+        case .plex(let plex):
+            return try await plex.browseChildren(of: id, collection: kind == "collection", start: next.flatMap(Int.init) ?? 0, posterPath: poster)
+        case .silo(let silo):
+            return try await silo.browseChildren(of: id, kind: kind, library: library, cursor: next, posterPath: poster)
+        }
     }
 
     // MARK: Recently Added
@@ -226,6 +293,51 @@ func addFeatureRoutes(_ group: RouterGroup<StarkRequestContext>, _ services: Sta
     group.post("features/{server}/libraries/count") { _, context -> Response in
         await services.features.startCount(serverID: try server(context))
         return Response(status: .accepted)
+    }
+
+    @Sendable func kind(_ request: Request) throws -> String {
+        let kind = request.uri.queryParameters.get("kind") ?? "movie"
+        guard ["movie", "show", "mixed"].contains(kind) else { throw HTTPError(.badRequest) }
+        return kind
+    }
+    @Sendable func part(_ context: StarkRequestContext, _ name: String) throws -> String {
+        let value = try context.parameters.require(name)
+        guard !value.isEmpty, value.count <= 200 else { throw HTTPError(.badRequest) }
+        return value
+    }
+
+    group.get("features/{server}/libraries/{library}/items") { request, context -> BrowseResponse in
+        let query = request.uri.queryParameters
+        return BrowseResponse(page: try await services.features.browse(
+            serverID: server(context), library: part(context, "library"), kind: kind(request),
+            filter: query.get("filter"), value: query.get("value"), next: query.get("next")
+        ))
+    }
+
+    group.get("features/{server}/libraries/{library}/filters") { request, context -> BrowseFiltersResponse in
+        BrowseFiltersResponse(filters: try await services.features.browseFilters(serverID: server(context), library: part(context, "library"), kind: kind(request)))
+    }
+
+    group.get("features/{server}/libraries/{library}/filters/{filter}") { request, context -> BrowseFilterValuesResponse in
+        BrowseFilterValuesResponse(values: try await services.features.browseFilterValues(
+            serverID: server(context), library: part(context, "library"), kind: kind(request), filter: part(context, "filter")
+        ))
+    }
+
+    group.get("features/{server}/libraries/{library}/collections") { request, context -> BrowseResponse in
+        BrowseResponse(page: try await services.features.browseCollections(
+            serverID: server(context), library: part(context, "library"), next: request.uri.queryParameters.get("next")
+        ))
+    }
+
+    /// `kind` is what `id` is: "collection", "show" or "season".
+    group.get("features/{server}/libraries/{library}/children/{id}") { request, context -> BrowseResponse in
+        let query = request.uri.queryParameters
+        let kind = query.get("kind") ?? ""
+        guard ["collection", "show", "season"].contains(kind) else { throw HTTPError(.badRequest) }
+        return BrowseResponse(page: try await services.features.browseChildren(
+            serverID: server(context), library: part(context, "library"), id: part(context, "id"), kind: kind, next: query.get("next")
+        ))
     }
 
     group.get("features/{server}/recent") { request, context -> RecentlyAddedResponse in

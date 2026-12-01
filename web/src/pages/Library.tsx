@@ -42,6 +42,11 @@ function plural(count: number, one: string, many: string) {
   return `${count.toLocaleString()} ${count === 1 ? one : many}`;
 }
 
+/// A library's own pages: its titles, collections and statistics.
+export function libraryHref(serverId: string, library: LibraryCard) {
+  return `/insights/library/${encodeURIComponent(serverId)}/${encodeURIComponent(library.id)}?kind=${library.kind}`;
+}
+
 export function libraryCounts(library: LibraryCard) {
   const shows = library.shows !== undefined ? `${plural(library.shows, "show", "shows")}${library.episodes !== undefined ? ` (${plural(library.episodes, "episode", "episodes")})` : ""}` : undefined;
   const movies = library.movies !== undefined ? plural(library.movies, "movie", "movies") : undefined;
@@ -196,19 +201,54 @@ function LibraryTile({ server, library, counting }: { server: ServerStatus; libr
   const [failed, setFailed] = useState(false);
   const [message, setMessage] = useState<{ text: string; failed?: boolean }>();
   const counts = libraryCounts(library);
+  const [choosing, setChoosing] = useState(false);
+  const base = libraryHref(server.id, library);
   return (
-    <article className="relative isolate rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+    <article className={`relative isolate rounded-xl border border-slate-200 bg-white p-4 shadow-sm hover:border-sky-400 dark:border-slate-800 dark:bg-slate-900 dark:hover:border-sky-500 ${choosing ? "z-20" : ""}`}>
       {library.backdrop && !failed && (
         <div className="absolute inset-0 -z-10 overflow-hidden rounded-xl" aria-hidden="true">
           <img src={library.backdrop} alt="" loading="lazy" onError={() => setFailed(true)} className="size-full object-cover opacity-15 dark:opacity-20" />
         </div>
       )}
-      <div className="flex items-start gap-2">
+      {/* The whole card opens Library, Collections or Statistics; the "…" menu sits above it. */}
+      <button
+        className="absolute inset-0 rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
+        aria-label={`Open ${library.name}`}
+        aria-expanded={choosing}
+        onClick={() => setChoosing(!choosing)}
+      />
+      {choosing && (
+        <>
+          <div className="fixed inset-0 z-10" onClick={() => setChoosing(false)} aria-hidden="true" />
+          <nav
+            aria-label={library.name}
+            className="absolute left-1/2 top-12 z-20 w-56 -translate-x-1/2 rounded-2xl border border-slate-200 bg-white/95 p-2 shadow-xl backdrop-blur dark:border-slate-700 dark:bg-slate-800/95"
+          >
+            <p className="px-2 pb-1 pt-1 text-center text-sm font-semibold">{library.name}</p>
+            {[
+              { to: base, label: "Library" },
+              { to: `${base.split("?")[0]}/collections?${base.split("?")[1]}`, label: "Collections" },
+              { to: `${base.split("?")[0]}/stats?${base.split("?")[1]}`, label: "Statistics" },
+            ].map((choice) => (
+              <Link
+                key={choice.label}
+                to={choice.to}
+                className="mt-1 flex min-h-11 items-center justify-center rounded-xl bg-slate-100 text-base font-medium hover:bg-slate-200 dark:bg-slate-700/60 dark:hover:bg-slate-700"
+              >
+                {choice.label}
+              </Link>
+            ))}
+          </nav>
+        </>
+      )}
+      <div className="pointer-events-none relative flex items-start gap-2">
         <h3 className="min-w-0 flex-1 text-base font-semibold">{library.name}</h3>
+        <span className="pointer-events-auto">
         <LibraryMenu server={server} library={library} onMessage={(text, failed) => setMessage({ text, failed })} />
+        </span>
       </div>
-      <p className="mt-1 text-sm text-slate-700 dark:text-slate-300">{counts ?? (counting ? "Counting…" : "Not counted yet")}</p>
-      <dl className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-sm">
+      <p className="pointer-events-none relative mt-1 text-sm text-slate-700 dark:text-slate-300">{counts ?? (counting ? "Counting…" : "Not counted yet")}</p>
+      <dl className="pointer-events-none relative mt-3 flex flex-wrap gap-x-5 gap-y-1 text-sm">
         <div>
           <dt className="text-xs text-slate-500">Size</dt>
           <dd className="font-medium tabular-nums">{formatBytes(library.sizeBytes) ?? "–"}</dd>
@@ -368,7 +408,7 @@ function AddedRow({ item, onOpen }: { item: AddedItem; onOpen: () => void }) {
 // MARK: Media details
 
 /// Media details over the page, with the cast's other titles; Back returns.
-function MediaDialog({ serverId, itemId, onClose }: { serverId: string; itemId: string; onClose: () => void }) {
+export function MediaDialog({ serverId, itemId, onClose }: { serverId: string; itemId: string; onClose: () => void }) {
   type View = { kind: "media"; itemId: string } | { kind: "person"; member: CastMember };
   const [stack, setStack] = useState<View[]>([{ kind: "media", itemId }]);
   const closeRef = useRef<HTMLButtonElement>(null);

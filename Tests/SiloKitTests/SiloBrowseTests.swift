@@ -1,0 +1,28 @@
+import Foundation
+import Testing
+@testable import SiloKit
+import StarkCore
+
+@Suite struct SiloBrowseTests {
+    @Test func cardsBecomeItemsWithTheNextCursor() throws {
+        let cards = try JSONDecoder().decode(SiloBrowseCards.self, from: Data("""
+        {"items":[{"content_id":"s1","type":"series","title":"Adolescence","year":2025,"poster_url":"/api/v2/images/a"},
+          {"content_id":"m1","type":"movie","title":"Heat","year":1995,"poster_url":"https://elsewhere/p.jpg"},
+          {"content_id":"b1","type":"audiobook","title":"Book"}],
+         "page":{"has_more":true,"next_cursor":"abc"},"total":120}
+        """.utf8))
+        let page = SiloClient.page(cards) { "p:\($0)" }
+        #expect(page.items.map(\.kind) == ["show", "movie"])
+        #expect(page.items[0].posterPath == "p:/api/v2/images/a" && page.items[1].posterPath == nil)
+        #expect(page.next == "abc" && page.total == 120)
+    }
+
+    @Test func seasonsAndEpisodesWithoutAType() throws {
+        let cards = try JSONDecoder().decode(SiloBrowseCards.self, from: Data("""
+        {"items":[{"content_id":"x1","season_number":1,"episode_count":4},{"content_id":"e1","season_number":1,"episode_number":3,"title":"Pilot","still_url":"/api/v2/images/s"}]}
+        """.utf8))
+        let page = SiloClient.page(cards) { $0 }
+        #expect(page.items[0].kind == "season" && page.items[0].title == "Season 1" && page.items[0].count == 4)
+        #expect(page.items[1].kind == "episode" && page.items[1].index == 3 && page.items[1].posterPath == "/api/v2/images/s")
+    }
+}

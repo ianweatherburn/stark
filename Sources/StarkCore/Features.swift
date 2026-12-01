@@ -28,6 +28,8 @@ public struct LibraryFacts: Codable, Sendable, Equatable {
     public var backdropImage: String?
     /// A Silo item whose artwork is the backdrop; Silo's image links expire, so Stark keeps the item.
     public var backdropItem: String?
+    /// Movies (or episodes) by resolution label, from each one's first file.
+    public var resolutions: [String: Int]?
 
     public init() {}
 }

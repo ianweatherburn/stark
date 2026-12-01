@@ -19,6 +19,7 @@ struct SiloAdminItems: Decodable {
         struct Version: Decodable {
             var file_size: Int64?
             var library_id: String?
+            var resolution: String?
         }
         var content_id: String?
         var type: String?
@@ -77,6 +78,7 @@ extension SiloClient {
         var facts = LibraryFacts()
         var movies = 0, shows = 0, episodes = 0
         var size: Int64 = 0
+        var resolutions: [String: Int] = [:]
         var newest: (id: String, at: Date)?
         var cursor: String?
         var pages = 0
@@ -91,7 +93,9 @@ extension SiloClient {
                 case "episode": episodes += 1
                 default: continue
                 }
-                size += (item.versions ?? []).filter { $0.library_id == nil || $0.library_id == library.id }.reduce(0) { $0 + ($1.file_size ?? 0) }
+                let versions = (item.versions ?? []).filter { $0.library_id == nil || $0.library_id == library.id }
+                size += versions.reduce(0) { $0 + ($1.file_size ?? 0) }
+                if item.type != "series", let label = Resolution.label(versions.first?.resolution) { resolutions[label, default: 0] += 1 }
                 guard let added = item.added_at.flatMap(Self.parseDate) else { continue }
                 if facts.oldestAddedAt.map({ added < $0 }) ?? true { facts.oldestAddedAt = added }
                 if item.type != "episode", let id = item.content_id, newest.map({ added > $0.at }) ?? true { newest = (id, added) }
@@ -105,6 +109,7 @@ extension SiloClient {
             facts.episodes = episodes
         }
         facts.sizeBytes = size
+        facts.resolutions = resolutions
         facts.backdropItem = newest?.id
         return facts
     }
