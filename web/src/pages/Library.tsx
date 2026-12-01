@@ -1,4 +1,4 @@
-// Insights > Library: Libraries and Recently Added for the server in the header. Each asks
+// Insights > Library: Libraries and Recently Added for the server chosen with the Server control. Each asks
 // that server only while it shows.
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -15,6 +15,7 @@ import {
   type ServerStatus,
 } from "../lib/api";
 import { useActiveServer, useServers } from "../lib/hooks";
+import { ServerPicker } from "../components/ServerPicker";
 import { ErrorText, PageTitle } from "../components/Form";
 import { MediaDetailsView, PersonView } from "../components/MediaPanels";
 import { KindMark } from "../components/ServerBits";
@@ -293,7 +294,7 @@ export function LibraryLayoutPage() {
       <Link to="/insights?tab=library" className="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-sky-600 dark:text-sky-400">
         <ArrowLeft className="size-4" aria-hidden="true" /> Libraries
       </Link>
-      <PageTitle>Order and hide libraries</PageTitle>
+      <PageTitle action={<ServerPicker allowAll={false} />}>Order and hide libraries</PageTitle>
       {active ? <LayoutEditor key={active.id} server={active} /> : <p className="text-sm text-slate-500">No server selected.</p>}
     </div>
   );

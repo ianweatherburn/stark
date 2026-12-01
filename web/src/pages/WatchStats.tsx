@@ -15,7 +15,7 @@ import {
   type StatsTitleType,
   type StatsWho,
 } from "../lib/api";
-import { useServers } from "../lib/hooks";
+import { setServerChoice, useServerChoice, useServers } from "../lib/hooks";
 import { useFlag } from "../lib/preferences";
 import { ErrorText } from "../components/Form";
 import { KindMark } from "../components/ServerBits";
@@ -106,11 +106,12 @@ export function Segmented<T extends string>({ value, options, onChange, label }:
 
 export type Measure = "plays" | "time";
 
-/// The period, servers, Movies or TV, whose plays and plays-or-time a stats page shows, kept in the address so Back and links keep them.
+/// The period, Movies or TV, whose plays and plays-or-time a stats page shows, kept in the address so Back and links keep them.
+/// The server is the shared Server control's choice, like every other page.
 export function useStatsFilters() {
   const [params, setParams] = useSearchParams();
   const period = (periods.some((p) => p.value === params.get("period")) ? params.get("period") : "week") as StatsPeriod;
-  const server = params.get("server") || "all";
+  const server = useServerChoice(useServers().data?.servers);
   const media = (["movie", "tv"].includes(params.get("media") ?? "") ? params.get("media") : "all") as StatsMedia;
   const who = (["me", "others"].includes(params.get("who") ?? "") ? params.get("who") : "everyone") as StatsWho;
   const measure = (params.get("measure") === "time" ? "time" : "plays") as Measure;
@@ -129,7 +130,7 @@ export function useStatsFilters() {
     measure,
     params,
     setPeriod: (value: StatsPeriod) => set("period", value, "week"),
-    setServer: (value: string) => set("server", value, "all"),
+    setServer: setServerChoice,
     set,
   };
 }
@@ -137,13 +138,7 @@ export function useStatsFilters() {
 export function useServerOptions() {
   const servers = useServers();
   const list = servers.data?.servers ?? [];
-  const kinds = new Set(list.map((s) => s.kind));
-  const options = [
-    { value: "all", label: "All" },
-    ...(kinds.has("silo") ? [{ value: "silo", label: "Silo" }] : []),
-    ...(kinds.has("plex") ? [{ value: "plex", label: "Plex" }] : []),
-  ];
-  return { options, byID: new Map(list.map((s) => [s.id, s])) };
+  return { byID: new Map(list.map((s) => [s.id, s])) };
 }
 
 /// Spaces as %20, not "+", so a title reads back exactly as it was written.
@@ -154,8 +149,9 @@ function queryString(values: Record<string, string | undefined>) {
     .join("&");
 }
 
-function filterValues(period: StatsPeriod, server: string) {
-  return { period: period !== "week" ? period : undefined, server: server !== "all" ? server : undefined };
+// The server isn't in links any more: every page follows the shared Server control.
+function filterValues(period: StatsPeriod, _server: string) {
+  return { period: period !== "week" ? period : undefined };
 }
 
 /// A title's own statistics page.
@@ -384,8 +380,8 @@ function StatsSection({ id, title, summary, children }: { id: SectionID; title: 
 /// Insights > Stats: filters, a jump bar, and the five sections.
 export function StatsView() {
   const filters = useStatsFilters();
-  const { period, server, media, who, measure, set, setPeriod, setServer } = filters;
-  const { options: serverOptions, byID } = useServerOptions();
+  const { period, server, media, who, measure, set, setPeriod } = filters;
+  const { byID } = useServerOptions();
   const query = useQuery({
     queryKey: ["stats", "overview", period, server, who, media],
     queryFn: () => api.statsOverview(period, server, who, media),
@@ -398,7 +394,7 @@ export function StatsView() {
   const data = query.data;
   const [filtersOpen, setFiltersOpen] = useState(false);
   const filterSummary = [
-    server === "all" ? "All servers" : (serverOptions.find((o) => o.value === server)?.label ?? byID.get(server)?.name ?? server),
+    server === "all" ? "All servers" : (byID.get(server)?.name ?? server),
     mediaOptions.find((o) => o.value === media)!.label,
     whoOptions.find((o) => o.value === who)!.label,
     measureOptions.find((o) => o.value === measure)!.label,
@@ -420,7 +416,6 @@ export function StatsView() {
           <ChevronDown className={`size-4 shrink-0 transition-transform ${filtersOpen ? "rotate-180" : ""}`} aria-hidden="true" />
         </button>
         <div id="stats-filters" className={`${filtersOpen ? "flex" : "hidden"} flex-wrap items-center gap-2 sm:flex`}>
-          {serverOptions.length > 2 && <Segmented value={server} options={serverOptions} onChange={setServer} label="Servers" />}
           <Segmented value={media} options={mediaOptions} onChange={(value) => set("media", value, "all")} label="Movies or TV" />
           <Segmented value={who} options={whoOptions} onChange={(value) => set("who", value, "everyone")} label="Whose plays" />
           <Segmented value={measure} options={measureOptions} onChange={(value) => set("measure", value, "plays")} label="Measure charts by" />

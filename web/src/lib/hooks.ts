@@ -69,38 +69,80 @@ export function useEvents(serverId?: string) {
   return useQuery({ queryKey: ["events", serverId ?? "all"], queryFn: () => api.events(serverId), refetchInterval: 60_000 });
 }
 
-// The server the person is looking at, remembered per browser. Storage can be unavailable in
-// private windows, so every access is guarded.
+// Which server the pages show, remembered per browser and shared by every page. Storage can be
+// unavailable in private windows, so every access is guarded.
+//
+// Two values are kept: the choice ("all" or a server id), which pages that can combine servers
+// use, and the last single server chosen, which pages that show one server at a time use when
+// the choice is "all". Picking a server sets both; picking All servers sets only the choice.
 const activeKey = "stark.activeServer";
+const choiceKey = "stark.serverChoice";
 const listeners = new Set<() => void>();
 
-function readActive(): string | null {
+const memory = new Map<string, string | null>();
+
+function readKey(key: string): string | null {
+  if (memory.has(key)) return memory.get(key) ?? null;
   try {
-    return localStorage.getItem(activeKey);
+    return localStorage.getItem(key);
   } catch {
     return null;
   }
 }
 
-export function setActiveServer(id: string | null) {
+function readActive(): string | null {
+  return readKey(activeKey);
+}
+
+function readChoice(): string | null {
+  return readKey(choiceKey);
+}
+
+function writeKey(key: string, value: string | null) {
+  memory.set(key, value);
   try {
-    if (id) localStorage.setItem(activeKey, id);
-    else localStorage.removeItem(activeKey);
+    if (value) localStorage.setItem(key, value);
+    else localStorage.removeItem(key);
   } catch {
-    // Not persisted; still update listeners for this page.
+    // Not persisted; this page still uses the value until it reloads.
+  }
+}
+
+/// Shows one server on every page.
+export function setActiveServer(id: string | null) {
+  writeKey(activeKey, id);
+  writeKey(choiceKey, id);
+  listeners.forEach((listener) => listener());
+}
+
+/// "all" or a server id, from the Server control on any page.
+export function setServerChoice(value: string) {
+  if (value === "all") writeKey(choiceKey, "all");
+  else {
+    writeKey(activeKey, value);
+    writeKey(choiceKey, value);
   }
   listeners.forEach((listener) => listener());
 }
 
+function subscribeChoice(listener: () => void) {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+/// The shared choice for pages that can show every server: "all" or a server that exists.
+export function useServerChoice(servers: ServerStatus[] | undefined): "all" | string {
+  const choice = useSyncExternalStore(subscribeChoice, readChoice, () => null);
+  if (!servers || servers.length < 2) return servers?.[0]?.id ?? "all";
+  if (choice && choice !== "all" && servers.some((server) => server.id === choice)) return choice;
+  return "all";
+}
+
+/// The one server shown on pages that show one at a time: the last single server chosen.
 export function useActiveServer(servers: ServerStatus[] | undefined): ServerStatus | undefined {
-  const id = useSyncExternalStore(
-    (listener) => {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
-    readActive,
-    () => null,
-  );
+  const id = useSyncExternalStore(subscribeChoice, readActive, () => null);
   if (!servers || servers.length === 0) return undefined;
   return servers.find((server) => server.id === id) ?? servers[0];
 }

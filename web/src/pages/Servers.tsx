@@ -3,7 +3,7 @@ import { useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, ChevronDown, KeyRound, MapPin, Minus, Pencil, RefreshCw, Trash2 } from "lucide-react";
 import { api, type ServerStatus } from "../lib/api";
-import { setActiveServer, useActiveServer, useActivity, useServers } from "../lib/hooks";
+import { useActivity, useServers } from "../lib/hooks";
 import { capabilityLabel, healthLabel, kindLabel, requirementLabel, scopeLabel } from "../lib/labels";
 import { Button, Card, ErrorText, Field, PageTitle } from "../components/Form";
 import { ConnectionBadge, HealthIcon, KindMark } from "../components/ServerBits";
@@ -167,7 +167,7 @@ function RenameForm({ server, onDone }: { server: ServerStatus; onDone: () => vo
   );
 }
 
-function ServerCard({ server, active }: { server: ServerStatus; active: boolean }) {
+function ServerCard({ server }: { server: ServerStatus }) {
   const [editingAddress, setEditingAddress] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const [settingKey, setSettingKey] = useState(false);
@@ -199,13 +199,12 @@ function ServerCard({ server, active }: { server: ServerStatus; active: boolean 
   const checked = server.checkedAt ? new Date(server.checkedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : null;
 
   return (
-    <Card className={active ? "ring-2 ring-sky-500/60" : ""}>
+    <Card>
       <div className="flex items-start gap-3">
         <KindMark kind={server.kind} className="size-10" />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="truncate text-base font-semibold">{server.name}</h2>
-            {active && <span className="rounded-full bg-sky-100 px-2 py-0.5 text-xs font-medium text-sky-900 dark:bg-sky-500/20 dark:text-sky-200">Active</span>}
           </div>
           <p className="text-sm text-slate-600 dark:text-slate-400">
             {kindLabel[server.kind]}
@@ -316,11 +315,6 @@ function ServerCard({ server, active }: { server: ServerStatus; active: boolean 
       <ErrorText error={refresh.error ?? remove.error} />
 
       <div className="mt-4 flex flex-wrap gap-2">
-        {!active && (
-          <Button variant="secondary" onClick={() => setActiveServer(server.id)}>
-            Make active
-          </Button>
-        )}
         {server.kind === "plex" && !editingAddress && (
           <Button variant="secondary" onClick={() => setEditingAddress(true)}>
             <MapPin className="size-4" aria-hidden="true" /> Set address
@@ -426,7 +420,6 @@ function ServersOverview({ servers }: { servers: ServerStatus[] }) {
 
 export function ServersPage() {
   const servers = useServers();
-  const active = useActiveServer(servers.data?.servers);
   const list = servers.data?.servers ?? [];
 
   return (
@@ -449,7 +442,7 @@ export function ServersPage() {
       {list.length > 0 && <ServersOverview servers={list} />}
       <div className="grid items-start gap-4 xl:grid-cols-2">
         {list.map((server) => (
-          <ServerCard key={server.id} server={server} active={server.id === active?.id} />
+          <ServerCard key={server.id} server={server} />
         ))}
       </div>
     </div>

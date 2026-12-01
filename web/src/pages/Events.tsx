@@ -1,10 +1,9 @@
 import { Link } from "react-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { AlertOctagon, AlertTriangle, BellOff, CheckCircle2, Info, Layers, Send, SlidersHorizontal } from "lucide-react";
+import { AlertOctagon, AlertTriangle, BellOff, CheckCircle2, Info, Send, SlidersHorizontal } from "lucide-react";
 import { api, type EventRecord } from "../lib/api";
-import { useActiveServer, useEvents, useServers } from "../lib/hooks";
-import { useFlag } from "../lib/preferences";
-import { KindMark } from "../components/ServerBits";
+import { useEvents, useServerChoice, useServers } from "../lib/hooks";
+import { ServerPicker } from "../components/ServerPicker";
 import { Button, Card, ErrorText } from "../components/Form";
 
 function SeverityIcon({ severity }: { severity: EventRecord["severity"] }) {
@@ -42,10 +41,9 @@ function dayLabel(date: Date): string {
 export function EventsPanel() {
   const servers = useServers();
   const list0 = servers.data?.servers ?? [];
-  const active = useActiveServer(list0);
-  // The server in the header, unless the person asks for every server.
-  const [everyServer, setEveryServer] = useFlag("stark.events.allServers", false);
-  const scope = everyServer || list0.length < 2 ? undefined : active?.id;
+  const choice = useServerChoice(list0);
+  const scope = choice === "all" || list0.length < 2 ? undefined : choice;
+  const active = list0.find((server) => server.id === scope);
   const events = useEvents(scope);
   const queryClient = useQueryClient();
   const clear = useMutation({
@@ -65,18 +63,7 @@ export function EventsPanel() {
   return (
     <div className="max-w-3xl space-y-4">
       <div className="flex flex-wrap items-center justify-end gap-2">
-        {list0.length > 1 && active && (
-          <button
-            type="button"
-            onClick={() => setEveryServer(!everyServer)}
-            aria-pressed={everyServer}
-            className="mr-auto inline-flex min-h-11 items-center gap-2 rounded-full border border-slate-300 px-3 text-sm font-medium hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800"
-            title={everyServer ? `Show only ${active.name}` : "Show every server's events"}
-          >
-            {everyServer ? <Layers className="size-4" aria-hidden="true" /> : <KindMark kind={active.kind} className="size-5!" />}
-            {everyServer ? "All servers" : active.name}
-          </button>
-        )}
+        <span className="mr-auto"><ServerPicker allowAll /></span>
         <Link
           to="/alerts"
           className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 text-sm font-semibold hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:hover:bg-slate-800"

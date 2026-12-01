@@ -59,6 +59,13 @@ both Plex and Silo. Jellyfin follows later.
 - Library browsing: each library's titles A to Z with filters, its collections, and a resolution
   breakdown.
 
+## 0.6.0: Now Playing actions and one way to choose servers
+
+- Sort Users by watch time, plays, last watched or name.
+- A "…" menu on each Now Playing card: item and user history, edit artwork, Media details,
+  refresh metadata, analyse and stop playback.
+- One Server control on every page, with All servers where combining makes sense.
+
 ## Next
 
 - Web Push notifications, with the reverse-proxy and HTTPS release: iPhone and iPad allow Web Push

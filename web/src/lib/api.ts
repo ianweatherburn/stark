@@ -130,7 +130,7 @@ export interface NowPlayingSession {
   mediaID?: string;
   user: string;
   /** Who is playing, as the server knows them; the API sends more, only these are used here. */
-  facts?: { userID?: string; userName?: string };
+  facts?: { userID?: string; userName?: string; seriesTitle?: string };
   title: string;
   subtitle?: string;
   mediaType?: string;
@@ -629,6 +629,24 @@ export interface HistoryPlayDetail {
   imported: boolean;
 }
 
+export type ArtworkKind = "poster" | "backdrop";
+
+export interface ArtworkChoice {
+  id: string;
+  previewURL?: string;
+  selected: boolean;
+  provider?: string;
+  width?: number;
+  height?: number;
+}
+
+export interface ArtworkList {
+  /** The title the artwork belongs to: the item, or an episode's show. */
+  itemID: string;
+  kind: ArtworkKind;
+  choices: ArtworkChoice[];
+}
+
 export interface HistoryDetail {
   play: StatsPlay;
   itemID?: string;
@@ -913,6 +931,16 @@ export const api = {
     request<{ message: string }>("POST", `/api/servers/${encodeURIComponent(serverId)}/tasks/${encodeURIComponent(taskId)}/${stop ? "stop" : "run"}`),
   serverMaintenance: (serverId: string, action: string, message?: string) =>
     request<{ message: string }>("POST", `/api/servers/${encodeURIComponent(serverId)}/maintenance/${encodeURIComponent(action)}`, action === "restart" ? { message } : undefined),
+  historyForItem: (serverId: string, itemId: string) =>
+    request<HistoryDetail>("GET", `/api/history/item?server=${encodeURIComponent(serverId)}&item=${encodeURIComponent(itemId)}`),
+  itemAction: (serverId: string, itemId: string, action: "refresh" | "analyze") =>
+    request<{ message: string }>("POST", `/api/servers/${encodeURIComponent(serverId)}/items/${encodeURIComponent(itemId)}/${action}`, {}),
+  artwork: (serverId: string, itemId: string, kind: ArtworkKind, show: boolean) =>
+    request<ArtworkList>("GET", `/api/servers/${encodeURIComponent(serverId)}/items/${encodeURIComponent(itemId)}/artwork?kind=${kind}${show ? "&show=1" : ""}`),
+  useArtwork: (serverId: string, itemId: string, kind: ArtworkKind, choice: string) =>
+    request<{ message: string }>("POST", `/api/servers/${encodeURIComponent(serverId)}/items/${encodeURIComponent(itemId)}/artwork`, { kind, choice }),
+  uploadArtwork: (serverId: string, itemId: string, kind: ArtworkKind, data: string) =>
+    request<{ message: string }>("POST", `/api/servers/${encodeURIComponent(serverId)}/items/${encodeURIComponent(itemId)}/artwork/upload`, { kind, data }),
   libraryAction: (serverId: string, libraryId: string, action: LibraryAction) =>
     request<{ message: string }>("POST", `/api/servers/${encodeURIComponent(serverId)}/libraries/${encodeURIComponent(libraryId)}/${action}`),
   serverDevices: (serverId: string) =>
@@ -922,10 +950,10 @@ export const api = {
       "DELETE",
       `/api/servers/${encodeURIComponent(serverId)}/devices/${encodeURIComponent(deviceId)}${userId ? `?user=${encodeURIComponent(userId)}` : ""}`,
     ),
-  history: (who: HistoryWho, server: string, before?: string, q?: string) =>
+  history: (who: HistoryWho, server: string, before?: string, q?: string, person?: number) =>
     request<{ plays: StatsPlay[]; next?: string }>(
       "GET",
-      `/api/history?who=${who}&server=${encodeURIComponent(server)}${before ? `&before=${encodeURIComponent(before)}` : ""}${q ? `&q=${encodeURIComponent(q)}` : ""}`,
+      `/api/history?who=${who}&server=${encodeURIComponent(server)}${before ? `&before=${encodeURIComponent(before)}` : ""}${q ? `&q=${encodeURIComponent(q)}` : ""}${person !== undefined ? `&person=${person}` : ""}`,
     ),
   historyDetail: (id: number) => request<HistoryDetail>("GET", `/api/history/${id}`),
   users: (period: UsersPeriod, server: string) => request<UsersSummary>("GET", `/api/users?period=${period}&server=${encodeURIComponent(server)}`),

@@ -1,4 +1,4 @@
-// Insights > Server health: the header's server's CPU, memory, network and disks. It reads
+// Insights > Server health: the chosen server's CPU, memory, network and disks. It reads
 // the server only while it shows.
 
 import { useEffect, useRef, useState } from "react";

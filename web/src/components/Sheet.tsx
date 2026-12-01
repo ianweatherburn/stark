@@ -77,7 +77,14 @@ export function Sheet({
 }
 
 /// A small menu under a top-right icon button, for filters.
-export function MenuButton({ label, icon, badge, children }: { label: string; icon: ReactNode; badge?: boolean; children: (close: () => void) => ReactNode }) {
+export function MenuButton({ label, icon, badge, bare, children }: {
+  label: string;
+  icon: ReactNode;
+  badge?: boolean;
+  /// No border, for a "…" menu on a card.
+  bare?: boolean;
+  children: (close: () => void) => ReactNode;
+}) {
   const ref = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
     const onDown = (event: MouseEvent) => {
@@ -101,7 +108,7 @@ export function MenuButton({ label, icon, badge, children }: { label: string; ic
       <summary
         aria-label={label}
         title={label}
-        className={`${iconButton} relative cursor-pointer list-none border border-slate-300 dark:border-slate-700 [&::-webkit-details-marker]:hidden`}
+        className={`${iconButton} relative cursor-pointer list-none ${bare ? "text-slate-500" : "border border-slate-300 dark:border-slate-700"} [&::-webkit-details-marker]:hidden`}
       >
         {icon}
         {badge && <span className="absolute right-1.5 top-1.5 size-2 rounded-full bg-sky-600 dark:bg-sky-400" aria-hidden="true" />}
@@ -110,6 +117,35 @@ export function MenuButton({ label, icon, badge, children }: { label: string; ic
         {children(close)}
       </div>
     </details>
+  );
+}
+
+/// One action in a MenuButton list.
+export function MenuAction({ icon, onSelect, disabled, danger, hint, children }: {
+  icon: ReactNode;
+  onSelect: () => void;
+  disabled?: boolean;
+  danger?: boolean;
+  /// Why the action is unavailable, or a short note.
+  hint?: string;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      role="menuitem"
+      onClick={onSelect}
+      disabled={disabled}
+      title={hint}
+      className={`flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-left text-sm disabled:opacity-40 ${
+        danger ? "text-rose-700 hover:bg-rose-50 dark:text-rose-300 dark:hover:bg-rose-500/10" : "hover:bg-slate-50 dark:hover:bg-slate-800"
+      }`}
+    >
+      <span className="shrink-0 [&>svg]:size-4" aria-hidden="true">{icon}</span>
+      <span className="min-w-0 flex-1">
+        {children}
+        {hint && disabled && <span className="block text-xs text-slate-500">{hint}</span>}
+      </span>
+    </button>
   );
 }
 

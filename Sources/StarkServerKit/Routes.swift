@@ -95,6 +95,7 @@ func buildRouter(_ services: StarkServices) -> Router<StarkRequestContext> {
     addUpdateRoutes(protected, services)
     addFeatureRoutes(protected, services)
     addServerManagementRoutes(protected, services)
+    addItemActionRoutes(protected, services)
 
     // Unknown /api paths are 404; any other GET serves the web app so client-side routes work.
     api.get("**") { _, _ -> Response in throw HTTPError(.notFound) }

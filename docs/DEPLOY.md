@@ -289,9 +289,14 @@ Stark is built to stay out of your servers' way:
 - **Update monitoring** (Settings, off by default) never asks your servers. Once a day it asks
   plex.tv for its list of Plex releases and api.github.com to compare Silo's build with Silo's main
   branch, so Stark needs outbound HTTPS to those two hosts for it to work.
+- **The "…" menu on a Now Playing card** asks a server only when you pick something. Refresh
+  metadata and Analyse start that one job on the server. Edit artwork reads the title's list of
+  posters or backgrounds once when opened (Silo: at most 200), and each preview once as it scrolls
+  into view; previews of provider images are fetched by Plex's photo transcoder (Plex) or by Stark
+  from the provider (Silo). Item history and User history read only Stark's own history.
 - **Conversions** on the Servers overview: Stark asks each Plex server for its transcode sessions
   (`/transcode/sessions`) every 30 seconds, only while the Servers page is open. Silo is not asked.
-- **Insights > Library** asks the server shown in the header, only while that tab is open:
+- **Insights > Library** asks the server chosen with its Server control, only while that tab is open:
   - **Recently added** reads the newest 40 movies and episodes each time you open it.
   - **Libraries** reads the list of libraries when opened. Counts and sizes need every movie and
     episode read once (Plex 500 a request, Silo 200), so Stark does it the first time you open

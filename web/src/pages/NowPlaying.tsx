@@ -1,12 +1,16 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { Link } from "react-router";
+import { Link, useNavigate } from "react-router";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { ArrowLeft, ChevronDown, CircleStop, Cpu, Film, Gauge, Globe, Info, Lock, LockOpen, MessageSquare, MonitorPlay, Music, Pause, Play, Tv, Wifi, X } from "lucide-react";
-import { api, type NowPlayingSession, type PlaybackDecision, type ServerStatus, type Track } from "../lib/api";
-import { useActiveServer, useActivity, useServers } from "../lib/hooks";
+import { ArrowLeft, ChevronDown, CircleStop, Cpu, EllipsisVertical, Film, Gauge, Globe, History, ImagePlus, Info, Lock, LockOpen, MessageSquare, MonitorPlay, Music, Pause, Play, RefreshCw, ScanSearch, Tv, UserRound, Wifi, X } from "lucide-react";
+import { ApiError, api, type NowPlayingSession, type PlaybackDecision, type ServerStatus, type Track } from "../lib/api";
+import { setServerChoice, useActivity, useServerChoice, useServers } from "../lib/hooks";
+import { ServerPicker } from "../components/ServerPicker";
 import { Button, Card, ErrorText, PageTitle } from "../components/Form";
 import { KindMark } from "../components/ServerBits";
 import { DetailGroup, DetailRow, MediaDetailsView, PersonView, StopPanel } from "../components/MediaPanels";
+import { ArtworkSheet } from "../components/ArtworkSheet";
+import { MenuAction, MenuButton, Sheet } from "../components/Sheet";
+import { HistoryDialog } from "./History";
 import type { CastMember } from "../lib/api";
 import { streamDetailsKey, useFlag } from "../lib/preferences";
 import { linkClass, personHref } from "./WatchStats";
@@ -24,15 +28,20 @@ function setDetailsChoice(value: boolean) {
   detailsListeners.forEach((listener) => listener());
 }
 
-/// The stream's user, linked to their watch stats once Stark knows who they are.
-function UserLink({ session }: { session: NowPlayingSession }) {
+/// The person Stark knows the stream's user as, once it has seen them.
+function usePersonID(session: NowPlayingSession): number | undefined {
   const name = session.facts?.userName ?? session.user;
   const lookup = useQuery({
     queryKey: ["stats", "person-lookup", session.serverID, session.facts?.userID, name],
     queryFn: () => api.statsPersonLookup(session.serverID, session.facts?.userID ?? undefined, name),
     staleTime: 5 * 60_000,
   });
-  const id = lookup.data?.personID;
+  return lookup.data?.personID;
+}
+
+/// The stream's user, linked to their watch stats once Stark knows who they are.
+function UserLink({ session }: { session: NowPlayingSession }) {
+  const id = usePersonID(session);
   if (id === undefined) return <>{session.user}</>;
   return (
     <Link to={personHref(id, "week", "all")} className={linkClass}>
@@ -185,7 +194,15 @@ function useLivePosition(session: NowPlayingSession): number | undefined {
   return session.durationSeconds !== undefined ? Math.min(position, session.durationSeconds) : position;
 }
 
-function SessionCard({ session: reportedSession, onOpen }: { session: NowPlayingSession; onOpen: () => void }) {
+/// What the "…" menu on a stream card opens.
+type CardAction = "itemHistory" | "artwork" | "media" | "stop";
+
+function SessionCard({ session: reportedSession, server, onOpen, onAction }: {
+  session: NowPlayingSession;
+  server: ServerStatus;
+  onOpen: () => void;
+  onAction: (action: CardAction) => void;
+}) {
   const session = { ...reportedSession, positionSeconds: useLivePosition(reportedSession) };
   const progress = session.durationSeconds && session.positionSeconds !== undefined
     ? Math.min(100, Math.max(0, (session.positionSeconds / session.durationSeconds) * 100))
@@ -234,6 +251,9 @@ function SessionCard({ session: reportedSession, onOpen }: { session: NowPlaying
             >
               {session.state === "paused" ? <Pause className="size-3" aria-hidden="true" /> : <Play className="size-3" aria-hidden="true" />}
               {session.state === "paused" ? "Paused" : session.state === "buffering" ? "Buffering" : "Playing"}
+            </span>
+            <span className="-my-1.5 -mr-2 shrink-0" onClick={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()}>
+              <CardMenu session={session} server={server} onAction={onAction} />
             </span>
           </div>
           <p className="mt-1 text-sm font-medium">{session.user}</p>
@@ -324,8 +344,103 @@ function SessionCard({ session: reportedSession, onOpen }: { session: NowPlaying
   );
 }
 
+/// The "…" menu on a stream card, like Plex Dash: the title's and the person's history, artwork,
+/// Media details, refresh, analyse and stop.
+function CardMenu({ session, server, onAction }: { session: NowPlayingSession; server: ServerStatus; onAction: (action: CardAction) => void }) {
+  const navigate = useNavigate();
+  const personID = usePersonID(session);
+  const [note, setNote] = useState<{ text: string; failed: boolean } | null>(null);
+  const item = session.mediaID;
+  const online = server.health !== "offline";
+  const stopCapability = server.capabilities.find((capability) => capability.capability === "terminateStream");
+  const canStop = stopCapability !== undefined && stopCapability.requirement !== "notSupported";
+  const action = useMutation({
+    mutationFn: (kind: "refresh" | "analyze") => api.itemAction(session.serverID, item!, kind),
+    onSuccess: (result) => setNote({ text: result.message, failed: false }),
+    onError: (error) => setNote({ text: error instanceof Error ? error.message : "That didn't work.", failed: true }),
+  });
+  useEffect(() => {
+    if (!note) return;
+    const timer = setTimeout(() => setNote(null), 6000);
+    return () => clearTimeout(timer);
+  }, [note]);
+  const noItem = item ? undefined : "The server didn't say what is playing";
+  return (
+    <span className="relative inline-block">
+      <MenuButton label={`Actions for ${session.title}`} icon={<EllipsisVertical className="size-5" aria-hidden="true" />} bare>
+        {(close) => (
+          <div role="menu" aria-label={`Actions for ${session.title}`}>
+            <MenuAction icon={<History />} disabled={!item} hint={noItem} onSelect={() => { close(); onAction("itemHistory"); }}>Item history</MenuAction>
+            <MenuAction
+              icon={<UserRound />}
+              disabled={personID === undefined}
+              hint={personID === undefined ? "Stark hasn't recorded a play by this person yet" : undefined}
+              onSelect={() => { close(); navigate(`/history?person=${personID}&name=${encodeURIComponent(session.user)}`); }}
+            >
+              User history
+            </MenuAction>
+            <MenuAction icon={<ImagePlus />} disabled={!item || !online} hint={noItem} onSelect={() => { close(); onAction("artwork"); }}>Edit artwork</MenuAction>
+            <MenuAction icon={<Info />} disabled={!item || !online} hint={noItem} onSelect={() => { close(); onAction("media"); }}>Media details</MenuAction>
+            <MenuAction icon={<RefreshCw />} disabled={!item || !online || action.isPending} hint={noItem} onSelect={() => { close(); action.mutate("refresh"); }}>
+              Refresh metadata
+            </MenuAction>
+            {server.kind === "plex" && (
+              <MenuAction icon={<ScanSearch />} disabled={!item || !online || action.isPending} hint={noItem} onSelect={() => { close(); action.mutate("analyze"); }}>
+                Analyse
+              </MenuAction>
+            )}
+            {canStop && (
+              <MenuAction icon={<CircleStop />} danger onSelect={() => { close(); onAction("stop"); }}>
+                Stop playback{stopCapability?.available === false ? " (Plex Pass)" : ""}
+              </MenuAction>
+            )}
+          </div>
+        )}
+      </MenuButton>
+      {note && (
+        <span
+          role="status"
+          className={`absolute right-0 top-full z-10 mt-1 w-64 rounded-lg px-3 py-2 text-xs shadow ${
+            note.failed ? "bg-rose-50 text-rose-900 dark:bg-rose-950 dark:text-rose-200" : "bg-emerald-50 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200"
+          }`}
+        >
+          {note.text}
+        </span>
+      )}
+    </span>
+  );
+}
+
+/// Item history from a stream card: every play of what is playing, from Stark's own history.
+function ItemHistory({ session, servers, onClose }: { session: NowPlayingSession; servers: Map<string, ServerStatus>; onClose: () => void }) {
+  const detail = useQuery({
+    queryKey: ["history", "item", session.serverID, session.mediaID],
+    queryFn: () => api.historyForItem(session.serverID, session.mediaID!),
+    retry: false,
+  });
+  if (detail.data) return <HistoryDialog play={detail.data.play} servers={servers} onClose={onClose} />;
+  return (
+    <Sheet title="History details" onClose={onClose}>
+      <div className="p-4 text-sm">
+        {detail.isPending && <p className="text-slate-500">Loading…</p>}
+        {detail.error instanceof ApiError && detail.error.status === 404 ? (
+          <p className="text-slate-600 dark:text-slate-400">Stark hasn't recorded a play of {session.title} yet. This one appears once Stark records it.</p>
+        ) : (
+          <ErrorText error={detail.error} />
+        )}
+      </div>
+    </Sheet>
+  );
+}
+
 /// Everything Stark knows about one stream. Stays live while open.
-function SessionDetails({ session: reportedSession, server, onClose }: { session: NowPlayingSession; server?: ServerStatus; onClose: () => void }) {
+function SessionDetails({ session: reportedSession, server, start, onClose }: {
+  session: NowPlayingSession;
+  server?: ServerStatus;
+  /// Opens straight on Media details or the Stop panel, from the card's menu.
+  start?: "media" | "stop";
+  onClose: () => void;
+}) {
   const session = { ...reportedSession, positionSeconds: useLivePosition(reportedSession) };
   const closeRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -342,8 +457,8 @@ function SessionDetails({ session: reportedSession, server, onClose }: { session
 
   // Info, a cast member and their titles open on top of the stream; Back returns.
   type View = { kind: "media"; itemId: string } | { kind: "person"; member: CastMember };
-  const [stack, setStack] = useState<View[]>([]);
-  const [stopping, setStopping] = useState(false);
+  const [stack, setStack] = useState<View[]>(start === "media" && reportedSession.mediaID ? [{ kind: "media", itemId: reportedSession.mediaID }] : []);
+  const [stopping, setStopping] = useState(start === "stop");
   const [stopped, setStopped] = useState(false);
   const [messaging, setMessaging] = useState(false);
   const view = stack[stack.length - 1];
@@ -578,7 +693,7 @@ function ServerSessions({ server, sessions, problem, showName, onOpen }: {
   sessions: NowPlayingSession[];
   problem?: string;
   showName: boolean;
-  onOpen: (id: string) => void;
+  onOpen: (id: string, action?: CardAction) => void;
 }) {
   const totalBitrate = sessions.reduce((sum, session) => sum + (session.bitrateKbps ?? 0), 0);
   const transcodes = sessions.filter((session) => session.decision === "transcode").length;
@@ -603,9 +718,9 @@ function ServerSessions({ server, sessions, problem, showName, onOpen }: {
         <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-500/10 dark:text-amber-200">{problem}</p>
       )}
       {sessions.length > 0 && (
-        <div className="grid gap-3 md:grid-cols-2 2xl:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2 2xl:grid-cols-3">
           {sessions.map((session) => (
-            <SessionCard key={session.id} session={session} onOpen={() => onOpen(session.id)} />
+            <SessionCard key={session.id} session={session} server={server} onOpen={() => onOpen(session.id)} onAction={(action) => onOpen(session.id, action)} />
           ))}
         </div>
       )}
@@ -615,11 +730,12 @@ function ServerSessions({ server, sessions, problem, showName, onOpen }: {
 
 export function NowPlayingPage() {
   const servers = useServers();
-  const active = useActiveServer(servers.data?.servers);
+  const choice = useServerChoice(servers.data?.servers);
   const activity = useActivity();
-  const [showAll, setShowAll] = useState(false);
-  const [openID, setOpenID] = useState<string | null>(null);
-  const closeDetails = useCallback(() => setOpenID(null), []);
+  const [opened, setOpened] = useState<{ id: string; action?: CardAction } | null>(null);
+  const openID = opened?.id ?? null;
+  const open = useCallback((id: string, action?: CardAction) => setOpened({ id, action }), []);
+  const closeDetails = useCallback(() => setOpened(null), []);
   const byServer = new Map((activity.data?.servers ?? []).map((entry) => [entry.serverID, entry]));
   const list = servers.data?.servers ?? [];
 
@@ -634,48 +750,45 @@ export function NowPlayingPage() {
     );
   }
 
-  const shown = showAll ? list : active ? [active] : [];
+  const showAll = choice === "all";
+  const shown = showAll ? list : list.filter((server) => server.id === choice);
   const openSession = openID
     ? (activity.data?.servers ?? []).flatMap((entry) => entry.sessions).find((session) => session.id === openID)
     : undefined;
-  const others = list.filter((server) => server.id !== active?.id);
+  const others = list.filter((server) => server.id !== choice);
   const otherStreams = others.reduce((sum, server) => sum + (byServer.get(server.id)?.sessions.length ?? 0), 0);
 
   return (
     <div className="space-y-6">
-      <PageTitle
-        action={
-          list.length > 1 ? (
-            <div className="inline-flex rounded-lg border border-slate-300 p-0.5 text-sm dark:border-slate-700" role="group" aria-label="Servers shown">
-              {[false, true].map((all) => (
-                <button
-                  key={String(all)}
-                  onClick={() => setShowAll(all)}
-                  aria-pressed={showAll === all}
-                  className={`min-h-10 rounded-md px-3 font-medium ${
-                    showAll === all ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900" : "text-slate-600 dark:text-slate-400"
-                  }`}
-                >
-                  {all ? "All servers" : active?.name ?? "This server"}
-                </button>
-              ))}
-            </div>
-          ) : undefined
-        }
-      >
+      <PageTitle action={<ServerPicker allowAll />}>
         Now Playing
       </PageTitle>
       {shown.map((server) => {
         const entry = byServer.get(server.id);
-        return <ServerSessions key={server.id} server={server} sessions={entry?.sessions ?? []} problem={entry?.problem} showName={showAll} onOpen={setOpenID} />;
+        return <ServerSessions key={server.id} server={server} sessions={entry?.sessions ?? []} problem={entry?.problem} showName={showAll} onOpen={open} />;
       })}
       {!showAll && otherStreams > 0 && (
-        <button onClick={() => setShowAll(true)} className="min-h-11 text-sm font-medium text-sky-600 dark:text-sky-400">
+        <button onClick={() => setServerChoice("all")} className="min-h-11 text-sm font-medium text-sky-600 dark:text-sky-400">
           {otherStreams} more {otherStreams === 1 ? "stream" : "streams"} on your other servers
         </button>
       )}
       <p className="text-xs text-slate-500">Updates as streams start, pause, resume and stop. Tap a stream for its details.</p>
-      {openSession && <SessionDetails session={openSession} server={list.find((server) => server.id === openSession.serverID)} onClose={closeDetails} />}
+      {openSession && (opened?.action === undefined || opened.action === "media" || opened.action === "stop") && (
+        <SessionDetails session={openSession} server={list.find((server) => server.id === openSession.serverID)} start={opened?.action as "media" | "stop" | undefined} onClose={closeDetails} />
+      )}
+      {openSession && opened?.action === "itemHistory" && openSession.mediaID && (
+        <ItemHistory session={openSession} servers={new Map(list.map((server) => [server.id, server]))} onClose={closeDetails} />
+      )}
+      {openSession && opened?.action === "artwork" && openSession.mediaID && (
+        <ArtworkSheet
+          serverId={openSession.serverID}
+          itemId={openSession.mediaID}
+          title={openSession.title}
+          showTitle={openSession.mediaType === "episode" ? openSession.facts?.seriesTitle ?? openSession.subtitle?.split(" · ")[0] : undefined}
+          episode={openSession.mediaType === "episode"}
+          onClose={closeDetails}
+        />
+      )}
     </div>
   );
 }

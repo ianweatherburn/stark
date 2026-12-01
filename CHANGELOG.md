@@ -9,6 +9,35 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-01
+
+### Added
+
+- Sort on Users (the arrows at the top right): Most watch time, Most plays (Movies and TV
+  together), Last watched or Alphabetical. Stark remembers the choice.
+- A "…" menu on each Now Playing card, like Plex Dash: Item history, User history, Edit artwork,
+  Media details, Refresh metadata, Analyse (Plex) and Stop playback.
+- Edit artwork: the posters and backgrounds Plex or Silo offers for a title, with the one in use
+  marked, and an upload of your own JPEG, PNG or WebP image (up to 10 MB). Nothing changes until
+  you press "Use this poster". For an episode you choose the show's artwork or the episode's.
+- History can show one person's plays (User history on a Now Playing card), with a chip to go
+  back to everyone.
+
+### Changed
+
+- One Server control, the same on every page and always at the top right, replaces the server
+  drop-down in the top bar, the "This server | All servers" toggle on Now Playing, the
+  "All | Silo | Plex" buttons on Stats, and the server choices in the History and Users menus.
+  Now Playing, History, Users, Stats and Events offer All servers; Library, Server health, Logs
+  and Manage users show one server at a time. Stark remembers one choice for every page.
+- The top bar now shows every server's health and connection; tap it to open Servers.
+- Stats picks servers by name instead of by type, so two Plex servers can be told apart.
+- Servers no longer has "Make active", as each page picks its server itself.
+
+### Fixed
+
+- Now Playing cards no longer run past the right edge of a phone screen.
+
 ## [0.5.0] - 2026-12-01
 
 ### Added

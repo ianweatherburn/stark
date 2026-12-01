@@ -14,11 +14,11 @@ import {
   type ServerStatus,
   type SiloRestrictions,
 } from "../lib/api";
-import { setActiveServer, useActiveServer, useServers } from "../lib/hooks";
+import { useActiveServer, useServers } from "../lib/hooks";
+import { ServerPicker } from "../components/ServerPicker";
 import { Button, Card, ErrorText, Field, PageTitle, Toggle } from "../components/Form";
 import { KindMark } from "../components/ServerBits";
 import { Sheet, iconButton } from "../components/Sheet";
-import { Segmented } from "./WatchStats";
 
 // Manage Users: who each server is shared with, their libraries and restrictions, and invitations.
 // Reads Plex (through plex.tv) or Silo only while this page is open.
@@ -40,22 +40,20 @@ export function ManageUsersPage() {
         <div className="min-w-0 flex-1">
           <PageTitle
             action={
-              active && query.data ? (
-                <button onClick={() => setInviting(true)} className={`${iconButton} border border-slate-300 dark:border-slate-700`} aria-label="Invite friend" title="Invite friend">
-                  <Plus className="size-5" aria-hidden="true" />
-                </button>
-              ) : undefined
+              <div className="flex items-center gap-2">
+                <ServerPicker allowAll={false} servers={list} />
+                {active && query.data && (
+                  <button onClick={() => setInviting(true)} className={`${iconButton} border border-slate-300 dark:border-slate-700`} aria-label="Invite friend" title="Invite friend">
+                    <Plus className="size-5" aria-hidden="true" />
+                  </button>
+                )}
+              </div>
             }
           >
             Manage users
           </PageTitle>
         </div>
       </div>
-      {list.length > 1 && active && (
-        <div className="-mt-3 overflow-x-auto">
-          <Segmented label="Server" value={active.id} onChange={(id) => setActiveServer(id)} options={list.map((s) => ({ value: s.id, label: s.name }))} />
-        </div>
-      )}
       {servers.isSuccess && list.length === 0 && (
         <Card><p className="text-sm">Add a Plex or Silo server first. <Link to="/servers" className="font-medium text-sky-600 dark:text-sky-400">Servers</Link></p></Card>
       )}
