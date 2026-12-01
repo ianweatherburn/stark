@@ -300,6 +300,8 @@ Stark is built to stay out of your servers' way:
     at a time, the next 100 only as you scroll near the end. Filter lists are read when you open
     Filter, and a filter's values when you pick it. Refresh reads the first page again. Nothing
     is read while you aren't on these pages.
+  - **Silo's catalog** (browsing, Media Details, posters) needs a household profile, so Stark asks
+    Silo for the account's profiles once while it runs and remembers the primary one.
   - **Statistics** (resolutions) asks the server nothing: the counts come from the daily library
     count above, which now also notes each title's resolution.
 - **Resource alerts** (high CPU, high memory, nearly full Silo disk) are the one exception: while

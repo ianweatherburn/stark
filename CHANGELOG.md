@@ -48,10 +48,13 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
 - Attach posters (Settings > Notifications > Apprise, off by default): Apprise messages about a
   movie or show carry its poster. Stark fetches the poster from your server and uploads the image
   to Apprise, so Apprise never needs access to Plex or Silo.
-- Insights > Library shows the total space used by the libraries shown.
+- Insights > Library shows the total space used by the libraries shown. The refresh button at the
+  top right counts every library again now (it was the Count now button at the bottom).
 - Hide on each person in Users (the eye at the top right of their card). Hidden people leave the
   list and its totals until you tap the hidden count to show them. Their plays still count in
   watch statistics and History, and nothing changes on Plex or Silo.
+- Now Playing details show Silo's subtitle below Audio (format, forced, SDH, external file,
+  language, and whether it is burned in). Plex already showed its subtitle there.
 - Library browsing: the "…" on each library in Insights > Library now opens Library, Collections
   or Statistics, above Scan library files and the other library actions.
   - Library lists every movie or show A to Z, with the letter you're scrolling through (# for
@@ -97,6 +100,12 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
   finds a Silo title's poster in Silo's admin catalog, which its admin key can read, and remembers
   each one (or that there is none) for 30 minutes so a long list doesn't ask Silo again.
 - The Statistics donut was clipped at its edges.
+- Browsing a Silo library failed with HTTP 422. Silo's catalog acts for a household profile, so
+  Stark now names the account's primary profile (looked up once per server while Stark runs).
+  Silo's Media Details and posters use the same fix. When Silo refuses a request and says why,
+  Stark now shows Silo's reason instead of only the status code.
+- An Apprise message with a poster that Apprise refuses (HTTP 400) is sent again without the
+  poster, so the alert still arrives, and the log records Apprise's reason.
 - Library scan finished alerts no longer end with the last folder Plex looked at (such as
   "Godzilla (1998) {tmdb-929}"), which read as if only that title had been scanned.
 

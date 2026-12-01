@@ -49,6 +49,18 @@ struct SiloPlaybackSession: Decodable {
     var source_bitrate_kbps: Int?
     var transcode_hw_accel: String?
     var poster_url: String?
+    /// The subtitle the session delivers; nil when none (or Silo didn't record it).
+    var subtitle: Subtitle?
+
+    struct Subtitle: Decodable {
+        var codec: String?
+        var delivery: String?
+        var format: String?
+        var language: String?
+        var forced: Bool?
+        var hearing_impaired: Bool?
+        var source: String?
+    }
     var started_at: String?
 }
 
@@ -123,6 +135,7 @@ extension SiloClient {
             container: item.source_container.map {
                 .init(source: $0.uppercased(), output: item.output_container?.uppercased(), transcoding: item.output_container != nil && item.output_container != $0)
             },
+            subtitles: item.subtitle.map(Self.subtitleTrack),
             bitrateKbps: item.stream_bitrate_kbps ?? item.source_bitrate_kbps,
             location: item.stream_location == "local" ? "lan" : (item.stream_location == "remote" ? "wan" : nil),
             hardwareTranscode: videoTranscoding ? (item.transcode_hw_accel.map { !$0.isEmpty && $0 != "none" }) : nil,
@@ -142,6 +155,31 @@ extension SiloClient {
                 transcodeReasons: item.adaptation_reasons.map { $0.map(Self.reasonLabel) }.flatMap { $0.isEmpty ? nil : $0 }
             )
         )
+    }
+
+    /// A Silo subtitle as Now Playing shows it: "SRT (forced, external)", with "Burned in" or the
+    /// format it's converted to when that differs.
+    static func subtitleTrack(_ subtitle: SiloPlaybackSession.Subtitle) -> NowPlayingSession.Track {
+        let codec = subtitleFormat(subtitle.codec)
+        let notes = [subtitle.forced == true ? "forced" : nil, subtitle.hearing_impaired == true ? "SDH" : nil,
+                     subtitle.source == "external" ? "external file" : subtitle.source == "downloaded" ? "downloaded" : nil].compactMap { $0 }
+        let source = [codec ?? "Subtitles", notes.isEmpty ? nil : "(\(notes.joined(separator: ", ")))"].compactMap { $0 }.joined(separator: " ")
+        let burned = subtitle.delivery == "burn_in"
+        let converted = subtitleFormat(subtitle.format).flatMap { $0 == codec ? nil : $0 }
+        return .init(source: source, output: burned ? "Burned in" : converted, transcoding: burned, language: subtitle.language)
+    }
+
+    static func subtitleFormat(_ codec: String?) -> String? {
+        guard let codec = codec?.lowercased(), !codec.isEmpty else { return nil }
+        switch codec {
+        case "subrip", "srt": return "SRT"
+        case "ass", "ssa": return codec.uppercased()
+        case "webvtt", "vtt": return "WebVTT"
+        case "hdmv_pgs_subtitle", "pgs", "pgssub": return "PGS"
+        case "dvd_subtitle", "dvdsub", "vobsub": return "VobSub"
+        case "mov_text", "tx3g": return "TX3G"
+        default: return codec.uppercased()
+        }
     }
 
     /// Silo's adaptation reason codes, such as `video_codec_unsupported`, in words. Silo

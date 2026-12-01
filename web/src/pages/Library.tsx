@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowDown, ArrowLeft, ArrowUp, Eye, EyeOff, MoreHorizontal, Search, SlidersHorizontal, X } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowUp, Eye, EyeOff, MoreHorizontal, RefreshCw, Search, SlidersHorizontal, X } from "lucide-react";
 import {
   api,
   type AddedItem,
@@ -15,7 +15,7 @@ import {
   type ServerStatus,
 } from "../lib/api";
 import { useActiveServer, useServers } from "../lib/hooks";
-import { Button, ErrorText, PageTitle } from "../components/Form";
+import { ErrorText, PageTitle } from "../components/Form";
 import { MediaDetailsView, PersonView } from "../components/MediaPanels";
 import { KindMark } from "../components/ServerBits";
 import { Poster, Segmented } from "./WatchStats";
@@ -104,6 +104,17 @@ export function LibrariesView({ server }: { server: ServerStatus }) {
         >
           <SlidersHorizontal className="size-4" aria-hidden="true" /> Order and hide
         </Link>
+        {/* Counts every library again now (titles, sizes, resolutions), instead of waiting for 4 AM. */}
+        <button
+          type="button"
+          onClick={() => count.mutate()}
+          disabled={count.isPending || query.data?.counting}
+          aria-label={query.data?.counting ? "Counting libraries" : "Count libraries now"}
+          title={query.data?.counting ? "Counting libraries…" : "Count libraries now"}
+          className="ml-auto inline-flex size-11 items-center justify-center rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50 disabled:opacity-60 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+        >
+          <RefreshCw className={`size-4 ${count.isPending || query.data?.counting ? "animate-spin" : ""}`} aria-hidden="true" />
+        </button>
       </div>
       <ErrorText error={query.error ?? count.error} />
       {query.isPending && <p className="text-sm text-slate-500">Reading {server.name}'s libraries…</p>}
@@ -130,13 +141,10 @@ export function LibrariesView({ server }: { server: ServerStatus }) {
             {query.data.counting
               ? `Counting ${server.name}'s libraries. This reads every title once, so it can take a few minutes.`
               : query.data.countedAt
-                ? `Counts and sizes from ${new Date(query.data.countedAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}. Stark counts again each day from 4 AM.`
+                ? `Counts and sizes from ${new Date(query.data.countedAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}. Stark counts again each day from 4 AM, or now with the refresh button at the top.`
                 : "Not counted yet."}
             {hiddenCount > 0 && ` ${plural(hiddenCount, "library", "libraries")} hidden.`}
           </ServerNote>
-          {!query.data.counting && (
-            <Button variant="secondary" onClick={() => count.mutate()} disabled={count.isPending}>Count now</Button>
-          )}
         </div>
       )}
     </div>

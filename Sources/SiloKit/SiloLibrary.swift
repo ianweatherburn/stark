@@ -146,9 +146,33 @@ extension SiloClient {
     func get<T: Decodable>(_ path: String, query: [(String, String)] = [], as type: T.Type) async throws -> T {
         var components = URLComponents(url: baseURL.appending(path: path), resolvingAgainstBaseURL: false)!
         if !query.isEmpty { components.queryItems = query.map { URLQueryItem(name: $0.0, value: $0.1) } }
-        let response = try await transport.send(HTTPRequestData(url: components.url!, headers: authHeaders(), timeout: .seconds(8)))
-        try ServerClientError.check(response)
+        var headers = authHeaders()
+        // Silo's viewer catalog acts for a household profile and refuses (422) without one.
+        if path.hasPrefix("api/v2/catalog"), let profile = try await profileID() {
+            headers.append(("X-Profile-Id", profile))
+        }
+        let response = try await transport.send(HTTPRequestData(url: components.url!, headers: headers, timeout: .seconds(8)))
+        try ServerClientError.checkExplained(response)
         return try JSONDecoder().decodeBody(T.self, from: response)
+    }
+
+    /// The account's primary household profile, asked once per server and key and remembered
+    /// while Stark runs. Nil when Silo lists no profiles.
+    func profileID() async throws -> String? {
+        let cacheKey = "\(baseURL.absoluteString)|\(apiKey?.suffix(8) ?? "")"
+        if let known = await SiloProfiles.shared.id(for: cacheKey) { return known }
+        var components = URLComponents(url: baseURL.appending(path: "api/v2/profiles"), resolvingAgainstBaseURL: false)!
+        components.queryItems = nil
+        let response = try await transport.send(HTTPRequestData(url: components.url!, headers: authHeaders(), timeout: .seconds(8)))
+        try ServerClientError.checkExplained(response)
+        let list = try JSONDecoder().decodeBody(SiloProfileList.self, from: response)
+        guard let id = Self.primaryProfile(list) else { return nil }
+        await SiloProfiles.shared.store(id, for: cacheKey)
+        return id
+    }
+
+    static func primaryProfile(_ list: SiloProfileList) -> String? {
+        (list.items.first { $0.is_primary == true } ?? list.items.first)?.id
     }
 
     /// Ids such as `movie:heat-1995` or a UUID. Nothing that changes the path.
@@ -237,4 +261,21 @@ extension SiloClient {
         if pixelFormat.contains("444") { return "4:4:4" }
         return nil
     }
+}
+
+/// `GET /api/v2/profiles`: the household profiles on the key's account.
+struct SiloProfileList: Decodable {
+    struct Profile: Decodable {
+        var id: String
+        var is_primary: Bool?
+    }
+    var items: [Profile]
+}
+
+/// Primary profile ids by server and key, so the viewer catalog costs one extra request per run.
+actor SiloProfiles {
+    static let shared = SiloProfiles()
+    private var ids: [String: String] = [:]
+    func id(for key: String) -> String? { ids[key] }
+    func store(_ id: String, for key: String) { ids[key] = id }
 }

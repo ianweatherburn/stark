@@ -33,4 +33,16 @@ import StarkCore
         let foreign = #"{"items":[{"content_id":"m1","poster_url":"https://elsewhere.example/p.jpg"}]}"#
         #expect(SiloClient.posterImage(try JSONDecoder().decode(SiloAdminItems.self, from: Data(foreign.utf8))) == nil)
     }
+
+    @Test func primaryProfileForTheViewerCatalog() throws {
+        let list = try JSONDecoder().decode(SiloProfileList.self, from: Data(#"{"items":[{"id":"7","is_primary":false},{"id":"3","is_primary":true}]}"#.utf8))
+        #expect(SiloClient.primaryProfile(list) == "3")
+        let none = try JSONDecoder().decode(SiloProfileList.self, from: Data(#"{"items":[]}"#.utf8))
+        #expect(SiloClient.primaryProfile(none) == nil)
+    }
+
+    @Test func refusalsCarrySilosReason() {
+        let response = HTTPResponseData(status: 422, headers: [], body: Data(#"{"title":"Unprocessable Entity","detail":"X-Profile-Id is required"}"#.utf8))
+        #expect(throws: ServerClientError.refused(422, "X-Profile-Id is required")) { try ServerClientError.checkExplained(response) }
+    }
 }

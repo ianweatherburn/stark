@@ -460,7 +460,7 @@ export function LibraryStatsPage() {
         <p className="text-sm text-slate-500">
           {libraries.data?.counting
             ? "Stark is counting this library now. The chart appears when it's done."
-            : "Stark hasn't counted resolutions for this library yet. They're worked out with the daily count from 4 AM, or press Count now on "}
+            : "Stark hasn't counted resolutions for this library yet. They're worked out with the daily count from 4 AM, or press the refresh button at the top of "}
           {!libraries.data?.counting && <Link to="/insights?tab=library" className="font-medium text-sky-700 dark:text-sky-300">Insights, Library</Link>}
           {!libraries.data?.counting && "."}
         </p>

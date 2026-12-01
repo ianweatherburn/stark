@@ -47,4 +47,16 @@ import StarkCore
     func imagePaths(path: String, allowed: Bool) {
         #expect(SiloClient.isImagePath(path) == allowed)
     }
+
+    @Test func subtitlesInWords() throws {
+        let burned = SiloClient.subtitleTrack(.init(codec: "hdmv_pgs_subtitle", delivery: "burn_in", format: nil, language: "en", forced: true, hearing_impaired: nil, source: "embedded"))
+        #expect(burned.source == "PGS (forced)")
+        #expect(burned.output == "Burned in")
+        #expect(burned.transcoding)
+        #expect(burned.language == "en")
+        let sidecar = SiloClient.subtitleTrack(.init(codec: "subrip", delivery: "sidecar", format: "webvtt", language: nil, forced: nil, hearing_impaired: true, source: "external"))
+        #expect(sidecar.source == "SRT (SDH, external file)")
+        #expect(sidecar.output == "WebVTT")
+        #expect(!sidecar.transcoding)
+    }
 }
