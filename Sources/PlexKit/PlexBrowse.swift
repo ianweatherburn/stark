@@ -71,21 +71,49 @@ extension PlexMediaServerClient {
         guard Self.isNumeric(section) else { throw ServerClientError.notFound }
         let directories = try await get("library/sections/\(section)/filters", query: [("type", shows ? "2" : "1")], as: PlexDirectoryEnvelope.self)
             .MediaContainer.Directory ?? []
-        return directories.compactMap { directory in
+        return Self.withResolution(directories.compactMap { directory in
             guard let filter = directory.filter, Self.isSafeFilter(filter), let title = directory.title else { return nil }
             return BrowseFilter(key: filter, title: title, kind: directory.filterType == "boolean" ? "boolean" : "list")
-        }
+        }, shows: shows)
     }
+
+    /// Plex doesn't always list Resolution among a library's filters, though `/all` takes it. Movies
+    /// filter on their own resolution; shows on their episodes' (`episode.resolution`), so a show
+    /// matches when any of its episodes does.
+    static func withResolution(_ filters: [BrowseFilter], shows: Bool) -> [BrowseFilter] {
+        let key = shows ? "episode.resolution" : "resolution"
+        guard !filters.contains(where: { $0.key == key || $0.key == "resolution" }) else { return filters }
+        var filters = filters
+        let title = shows ? "Episode resolution" : "Resolution"
+        // In its place by title, as Plex lists the others.
+        let at = filters.firstIndex { $0.title.lowercased() > title.lowercased() } ?? filters.endIndex
+        filters.insert(BrowseFilter(key: key, title: title, kind: "list"), at: at)
+        return filters
+    }
+
+    /// Plex's resolution values, used when the library doesn't list its own.
+    static let resolutionValues = [("4k", "4K"), ("1080", "1080p"), ("720", "720p"), ("576", "576p"), ("480", "480p"), ("sd", "SD")]
+        .map { BrowseFilterValue(value: $0.0, title: $0.1) }
 
     /// The values of one filter, such as every genre or actor in the library.
     public func browseFilterValues(section: String, shows: Bool, filter: String) async throws -> [BrowseFilterValue] {
         guard Self.isNumeric(section), Self.isSafeFilter(filter) else { throw ServerClientError.notFound }
-        let directories = try await get("library/sections/\(section)/\(filter)", query: [("type", shows ? "2" : "1")], as: PlexDirectoryEnvelope.self,
-                                        timeout: .seconds(30)).MediaContainer.Directory ?? []
-        return directories.compactMap { directory in
+        // "episode.resolution" lists the episodes' values (type 4).
+        let episodeField = filter.hasPrefix("episode.")
+        let field = episodeField ? String(filter.dropFirst("episode.".count)) : filter
+        let resolution = field == "resolution"
+        let directories: [PlexDirectoryEnvelope.Container.Directory]
+        do {
+            directories = try await get("library/sections/\(section)/\(field)", query: [("type", episodeField ? "4" : shows ? "2" : "1")],
+                                        as: PlexDirectoryEnvelope.self, timeout: .seconds(30)).MediaContainer.Directory ?? []
+        } catch where resolution {
+            return Self.resolutionValues
+        }
+        let values = directories.compactMap { directory -> BrowseFilterValue? in
             guard let value = directory.key.map(Self.lastPathPart), Self.isSafeValue(value), let title = directory.title else { return nil }
             return BrowseFilterValue(value: value, title: title)
         }
+        return values.isEmpty && resolution ? Self.resolutionValues : values
     }
 
     /// A library's collections.
@@ -112,7 +140,8 @@ extension PlexMediaServerClient {
 
     static func isNumeric(_ value: String) -> Bool { !value.isEmpty && value.count <= 20 && value.allSatisfy(\.isNumber) }
     static func isSafeFilter(_ value: String) -> Bool {
-        !value.isEmpty && value.count <= 40 && value.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber) }
+        !value.isEmpty && value.count <= 40 && !value.hasPrefix(".") && !value.hasSuffix(".") && !value.contains("..")
+            && value.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == ".") }
     }
     static func isSafeValue(_ value: String) -> Bool {
         !value.isEmpty && value.count <= 200 && value.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || "-_.: ".contains($0)) }

@@ -763,8 +763,10 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
     }
     throw new ApiError(response.status, message);
   }
-  if (response.status === 204) return undefined as T;
-  return (await response.json()) as T;
+  // 202 and 204 replies (Count now, for one) carry no body; Safari's JSON error for an empty body
+  // reads "The string did not match the expected pattern".
+  const text = await response.text();
+  return (text ? JSON.parse(text) : undefined) as T;
 }
 
 export const api = {

@@ -52,18 +52,22 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
 - Hide on each person in Users (the eye at the top right of their card). Hidden people leave the
   list and its totals until you tap the hidden count to show them. Their plays still count in
   watch statistics and History, and nothing changes on Plex or Silo.
-- Library browsing: tap a library in Insights > Library for Library, Collections or Statistics.
+- Library browsing: the "…" on each library in Insights > Library now opens Library, Collections
+  or Statistics, above Scan library files and the other library actions.
   - Library lists every movie or show A to Z, with the letter you're scrolling through (# for
     titles that start with a number), Filter and Refresh at the top right. Tap a movie for its
     details, or a show for its seasons, then episodes, then an episode's details.
   - Filter offers every filter Plex has for the library (Actor, Director, Genre, Country, Year,
-    Decade, Resolution, Audio language and more), each with its list of values, plus yes/no filters such as
-    Unwatched. Silo offers Genre, Decade and Content rating, the filters its API documents.
+    Decade, Resolution, Audio language and more), each with its list of values, plus yes/no
+    filters such as Unwatched. Resolution is always offered on Plex, even when Plex doesn't list it: movies by their
+    own resolution, shows by their episodes' (Episode resolution), to find low-resolution titles.
+    Silo offers Genre, Decade and Content rating, the filters its API documents.
   - Collections lists the library's collections with poster, name and item count; tap one for its
     titles.
   - Statistics shows a donut of the library's video resolutions (4K, 1080p, 720p, SD and so on),
     with counts and percentages.
 
+### Changed
 
 - Plays imported from Plex's own history count as the full length of what was watched, in Stats
   and Users, because Plex keeps no watch time. Stark looks each title's length up once, a few
@@ -84,6 +88,13 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
 - Settings lists Account above System.
 - The "When users are active" heatmap uses GitHub's contribution greens, in four steps up to the
   busiest hour, with GitHub's dark-theme greens in dark mode.
+
+### Fixed
+
+- Count now in Insights > Library showed "The string did not match the expected pattern" in Safari,
+  though the count still ran. Requests the server answers with no body no longer show an error.
+- Library scan finished alerts no longer end with the last folder Plex looked at (such as
+  "Godzilla (1998) {tmdb-929}"), which read as if only that title had been scanned.
 
 ## [0.4.0] - 2026-11-30
 

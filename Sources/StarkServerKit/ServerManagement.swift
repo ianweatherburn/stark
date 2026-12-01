@@ -193,7 +193,8 @@ actor MaintenanceCenter {
         if failed == true {
             body = "\(title) \(result == "cancelled" ? "was cancelled" : "failed") on \(name ?? "the server")."
             if let detail, !detail.isEmpty { body += " \(detail)" }
-        } else if let detail, !detail.isEmpty {
+        } else if !library, let detail, !detail.isEmpty {
+            // A finished scan's detail is only the last folder Plex looked at, not what changed.
             body += " \(detail)"
         }
         await alerts.raise(StarkAlert(

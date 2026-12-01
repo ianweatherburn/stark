@@ -151,38 +151,66 @@ const libraryActions: { id: LibraryAction; label: string; confirm: string; plexO
   { id: "cancel", label: "Stop scan", confirm: "Stop {library}'s scan or refresh?" },
 ];
 
-/// Scan, refresh and clean up one library, from the "…" on its card.
-function LibraryMenu({ server, library, onMessage }: { server: ServerStatus; library: LibraryCard; onMessage: (text: string, failed?: boolean) => void }) {
-  const [open, setOpen] = useState(false);
+/// The "…" on a library's card: open its titles, collections or statistics, or scan, refresh and
+/// clean it up.
+function LibraryMenu({
+  server,
+  library,
+  open,
+  onOpenChange,
+  onMessage,
+}: {
+  server: ServerStatus;
+  library: LibraryCard;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onMessage: (text: string, failed?: boolean) => void;
+}) {
   const run = useMutation({
     mutationFn: (action: LibraryAction) => api.libraryAction(server.id, library.id, action),
     onSuccess: (result) => onMessage(result.message),
     onError: (error) => onMessage(error instanceof Error ? error.message : String(error), true),
   });
+  const [path, query] = libraryHref(server.id, library).split("?");
+  const views = [
+    { to: `${path}?${query}`, label: "Library" },
+    { to: `${path}/collections?${query}`, label: "Collections" },
+    { to: `${path}/stats?${query}`, label: "Statistics" },
+  ];
+  const item = "flex min-h-11 w-full items-center px-4 text-left text-sm hover:bg-slate-100 dark:hover:bg-slate-800";
   return (
     <div className="relative -mr-2 -mt-2 shrink-0">
       <button
         className="inline-flex size-10 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
         aria-label={`Actions for ${library.name}`}
+        aria-haspopup="menu"
         aria-expanded={open}
-        onClick={() => setOpen(!open)}
+        onClick={() => onOpenChange(!open)}
       >
         <MoreHorizontal className="size-5" aria-hidden="true" />
       </button>
       {open && (
         <>
-          <div className="fixed inset-0 z-10" onClick={() => setOpen(false)} aria-hidden="true" />
+          <div className="fixed inset-0 z-10" onClick={() => onOpenChange(false)} aria-hidden="true" />
           <ul role="menu" className="absolute right-0 z-20 mt-1 w-56 overflow-hidden rounded-lg border border-slate-200 bg-white py-1 shadow-lg dark:border-slate-700 dark:bg-slate-900">
+            {views.map((view) => (
+              <li key={view.label} role="none">
+                <Link role="menuitem" to={view.to} className={`${item} font-medium`}>
+                  {view.label}
+                </Link>
+              </li>
+            ))}
+            <li role="separator" className="my-1 border-t border-slate-200 dark:border-slate-700" />
             {libraryActions
               .filter((action) => !action.plexOnly || server.kind === "plex")
               .map((action) => (
                 <li key={action.id} role="none">
                   <button
                     role="menuitem"
-                    className={`block min-h-11 w-full px-4 text-left text-sm hover:bg-slate-100 dark:hover:bg-slate-800 ${action.id === "emptyTrash" ? "text-rose-700 dark:text-rose-300" : ""}`}
+                    className={`${item} ${action.id === "emptyTrash" ? "text-rose-700 dark:text-rose-300" : ""}`}
                     disabled={run.isPending}
                     onClick={() => {
-                      setOpen(false);
+                      onOpenChange(false);
                       if (window.confirm(action.confirm.replace("{library}", library.name))) run.mutate(action.id);
                     }}
                   >
@@ -201,54 +229,21 @@ function LibraryTile({ server, library, counting }: { server: ServerStatus; libr
   const [failed, setFailed] = useState(false);
   const [message, setMessage] = useState<{ text: string; failed?: boolean }>();
   const counts = libraryCounts(library);
-  const [choosing, setChoosing] = useState(false);
-  const base = libraryHref(server.id, library);
+  const [menuOpen, setMenuOpen] = useState(false);
   return (
-    <article className={`relative isolate rounded-xl border border-slate-200 bg-white p-4 shadow-sm hover:border-sky-400 dark:border-slate-800 dark:bg-slate-900 dark:hover:border-sky-500 ${choosing ? "z-20" : ""}`}>
+    // Raised while its menu is open, so the menu isn't covered by the next card.
+    <article className={`relative isolate rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900 ${menuOpen ? "z-20" : ""}`}>
       {library.backdrop && !failed && (
         <div className="absolute inset-0 -z-10 overflow-hidden rounded-xl" aria-hidden="true">
           <img src={library.backdrop} alt="" loading="lazy" onError={() => setFailed(true)} className="size-full object-cover opacity-15 dark:opacity-20" />
         </div>
       )}
-      {/* The whole card opens Library, Collections or Statistics; the "…" menu sits above it. */}
-      <button
-        className="absolute inset-0 rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
-        aria-label={`Open ${library.name}`}
-        aria-expanded={choosing}
-        onClick={() => setChoosing(!choosing)}
-      />
-      {choosing && (
-        <>
-          <div className="fixed inset-0 z-10" onClick={() => setChoosing(false)} aria-hidden="true" />
-          <nav
-            aria-label={library.name}
-            className="absolute left-1/2 top-12 z-20 w-56 -translate-x-1/2 rounded-2xl border border-slate-200 bg-white/95 p-2 shadow-xl backdrop-blur dark:border-slate-700 dark:bg-slate-800/95"
-          >
-            <p className="px-2 pb-1 pt-1 text-center text-sm font-semibold">{library.name}</p>
-            {[
-              { to: base, label: "Library" },
-              { to: `${base.split("?")[0]}/collections?${base.split("?")[1]}`, label: "Collections" },
-              { to: `${base.split("?")[0]}/stats?${base.split("?")[1]}`, label: "Statistics" },
-            ].map((choice) => (
-              <Link
-                key={choice.label}
-                to={choice.to}
-                className="mt-1 flex min-h-11 items-center justify-center rounded-xl bg-slate-100 text-base font-medium hover:bg-slate-200 dark:bg-slate-700/60 dark:hover:bg-slate-700"
-              >
-                {choice.label}
-              </Link>
-            ))}
-          </nav>
-        </>
-      )}
-      <div className="pointer-events-none relative flex items-start gap-2">
+      <div className="flex items-start gap-2">
         <h3 className="min-w-0 flex-1 text-base font-semibold">{library.name}</h3>
-        <span className="pointer-events-auto">
-        <LibraryMenu server={server} library={library} onMessage={(text, failed) => setMessage({ text, failed })} />
-        </span>
+        <LibraryMenu server={server} library={library} open={menuOpen} onOpenChange={setMenuOpen} onMessage={(text, failed) => setMessage({ text, failed })} />
       </div>
-      <p className="pointer-events-none relative mt-1 text-sm text-slate-700 dark:text-slate-300">{counts ?? (counting ? "Counting…" : "Not counted yet")}</p>
-      <dl className="pointer-events-none relative mt-3 flex flex-wrap gap-x-5 gap-y-1 text-sm">
+      <p className="mt-1 text-sm text-slate-700 dark:text-slate-300">{counts ?? (counting ? "Counting…" : "Not counted yet")}</p>
+      <dl className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-sm">
         <div>
           <dt className="text-xs text-slate-500">Size</dt>
           <dd className="font-medium tabular-nums">{formatBytes(library.sizeBytes) ?? "–"}</dd>

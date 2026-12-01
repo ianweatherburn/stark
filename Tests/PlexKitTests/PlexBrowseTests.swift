@@ -26,7 +26,21 @@ import StarkCore
         #expect(PlexMediaServerClient.lastPathPart("4k") == "4k")
         #expect(PlexMediaServerClient.isSafeFilter("audioLanguage"))
         #expect(!PlexMediaServerClient.isSafeFilter("../x"))
+        #expect(PlexMediaServerClient.isSafeFilter("episode.resolution"))
+        #expect(!PlexMediaServerClient.isSafeFilter(".resolution"))
+        #expect(!PlexMediaServerClient.isSafeFilter("a..b"))
         #expect(!PlexMediaServerClient.isSafeValue("a&b=c"))
+    }
+
+    @Test func resolutionFilterIsAddedWhenMissing() {
+        let listed = [BrowseFilter(key: "genre", title: "Genre", kind: "list"), BrowseFilter(key: "unwatched", title: "Unwatched", kind: "boolean")]
+        let movies = PlexMediaServerClient.withResolution(listed, shows: false)
+        #expect(movies.map(\.key) == ["genre", "resolution", "unwatched"])
+        let shows = PlexMediaServerClient.withResolution(listed, shows: true)
+        #expect(shows.map(\.key) == ["episode.resolution", "genre", "unwatched"])
+        #expect(shows[0].title == "Episode resolution")
+        let already = listed + [BrowseFilter(key: "resolution", title: "Resolution", kind: "list")]
+        #expect(PlexMediaServerClient.withResolution(already, shows: false) == already)
     }
 
     @Test func resolutionLabels() {
