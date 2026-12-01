@@ -29,8 +29,21 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
 - An alias for each person, set from their watch stats or the people list. Stark shows the alias
   everywhere, including Now Playing, History, Users, Manage users and alerts, with the account
   name beside it where it helps.
-- Alerts > Scans and tasks: a task or scan finished, and a task failed. Both are off until you
-  switch them on.
+- Settings > Notifications > Scans and tasks: a task or scan finished, and a task failed. Both
+  are off until you switch them on.
+- Features > Libraries shows the total space used by the libraries shown.
+- Hide on each person in Users (the eye at the top right of their card). Hidden people leave the
+  list and its totals until you tap the hidden count to show them. Their plays still count in
+  watch statistics and History, and nothing changes on Plex or Silo.
+
+### Changed
+
+- Each server card on the Servers page opens and closes from the arrow at its top right. Closed,
+  it shows only the name, version and Online line (and any warning). Stark remembers it per server
+  in this browser, and a closed card stops its Activity, Tasks and Devices tabs asking the server.
+- "What Stark can do here" on each server card opens and closes, and starts closed.
+- Settings > Notifications now holds the alerts, Apprise and Plex webhook settings itself, instead
+  of a button to a separate Alerts page. Old links to the Alerts page open it there.
 
 ## [0.4.0] - 2026-11-30
 

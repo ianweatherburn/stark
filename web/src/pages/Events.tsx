@@ -76,7 +76,7 @@ export function EventsPanel() {
             <BellOff className="size-5 shrink-0 text-slate-400" aria-hidden="true" />
             <p className="text-sm text-slate-600 dark:text-slate-400">
               No events yet. Alerts appear here only when you turn on "Events" for them under{" "}
-              <Link to="/alerts" className="font-medium text-sky-600 dark:text-sky-400">Alerts</Link>.
+              <Link to="/alerts" className="font-medium text-sky-600 dark:text-sky-400">Settings, Notifications</Link>.
             </p>
           </div>
         </Card>

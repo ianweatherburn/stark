@@ -28,6 +28,8 @@ struct RenamePersonRequest: Decodable {
     var name: String?
     /// Sets the alias; an empty alias clears it.
     var alias: String?
+    /// Hides the person from the Users page, or shows them again.
+    var hidden: Bool?
 }
 
 /// Silo's poster links expire, so Stark keeps a fresh one per title for a while.
@@ -150,6 +152,10 @@ func addStatsRoutes(_ group: RouterGroup<StarkRequestContext>, _ services: Stark
                 try await services.watchHistory.setAlias(personID: id, alias: trimmed.isEmpty ? nil : trimmed)
                 await services.activity.namesChanged()
                 await services.audit.record("users.alias_set", detail: "\(id)", ip: context.clientIP)
+            }
+            if let hidden = body.hidden {
+                try await services.watchHistory.setHidden(personID: id, hidden: hidden)
+                await services.audit.record(hidden ? "users.hidden" : "users.shown", detail: "\(id)", ip: context.clientIP)
             }
             if let name = body.name {
                 let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)

@@ -60,6 +60,8 @@ struct UserCard: Codable, Sendable {
     var tvPlays: Int
     var lastPlayed: Double?
     var isOwner: Bool
+    /// Hidden from the Users page unless the person asks to see hidden people.
+    var hidden: Bool
 }
 
 struct UsersSummary: ResponseCodable {
@@ -162,6 +164,7 @@ struct HistoryQueries: Sendable {
         var names: [Int: String] = [:]
         var aliases: [Int: String] = [:]
         var realNames: [Int: String] = [:]
+        var hidden: Set<Int> = []
         let serverClause: String
         var serverBinds: [SQLiteData] = []
         switch filter.servers {
@@ -176,7 +179,7 @@ struct HistoryQueries: Sendable {
         // Accounts on servers Stark still has; a removed server's people stay in its history.
         for row in try await database.query(
             """
-            SELECT a.id, a.server_id, a.name, a.person_id, COALESCE(NULLIF(w.alias, ''), w.name) AS person, w.alias AS alias, w.name AS realname
+            SELECT a.id, a.server_id, a.name, a.person_id, COALESCE(NULLIF(w.alias, ''), w.name) AS person, w.alias AS alias, w.name AS realname, w.hidden AS hidden
             FROM watch_accounts a JOIN watch_people w ON w.id = a.person_id
             WHERE a.server_id IN (SELECT id FROM servers) AND a.external_id != 'unknown' AND \(serverClause) ORDER BY a.id
             """, serverBinds
@@ -186,6 +189,7 @@ struct HistoryQueries: Sendable {
             names[person] = row.column("person")?.string
             if let alias = row.column("alias")?.string, !alias.isEmpty { aliases[person] = alias }
             realNames[person] = row.column("realname")?.string
+            if row.column("hidden")?.integer == 1 { hidden.insert(person) }
         }
         let owners = Set(try await database.query("SELECT DISTINCT person_id FROM \(StatsFilter.ownerPeople)", []).compactMap { $0.column("person_id")?.integer })
 
@@ -223,7 +227,7 @@ struct HistoryQueries: Sendable {
             return UserCard(
                 id: id, name: names[id] ?? "Unknown user", alias: aliases[id], accountName: realNames[id], accounts: accounts[id] ?? [], plays: entry.plays, movieSeconds: entry.movie,
                 tvSeconds: entry.tv, moviePlays: entry.moviePlays, tvPlays: entry.tvPlays, lastPlayed: entry.last.map { $0 * 1000 },
-                isOwner: owners.contains(id)
+                isOwner: owners.contains(id), hidden: hidden.contains(id)
             )
         }.sorted { ($0.movieSeconds + $0.tvSeconds, $0.plays, $1.name.lowercased()) > ($1.movieSeconds + $1.tvSeconds, $1.plays, $0.name.lowercased()) }
         return UsersSummary(

@@ -1,8 +1,15 @@
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Copy, KeyRound, Send } from "lucide-react";
 import { api, type AlertSetting, type AlertSource } from "../lib/api";
-import { Button, Card, ErrorText, Field, PageTitle, Toggle } from "../components/Form";
+import { Navigate } from "react-router";
+import { Button, Card, ErrorText, Field, Toggle } from "../components/Form";
+import { useFlag } from "../lib/preferences";
+
+/// A card on its own page, or a plain group inside Settings > Notifications.
+function Block({ bare, children }: { bare?: boolean; children: ReactNode }) {
+  return bare ? <div className="border-t border-slate-200 pt-4 first:border-t-0 first:pt-0 dark:border-slate-800">{children}</div> : <Card>{children}</Card>;
+}
 
 const sourceInfo: Record<AlertSource, { title: string; help: string }> = {
   streams: { title: "Streams", help: "Plex and Silo. Stark sees these from Now Playing, so they need no Plex Pass." },
@@ -40,7 +47,7 @@ function AlertRow({ alert, appriseConfigured, onChange, saving }: {
   );
 }
 
-function AlertChoices() {
+function AlertChoices({ bare }: { bare?: boolean }) {
   const queryClient = useQueryClient();
   const settings = useQuery({ queryKey: ["alertSettings"], queryFn: api.alertSettings });
   const update = useMutation({
@@ -55,7 +62,7 @@ function AlertChoices() {
   }
 
   return (
-    <Card>
+    <Block bare={bare}>
       <h2 className="text-base font-semibold">Alerts</h2>
       <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
         Every alert is off until you turn it on. Send it to Apprise, list it under Logs, Events, or both.
@@ -93,11 +100,11 @@ function AlertChoices() {
           </section>
         );
       })}
-    </Card>
+    </Block>
   );
 }
 
-function AppriseSettings() {
+function AppriseSettings({ bare }: { bare?: boolean }) {
   const queryClient = useQueryClient();
   const settings = useQuery({ queryKey: ["notificationSettings"], queryFn: api.notifications });
   const [key, setKey] = useState("");
@@ -122,7 +129,7 @@ function AppriseSettings() {
 
   if (settings.data && !settings.data.appriseConfigured) {
     return (
-      <Card>
+      <Block bare={bare}>
         <h2 className="text-base font-semibold">Apprise</h2>
         <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
           Apprise is optional. To send alerts to your phone or chat apps, run the Apprise API container, set{" "}
@@ -130,12 +137,12 @@ function AppriseSettings() {
           <code className="rounded bg-slate-100 px-1 dark:bg-slate-800">http://apprise:8000</code>) and restart Stark. The deployment
           guide explains each step.
         </p>
-      </Card>
+      </Block>
     );
   }
 
   return (
-    <Card>
+    <Block bare={bare}>
       <h2 className="text-base font-semibold">Apprise</h2>
       <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
         Stark sends alerts to <span className="font-mono">{settings.data?.appriseUrl ?? "…"}</span> using the notification services saved in
@@ -172,7 +179,7 @@ function AppriseSettings() {
           </Button>
         </div>
       </form>
-    </Card>
+    </Block>
   );
 }
 
@@ -197,7 +204,7 @@ async function copyText(text: string, input: HTMLInputElement | null): Promise<b
   }
 }
 
-function PlexWebhookSetup() {
+function PlexWebhookSetup({ bare }: { bare?: boolean }) {
   const queryClient = useQueryClient();
   const settings = useQuery({ queryKey: ["plexWebhook"], queryFn: api.plexWebhook, refetchInterval: 15_000 });
   const regenerate = useMutation({
@@ -219,7 +226,7 @@ function PlexWebhookSetup() {
   const servers = settings.data?.servers ?? [];
 
   return (
-    <Card>
+    <Block bare={bare}>
       <h2 className="text-base font-semibold">Plex webhook</h2>
       <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
         Plex webhooks are a Plex Pass feature. Plex sends them from your Plex server to this address, which contains a secret. Keep it private.
@@ -292,17 +299,24 @@ function PlexWebhookSetup() {
         )}
         <ErrorText error={settings.error ?? regenerate.error} />
       </div>
-    </Card>
+    </Block>
   );
 }
 
-export function AlertsPage() {
+/// Settings > Notifications: alerts, Apprise and the Plex webhook in one place.
+export function NotificationSettings() {
   return (
-    <div className="mx-auto max-w-3xl space-y-4">
-      <PageTitle>Alerts</PageTitle>
-      <AlertChoices />
-      <AppriseSettings />
-      <PlexWebhookSetup />
+    <div className="space-y-4">
+      <AlertChoices bare />
+      <AppriseSettings bare />
+      <PlexWebhookSetup bare />
     </div>
   );
+}
+
+/// The old Alerts page now lives in Settings > Notifications; old links open it there.
+export function AlertsPage() {
+  const [, setOpen] = useFlag("stark.settings.notifications", false);
+  useEffect(() => setOpen(true), []); // eslint-disable-line react-hooks/exhaustive-deps
+  return <Navigate to="/settings" replace />;
 }

@@ -109,6 +109,12 @@ import StarkCore
         #expect(card.name == "Mum")
         #expect(card.alias == "Mum")
         #expect(card.accountName == "wendy.d")
+        #expect(card.hidden == false)
+
+        try await f.history.setHidden(personID: person, hidden: true)
+        let afterHide = try await HistoryQueries(database: f.database).users(StatsFilter(period: "all", server: nil, offsetMinutes: nil))
+        #expect(afterHide.users.first { $0.id == person }?.hidden == true)
+        try await f.history.setHidden(personID: person, hidden: false)
 
         try await f.history.setAlias(personID: person, alias: nil)
         await monitor.namesChanged()

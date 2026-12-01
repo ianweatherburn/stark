@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../lib/api";
 import { Button, ErrorText, Field, PageTitle, Toggle } from "../components/Form";
 import { Section } from "../components/Section";
+import { NotificationSettings } from "./Alerts";
 import { useServers } from "../lib/hooks";
 import { streamDetailsKey, useFlag } from "../lib/preferences";
 import { ThemePicker } from "../components/ThemePicker";
@@ -136,10 +137,7 @@ export function SettingsPage() {
         </div>
       </Section>
       <Section id="notifications" title="Notifications" summary="Alerts, Apprise and the Plex webhook">
-        <p className="text-sm text-slate-600 dark:text-slate-400">Choose which alerts go to Apprise and to Events under Logs, and set up the Plex webhook.</p>
-        <Link to="/alerts" className="inline-flex min-h-11 items-center rounded-lg border border-slate-300 px-4 text-sm font-semibold hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800">
-          Alerts settings
-        </Link>
+        <NotificationSettings />
       </Section>
       <Section id="updates" title="Update monitoring" summary="Check for new Plex and Silo versions">
         <UpdateMonitoring />

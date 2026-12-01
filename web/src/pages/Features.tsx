@@ -213,6 +213,8 @@ function LibrariesView({ server }: { server: ServerStatus }) {
   });
   const shown = (query.data?.libraries ?? []).filter((library) => !library.hidden && library.name.toLowerCase().includes(search.trim().toLowerCase()));
   const hiddenCount = (query.data?.libraries ?? []).filter((library) => library.hidden).length;
+  const sized = shown.filter((library) => library.sizeBytes !== undefined);
+  const totalBytes = sized.reduce((sum, library) => sum + (library.sizeBytes ?? 0), 0);
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
@@ -244,6 +246,15 @@ function LibrariesView({ server }: { server: ServerStatus }) {
           <LibraryTile key={library.id} server={server} library={library} counting={query.data?.counting ?? false} />
         ))}
       </div>
+      {shown.length > 0 && (
+        <section aria-label="Total space" className="flex flex-wrap items-baseline justify-between gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 dark:border-slate-800 dark:bg-slate-900">
+          <span className="text-sm text-slate-600 dark:text-slate-400">
+            Total space, {shown.length === 1 ? "1 library" : `${shown.length} libraries`}{search ? " matching the search" : " shown"}
+            {sized.length < shown.length && sized.length > 0 && ` (${sized.length} counted)`}
+          </span>
+          <span className="text-xl font-semibold tabular-nums">{sized.length > 0 ? formatBytes(totalBytes) : "Not counted yet"}</span>
+        </section>
+      )}
       {query.data && (
         <div className="space-y-2">
           <ServerNote server={server}>

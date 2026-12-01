@@ -1,7 +1,7 @@
 import { Link } from "react-router";
 import { useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, KeyRound, MapPin, Minus, Pencil, RefreshCw, Trash2 } from "lucide-react";
+import { Check, ChevronDown, KeyRound, MapPin, Minus, Pencil, RefreshCw, Trash2 } from "lucide-react";
 import { api, type ServerStatus } from "../lib/api";
 import { setActiveServer, useActiveServer, useActivity, useServers } from "../lib/hooks";
 import { capabilityLabel, healthLabel, kindLabel, requirementLabel, scopeLabel } from "../lib/labels";
@@ -9,6 +9,7 @@ import { Button, Card, ErrorText, Field, PageTitle } from "../components/Form";
 import { ConnectionBadge, HealthIcon, KindMark } from "../components/ServerBits";
 import { UpdateBadge } from "../components/UpdateBadge";
 import { ServerManage } from "../components/ServerManage";
+import { useFlag } from "../lib/preferences";
 
 function AddButtons() {
   return (
@@ -170,6 +171,8 @@ function ServerCard({ server, active }: { server: ServerStatus; active: boolean 
   const [editingAddress, setEditingAddress] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const [settingKey, setSettingKey] = useState(false);
+  // Open or closed per server, remembered in this browser. A closed card stops its tabs asking.
+  const [open, setOpen] = useFlag(`stark.servers.open.${server.id}`, true);
   const queryClient = useQueryClient();
   const live = useQuery({
     queryKey: ["live", server.id],
@@ -223,14 +226,30 @@ function ServerCard({ server, active }: { server: ServerStatus; active: boolean 
             {checked && <span className="text-xs text-slate-500">Checked {checked}</span>}
           </div>
         </div>
+        <button
+          type="button"
+          onClick={() => setOpen(!open)}
+          aria-expanded={open}
+          aria-label={open ? `Close ${server.name}` : `Open ${server.name}`}
+          title={open ? "Close" : "Open"}
+          className="-mr-2 -mt-1 flex size-11 shrink-0 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:hover:bg-slate-800"
+        >
+          <ChevronDown className={`size-5 transition-transform ${open ? "rotate-180" : ""}`} aria-hidden="true" />
+        </button>
       </div>
 
       {server.message && <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-500/10 dark:text-amber-200">{server.message}</p>}
 
+      {open && (
+      <>
+
+
       {server.capabilities.length > 0 && (
-        <div className="mt-4">
-          <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">What Stark can do here</h3>
-          <ul className="grid gap-x-4 gap-y-1.5 sm:grid-cols-2">
+        <details className="mt-4">
+          <summary className="cursor-pointer select-none py-1 text-xs font-semibold uppercase tracking-wide text-slate-500">
+            What Stark can do here ({server.capabilities.filter((c) => c.available).length} of {server.capabilities.length})
+          </summary>
+          <ul className="mt-2 grid gap-x-4 gap-y-1.5 sm:grid-cols-2">
             {server.capabilities.map((capability) => (
               <li key={capability.capability} className="flex items-start gap-2 text-sm">
                 {capability.available ? (
@@ -255,7 +274,7 @@ function ServerCard({ server, active }: { server: ServerStatus; active: boolean 
               </li>
             ))}
           </ul>
-        </div>
+        </details>
       )}
 
       <ServerManage server={server} />
@@ -324,6 +343,8 @@ function ServerCard({ server, active }: { server: ServerStatus; active: boolean 
           <Trash2 className="size-4" aria-hidden="true" /> Remove
         </Button>
       </div>
+      </>
+      )}
     </Card>
   );
 }
@@ -426,7 +447,7 @@ export function ServersPage() {
         </Card>
       )}
       {list.length > 0 && <ServersOverview servers={list} />}
-      <div className="grid gap-4 xl:grid-cols-2">
+      <div className="grid items-start gap-4 xl:grid-cols-2">
         {list.map((server) => (
           <ServerCard key={server.id} server={server} active={server.id === active?.id} />
         ))}

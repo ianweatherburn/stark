@@ -198,7 +198,7 @@ test**.
 
 ## Alerts
 
-Every alert is off until you turn it on in **Settings**, **Alerts settings**. Each one has two
+Every alert is off until you turn it on in **Settings**, **Notifications**. Each one has two
 switches: **Apprise** sends it through Apprise, and **Events** lists it on the Events tab of the Logs page.
 
 | Alerts | Servers | Needs |
@@ -214,7 +214,7 @@ flood your phone. The Events page still lists every one.
 
 Plex Pass lets Plex send events to a URL. Stark gives you a URL with a long secret in it:
 
-1. In Stark, open **Settings**, **Alerts settings**, and copy the **Webhook URL**. Open Stark at its
+1. In Stark, open **Settings**, **Notifications**, and copy the **Webhook URL**. Open Stark at its
    network address (for example `http://192.168.1.50:8080`) when you copy it, because the URL starts
    with the address in your browser, and your Plex server must be able to reach it.
 2. In Plex Web, signed in as the server owner, open the user menu at the top right, choose

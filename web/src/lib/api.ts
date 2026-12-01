@@ -624,6 +624,8 @@ export interface UserCard {
   tvPlays: number;
   lastPlayed?: number;
   isOwner: boolean;
+  /** Hidden from the Users page unless Show hidden is on. */
+  hidden: boolean;
 }
 
 export interface UsersSummary {
@@ -853,6 +855,7 @@ export const api = {
   renamePerson: (personId: number, name: string) => request<void>("PUT", `/api/stats/people/${personId}`, { name }),
   /** Sets a person's alias; an empty string clears it. */
   setAlias: (personId: number, alias: string) => request<void>("PUT", `/api/stats/people/${personId}`, { alias }),
+  setPersonHidden: (personId: number, hidden: boolean) => request<void>("PUT", `/api/stats/people/${personId}`, { hidden }),
   serverActivity: (serverId: string) => request<ServerActivityReport>("GET", `/api/servers/${encodeURIComponent(serverId)}/activity`),
   cancelActivity: (serverId: string, activityId: string) =>
     request<void>("POST", `/api/servers/${encodeURIComponent(serverId)}/activity/${encodeURIComponent(activityId)}/cancel`),

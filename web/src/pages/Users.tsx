@@ -1,13 +1,14 @@
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
-import { useQuery } from "@tanstack/react-query";
-import { CalendarRange, Film, Search, Tv, UserCog } from "lucide-react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { CalendarRange, Eye, EyeOff, Film, Search, Tv, UserCog } from "lucide-react";
 import { api, type ServerStatus, type UserCard, type UsersPeriod } from "../lib/api";
 import { useServers } from "../lib/hooks";
 import { Card, ErrorText, PageTitle } from "../components/Form";
 import { KindMark } from "../components/ServerBits";
 import { MenuButton, MenuChoice, MenuHeading, iconButton } from "../components/Sheet";
 import { duration, personHref } from "./WatchStats";
+import { useFlag } from "../lib/preferences";
 
 // Users: everyone on the servers with their Movies and TV watch time. Reads Stark's own history.
 
@@ -29,6 +30,12 @@ export function UsersPage() {
   const list = servers.data?.servers ?? [];
   const byID = new Map(list.map((s) => [s.id, s]));
   const query = useQuery({ queryKey: ["users", period, server], queryFn: () => api.users(period, server) });
+  const [showHidden, setShowHidden] = useFlag("stark.users.showHidden", false);
+  const queryClient = useQueryClient();
+  const hide = useMutation({
+    mutationFn: ({ id, hidden }: { id: number; hidden: boolean }) => api.setPersonHidden(id, hidden),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ["users"] }),
+  });
 
   const set = (key: string, value: string, fallback: string) =>
     setParams((current) => {
@@ -39,7 +46,12 @@ export function UsersPage() {
     }, { replace: true });
 
   const needle = search.trim().toLowerCase();
-  const users = (query.data?.users ?? []).filter(
+  const all = query.data?.users ?? [];
+  const hiddenCount = all.filter((user) => user.hidden).length;
+  const listed = all.filter((user) => showHidden || !user.hidden);
+  const totalPlays = listed.reduce((sum, user) => sum + user.plays, 0);
+  const totalSeconds = listed.reduce((sum, user) => sum + user.movieSeconds + user.tvSeconds, 0);
+  const users = listed.filter(
     (user) => !needle || user.name.toLowerCase().includes(needle) || user.accounts.some((account) => account.name?.toLowerCase().includes(needle)),
   );
   const periodLabel = usersPeriods.find((p) => p.value === period)!.label;
@@ -82,7 +94,7 @@ export function UsersPage() {
       </PageTitle>
 
       <div className="-mt-3 flex flex-wrap items-center gap-2">
-        <label className="relative min-w-0 flex-1 sm:max-w-sm">
+        <label className="relative min-w-full flex-1 sm:min-w-0 sm:max-w-sm">
           <span className="sr-only">Search users</span>
           <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" aria-hidden="true" />
           <input
@@ -96,28 +108,44 @@ export function UsersPage() {
         <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-700 dark:bg-slate-800 dark:text-slate-300">
           {periodLabel}{server !== "all" ? ` · ${byID.get(server)?.name ?? server}` : ""}
         </span>
+        {hiddenCount > 0 && (
+          <button
+            type="button"
+            onClick={() => setShowHidden(!showHidden)}
+            aria-pressed={showHidden}
+            className={`inline-flex min-h-8 items-center gap-1.5 rounded-full border px-3 text-xs font-medium ${
+              showHidden
+                ? "border-sky-300 bg-sky-50 text-sky-900 dark:border-sky-500/40 dark:bg-sky-500/15 dark:text-sky-200"
+                : "border-slate-300 text-slate-700 dark:border-slate-700 dark:text-slate-300"
+            }`}
+          >
+            {showHidden ? <Eye className="size-3.5" aria-hidden="true" /> : <EyeOff className="size-3.5" aria-hidden="true" />}
+            {showHidden ? `Showing ${hiddenCount} hidden` : `${hiddenCount} hidden`}
+          </button>
+        )}
       </div>
 
-      <ErrorText error={query.error} />
+      <ErrorText error={query.error ?? hide.error} />
       {query.isPending && <p className="text-sm text-slate-500">Loading users…</p>}
       {query.data && users.length === 0 && (
-        <Card><p className="text-sm text-slate-500">{needle ? "No user matches that search." : "No users yet. Stark lists everyone with an account on your servers."}</p></Card>
+        <Card><p className="text-sm text-slate-500">{needle ? "No user matches that search." : hiddenCount > 0 ? "Everyone here is hidden. Tap the hidden count above to show them." : "No users yet. Stark lists everyone with an account on your servers."}</p></Card>
       )}
       {users.length > 0 && (
         <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          {users.map((user) => <UserTile key={user.id} user={user} servers={byID} period={period} server={server} />)}
+          {users.map((user) => <UserTile key={user.id} user={user} servers={byID} period={period} server={server} onHide={(hidden) => hide.mutate({ id: user.id, hidden })} busy={hide.isPending} />)}
         </ul>
       )}
 
       {query.data && (
         <section aria-label="Summary" className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
           <dl className="grid grid-cols-3 gap-2 text-center">
-            <Summary label="Users" value={String(query.data.users.length)} />
-            <Summary label="Total plays" value={query.data.totalPlays.toLocaleString()} />
-            <Summary label="Total duration" value={duration(query.data.totalSeconds)} />
+            <Summary label="Users" value={String(listed.length)} />
+            <Summary label="Total plays" value={totalPlays.toLocaleString()} />
+            <Summary label="Total duration" value={duration(totalSeconds)} />
           </dl>
           <p className="mt-3 text-center text-xs text-slate-500">
             Movies and TV, {periodLabel.toLowerCase()}.
+            {hiddenCount > 0 && !showHidden && ` Leaves out ${hiddenCount === 1 ? "1 hidden person" : `${hiddenCount} hidden people`}.`}
             {query.data.untimedPlays > 0 && ` ${query.data.untimedPlays.toLocaleString()} plays imported from Plex's own history have no watch time, so durations leave them out.`}
           </p>
         </section>
@@ -137,17 +165,34 @@ function Summary({ label, value }: { label: string; value: string }) {
 
 const statsPeriod = { day: "week", week: "week", month: "month", quarter: "year", year: "year", all: "all" } as const;
 
-function UserTile({ user, servers, period, server }: { user: UserCard; servers: Map<string, ServerStatus>; period: UsersPeriod; server: string }) {
+function UserTile({ user, servers, period, server, onHide, busy }: {
+  user: UserCard;
+  servers: Map<string, ServerStatus>;
+  period: UsersPeriod;
+  server: string;
+  onHide: (hidden: boolean) => void;
+  busy: boolean;
+}) {
   const kinds = [...new Set(user.accounts.map((a) => servers.get(a.serverID)).filter((s): s is ServerStatus => Boolean(s)).map((s) => s.id))]
     .map((id) => servers.get(id)!)
     .sort((a, b) => a.name.localeCompare(b.name));
   return (
-    <li>
+    <li className="relative">
+      <button
+        type="button"
+        onClick={() => onHide(!user.hidden)}
+        disabled={busy}
+        aria-label={user.hidden ? `Show ${user.name} in Users` : `Hide ${user.name} from Users`}
+        title={user.hidden ? "Show in Users" : "Hide from Users. Their plays still count in statistics and History."}
+        className="absolute right-2 top-2 z-10 flex size-10 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700 disabled:opacity-50 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+      >
+        {user.hidden ? <Eye className="size-4" aria-hidden="true" /> : <EyeOff className="size-4" aria-hidden="true" />}
+      </button>
       <Link
         to={personHref(user.id, statsPeriod[period], server === "all" || server === "plex" || server === "silo" ? server : "all")}
-        className="block h-full rounded-xl border border-slate-200 bg-white p-4 shadow-sm hover:border-sky-300 dark:border-slate-800 dark:bg-slate-900 dark:hover:border-sky-500/50"
+        className={`block h-full rounded-xl border border-slate-200 bg-white p-4 shadow-sm hover:border-sky-300 dark:border-slate-800 dark:bg-slate-900 dark:hover:border-sky-500/50 ${user.hidden ? "opacity-60" : ""}`}
       >
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3 pr-8">
           <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-slate-100 text-base font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-200" aria-hidden="true">
             {user.name.trim().charAt(0).toUpperCase() || "?"}
           </span>
@@ -155,6 +200,7 @@ function UserTile({ user, servers, period, server }: { user: UserCard; servers: 
             <p className="truncate font-semibold">
               {user.name}
               {user.alias && user.accountName && <span className="ml-2 text-xs font-normal text-slate-500">{user.accountName}</span>}
+              {user.hidden && <span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700 dark:bg-slate-800 dark:text-slate-300">Hidden</span>}
               {user.isOwner && <span className="ml-2 rounded-full bg-sky-100 px-2 py-0.5 text-[11px] font-medium text-sky-800 dark:bg-sky-500/15 dark:text-sky-200">Me</span>}
             </p>
             <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-500">

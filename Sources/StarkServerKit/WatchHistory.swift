@@ -313,6 +313,14 @@ actor WatchHistory {
         if rows.isEmpty { throw WatchHistoryError.notFound }
     }
 
+    /// Hides a person from the Users page, or shows them again.
+    func setHidden(personID: Int, hidden: Bool) async throws {
+        let rows = try await database.query(
+            "UPDATE watch_people SET hidden = ? WHERE id = ? RETURNING id", [.integer(hidden ? 1 : 0), .integer(personID)]
+        )
+        if rows.isEmpty { throw WatchHistoryError.notFound }
+    }
+
     /// The name to show for each account on a server, by the server's user id: the person's
     /// alias when set, otherwise nil (the server's own name stands).
     func aliases(serverID: String) async -> [String: String] {
