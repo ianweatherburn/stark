@@ -5,7 +5,9 @@ import StarkCore
 
 /// Which plays the statistics cover.
 struct StatsFilter: Sendable {
-    enum Period: String, Sendable { case week, month, year, all }
+    enum Period: String, Sendable { case day, week, month, quarter, year, all }
+    /// Whose plays: everyone's, only the owner's (the people behind each server's owner account), or everyone else's.
+    enum Who: String, Sendable { case everyone, me, others }
     enum Servers: Sendable, Equatable {
         case all
         case kind(ServerKind)
@@ -23,6 +25,7 @@ struct StatsFilter: Sendable {
     var period: Period
     var servers: Servers
     var scope: Scope = .none
+    var who: Who = .everyone
     /// The browser's offset from UTC in seconds, so days and hours are the viewer's own.
     var offset: Int
     var now: Date = Date()
@@ -42,8 +45,10 @@ struct StatsFilter: Sendable {
 
     var since: Date? {
         switch period {
+        case .day: now.addingTimeInterval(-86400)
         case .week: now.addingTimeInterval(-7 * 86400)
         case .month: now.addingTimeInterval(-30 * 86400)
+        case .quarter: now.addingTimeInterval(-90 * 86400)
         case .year: now.addingTimeInterval(-365 * 86400)
         case .all: nil
         }
@@ -79,8 +84,20 @@ struct StatsFilter: Sendable {
             parts.append("p.media_type = 'episode' AND LOWER(p.series_title) = LOWER(?)")
             binds.append(.text(title))
         }
+        switch who {
+        case .everyone: break
+        case .me: parts.append("p.account_id IN (SELECT id FROM watch_accounts WHERE person_id IN \(Self.ownerPeople))")
+        case .others: parts.append("(p.account_id IS NULL OR p.account_id NOT IN (SELECT id FROM watch_accounts WHERE person_id IN \(Self.ownerPeople)))")
+        }
         return (parts.isEmpty ? "1 = 1" : parts.joined(separator: " AND "), binds)
     }
+
+    /// The people behind each server's owner account: account 1 on Plex, and the account
+    /// `WatchHistory` noted as the owner on Silo.
+    static let ownerPeople = """
+        (SELECT o.person_id FROM watch_accounts o WHERE (o.external_id = '1' AND o.server_id IN (SELECT id FROM servers WHERE kind = 'plex'))
+            OR o.external_id = (SELECT value FROM settings WHERE key = 'watch.' || o.server_id || '.owner'))
+        """
 
     var minutesClause: (sql: String, binds: [SQLiteData]) {
         var parts: [String] = []

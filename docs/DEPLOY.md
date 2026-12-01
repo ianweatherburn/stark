@@ -298,10 +298,38 @@ Stark is built to stay out of your servers' way:
 - **Transcoding streams** need the file's own details from the library. Stark reads them once per
   stream, not on every check.
 - **Health checks** send one small identity request per connection address every 60 seconds.
+- **History and Users** come from Stark's own history, like Watch stats, so opening them asks no
+  server for anything. History Details' "i" (Media details) reads the server only when tapped.
+- **Manage Users** asks only while that page is open: on Plex it reads plex.tv (your friends, their
+  shares and pending invitations), not your Plex server; on Silo it reads the account list, the
+  libraries and the invite codes once when opened, and one account when you tap it.
 - **Posters, Media Details and cast** are fetched only when you open them. Browsers keep posters
   for an hour.
 - A browser tab that is hidden or in the background closes its live connection and stops the
   Monitor and Logs pages asking, so it doesn't keep Stark checking often.
+
+## Manage Users
+
+Users > Manage users (the person-and-gear icon) lists who each server is shared with.
+
+- **Plex.** Stark uses the plex.tv account you signed in with when you added the server, so that
+  account must own the server. Changes go to plex.tv through the same endpoints Plex Web uses.
+  Plex doesn't document them, so a Plex update could change them; Stark shows Plex's own error
+  if one is refused. Restrictions (downloads, Live TV, camera upload, ratings and labels) belong to
+  the friend, not the server: Plex applies them to every server you share with that person.
+  Invitations are sent by email from Plex. Removing someone stops sharing that one server; your
+  friendship and other shares stay.
+- **Silo.** Stark uses the Silo API key you gave it, which must belong to an admin account (the
+  unscoped key the Silo setup steps ask for already does). You can change an account's libraries
+  and limits, set an age rating per profile, disable or delete an account, create an invite code to
+  share (Silo's invited sign-up must be turned on in Silo for people to use it), or create the
+  account yourself with a temporary password. Stark won't change or delete the server owner's
+  account.
+- **Select contact** uses the browser's contact picker, which only Chrome on Android offers. On
+  iPhone, iPad and desktop browsers, enter the address by hand; after an invitation, Share sends
+  the message through Messages, Mail or another app.
+
+Every change is written to Stark's audit log. Temporary passwords are never stored or logged.
 
 ## Skip sign-in on your home network
 

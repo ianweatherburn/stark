@@ -1,0 +1,319 @@
+import { useEffect, useRef, useState } from "react";
+import { Link, useSearchParams } from "react-router";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { Info, ListFilter, Search } from "lucide-react";
+import { api, type CastMember, type HistoryPlayDetail, type HistoryWho, type ServerStatus, type StatsPlay } from "../lib/api";
+import { useServers } from "../lib/hooks";
+import { kindLabel } from "../lib/labels";
+import { Button, Card, ErrorText, PageTitle } from "../components/Form";
+import { MediaDetailsView, PersonView } from "../components/MediaPanels";
+import { KindMark } from "../components/ServerBits";
+import { MenuButton, MenuChoice, MenuHeading, Sheet, iconButton } from "../components/Sheet";
+import { DecisionBadge, Poster, duration, linkClass, personHref } from "./WatchStats";
+
+// History: every play Stark has recorded, newest first. Reads Stark's own history, never a server.
+
+const whoOptions: { value: HistoryWho; label: string }[] = [
+  { value: "everyone", label: "Everyone" },
+  { value: "others", label: "Others" },
+  { value: "me", label: "Me" },
+];
+
+export function HistoryPage() {
+  const [params, setParams] = useSearchParams();
+  const who = (whoOptions.some((o) => o.value === params.get("who")) ? params.get("who") : "everyone") as HistoryWho;
+  const server = params.get("server") || "all";
+  const [search, setSearch] = useState("");
+  const [query, setQuery] = useState("");
+  const [open, setOpen] = useState<StatsPlay | null>(null);
+  const servers = useServers();
+  const list = servers.data?.servers ?? [];
+  const byID = new Map(list.map((s) => [s.id, s]));
+
+  useEffect(() => {
+    const timer = setTimeout(() => setQuery(search.trim()), 300);
+    return () => clearTimeout(timer);
+  }, [search]);
+
+  const set = (key: string, value: string, fallback: string) =>
+    setParams((current) => {
+      const next = new URLSearchParams(current);
+      if (value === fallback) next.delete(key);
+      else next.set(key, value);
+      return next;
+    }, { replace: true });
+
+  const history = useInfiniteQuery({
+    queryKey: ["history", who, server, query],
+    queryFn: ({ pageParam }) => api.history(who, server, pageParam, query || undefined),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => last.next,
+  });
+  const plays = history.data?.pages.flatMap((page) => page.plays) ?? [];
+
+  // Load the next page as the end of the list scrolls into view.
+  const sentinel = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const element = sentinel.current;
+    if (!element || !history.hasNextPage) return;
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting) && !history.isFetchingNextPage) history.fetchNextPage();
+    }, { rootMargin: "400px" });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [history.hasNextPage, history.isFetchingNextPage, history.fetchNextPage, plays.length]);
+
+  const filtered = who !== "everyone" || server !== "all";
+  const filterLabel = [whoOptions.find((o) => o.value === who)?.label, server === "all" ? undefined : byID.get(server)?.name ?? kindLabel[server as "plex"] ?? server]
+    .filter(Boolean)
+    .join(" · ");
+
+  return (
+    <div className="space-y-4">
+      <PageTitle
+        action={
+          <MenuButton label={`Filter history: ${filterLabel}`} icon={<ListFilter className="size-5" aria-hidden="true" />} badge={filtered}>
+            {(close) => (
+              <div role="menu" aria-label="Filter history">
+                <MenuHeading>Show plays by</MenuHeading>
+                {whoOptions.map((option) => (
+                  <MenuChoice key={option.value} selected={who === option.value} onSelect={() => { set("who", option.value, "everyone"); close(); }}>
+                    {option.label}
+                  </MenuChoice>
+                ))}
+                {list.length > 1 && (
+                  <>
+                    <MenuHeading>Server</MenuHeading>
+                    <MenuChoice selected={server === "all"} onSelect={() => { set("server", "all", "all"); close(); }}>All servers</MenuChoice>
+                    {list.map((s) => (
+                      <MenuChoice key={s.id} selected={server === s.id} onSelect={() => { set("server", s.id, "all"); close(); }}>
+                        <KindMark kind={s.kind} className="size-5!" /> {s.name}
+                      </MenuChoice>
+                    ))}
+                  </>
+                )}
+              </div>
+            )}
+          </MenuButton>
+        }
+      >
+        History
+      </PageTitle>
+      <div className="-mt-3 flex flex-wrap items-center gap-2">
+        <label className="relative min-w-0 flex-1 sm:max-w-sm">
+          <span className="sr-only">Search history</span>
+          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" aria-hidden="true" />
+          <input
+            type="search"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder="Search titles or people"
+            className="block min-h-11 w-full rounded-lg border border-slate-300 bg-white pl-9 pr-3 text-base focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/40 dark:border-slate-700 dark:bg-slate-950"
+          />
+        </label>
+        {filtered && <span className="rounded-full bg-sky-50 px-3 py-1 text-xs font-medium text-sky-800 dark:bg-sky-500/15 dark:text-sky-200">{filterLabel}</span>}
+      </div>
+      {who !== "everyone" && (
+        <p className="text-xs text-slate-500">Me is the owner account on each server, together with any accounts linked to it in Watch stats.</p>
+      )}
+
+      <ErrorText error={history.error} />
+      {history.isPending && <p className="text-sm text-slate-500">Loading history…</p>}
+      {history.isSuccess && plays.length === 0 && (
+        <Card><p className="text-sm text-slate-500">{query ? "Nothing matches that search." : "No plays yet. Stark records every play from now on, and imports what Plex and Silo already have."}</p></Card>
+      )}
+      {plays.length > 0 && <HistoryList plays={plays} servers={byID} onOpen={setOpen} />}
+      <div ref={sentinel} />
+      {history.hasNextPage && (
+        <div className="flex justify-center">
+          <Button variant="secondary" onClick={() => history.fetchNextPage()} disabled={history.isFetchingNextPage}>
+            {history.isFetchingNextPage ? "Loading…" : "Load more"}
+          </Button>
+        </div>
+      )}
+      {open && <HistoryDialog play={open} servers={byID} onClose={() => setOpen(null)} />}
+    </div>
+  );
+}
+
+function dayLabel(ms: number) {
+  const date = new Date(ms);
+  const today = new Date();
+  const start = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const days = Math.round((start(today) - start(date)) / 86_400_000);
+  if (days === 0) return "Today";
+  if (days === 1) return "Yesterday";
+  return date.toLocaleDateString([], { weekday: "long", day: "numeric", month: "long", year: date.getFullYear() === today.getFullYear() ? undefined : "numeric" });
+}
+
+const timeFormat = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+
+function HistoryList({ plays, servers, onOpen }: { plays: StatsPlay[]; servers: Map<string, ServerStatus>; onOpen: (play: StatsPlay) => void }) {
+  const groups: { label: string; plays: StatsPlay[] }[] = [];
+  for (const play of plays) {
+    const label = dayLabel(play.startedAt);
+    if (groups.at(-1)?.label === label) groups.at(-1)!.plays.push(play);
+    else groups.push({ label, plays: [play] });
+  }
+  return (
+    <div className="space-y-4">
+      {groups.map((group) => (
+        <section key={group.label} aria-label={group.label}>
+          <h2 className="mb-1 text-sm font-semibold text-slate-600 dark:text-slate-400">{group.label}</h2>
+          <ul className="divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200 bg-white dark:divide-slate-800 dark:border-slate-800 dark:bg-slate-900">
+            {group.plays.map((play) => {
+              const server = servers.get(play.serverID);
+              return (
+                <li key={play.id}>
+                  <button onClick={() => onOpen(play)} className="flex w-full items-center gap-3 px-3 py-2.5 text-left hover:bg-slate-50 dark:hover:bg-slate-800/60">
+                    <span className="w-11 shrink-0"><Poster src={play.poster} title={play.title} /></span>
+                    <span className="min-w-0 flex-1 text-sm">
+                      <span className="block truncate font-semibold">{play.title}</span>
+                      {play.subtitle && <span className="block truncate">{play.subtitle}</span>}
+                      <span className="flex min-w-0 items-center gap-1.5 text-xs text-slate-500">
+                        {server && <KindMark kind={server.kind} className="size-4!" />}
+                        <span className="truncate">{[play.user, play.player, timeFormat(play.startedAt)].filter(Boolean).join(" · ")}</span>
+                      </span>
+                    </span>
+                    <span className="flex shrink-0 flex-col items-end gap-1">
+                      <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                        {play.active ? "Watching" : play.percent !== undefined ? `${play.percent}%` : "Played"}
+                      </span>
+                      <DecisionBadge decision={play.decision} />
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      ))}
+    </div>
+  );
+}
+
+// MARK: History Details
+
+type View = { kind: "history" } | { kind: "media"; itemId: string } | { kind: "person"; member: CastMember };
+
+/// History Details, with "i" for the title's Media details.
+export function HistoryDialog({ play, servers, onClose }: { play: StatsPlay; servers: Map<string, ServerStatus>; onClose: () => void }) {
+  const [stack, setStack] = useState<View[]>([{ kind: "history" }]);
+  const view = stack[stack.length - 1];
+  const detail = useQuery({ queryKey: ["history", "detail", play.id], queryFn: () => api.historyDetail(play.id) });
+  const push = (next: View) => setStack((current) => [...current, next]);
+  const itemID = detail.data?.itemID;
+  const server = servers.get(play.serverID);
+  const canOpenMedia = Boolean(itemID && server && server.health !== "offline");
+  const title = view.kind === "history" ? "History details" : view.kind === "media" ? "Media details" : "Appears in";
+  return (
+    <Sheet
+      title={title}
+      onClose={onClose}
+      onBack={stack.length > 1 ? () => setStack((current) => current.slice(0, -1)) : undefined}
+      scrollKey={stack.length}
+      action={
+        view.kind === "history" ? (
+          <button
+            onClick={() => itemID && push({ kind: "media", itemId: itemID })}
+            disabled={!canOpenMedia}
+            className={`${iconButton} disabled:opacity-40`}
+            aria-label="Media details"
+            title={canOpenMedia ? "Media details" : `Media details need ${server?.name ?? "the server"} online`}
+          >
+            <Info className="size-5" aria-hidden="true" />
+          </button>
+        ) : undefined
+      }
+    >
+      {view.kind === "history" && (
+        <div className="space-y-4 p-4">
+          <div className="flex gap-4">
+            <span className="w-20 shrink-0"><Poster src={play.poster} title={play.title} /></span>
+            <div className="min-w-0 space-y-1">
+              <p className="text-lg font-semibold leading-tight">{play.title}</p>
+              {play.subtitle && <p className="text-sm">{play.subtitle}</p>}
+              {detail.data && (
+                <p className="text-sm text-slate-500">
+                  {detail.data.plays.length === 1 ? "Played once" : `Played ${detail.data.plays.length} times`}
+                  {` by ${new Set(detail.data.plays.map((p) => p.personID ?? p.user)).size === 1 ? "1 person" : `${new Set(detail.data.plays.map((p) => p.personID ?? p.user)).size} people`}`}
+                </p>
+              )}
+            </div>
+          </div>
+          <ErrorText error={detail.error} />
+          {detail.isPending && <p className="text-sm text-slate-500">Loading plays…</p>}
+          {detail.data && (
+            <ul className="space-y-3">
+              {detail.data.plays.map((entry) => (
+                <PlayCard key={entry.id} play={entry} server={servers.get(entry.serverID)} highlighted={entry.id === play.id} onNavigate={onClose} />
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+      {view.kind === "media" && server && <MediaDetailsView serverId={server.id} itemId={view.itemId} onPerson={(member) => push({ kind: "person", member })} />}
+      {view.kind === "person" && server && <PersonView serverId={server.id} member={view.member} onItem={(id) => push({ kind: "media", itemId: id })} />}
+    </Sheet>
+  );
+}
+
+const locationLabel = { lan: "On your network", wan: "Outside your network" } as const;
+
+function PlayCard({ play, server, highlighted, onNavigate }: { play: HistoryPlayDetail; server?: ServerStatus; highlighted: boolean; onNavigate: () => void }) {
+  const when = new Date(play.startedAt).toLocaleString([], { weekday: "short", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+  const device = [play.device, play.product && play.product !== play.device ? play.product : undefined, play.platform && play.platform !== play.product ? play.platform : undefined]
+    .filter(Boolean)
+    .join(" · ");
+  const resolution = play.sourceResolution
+    ? play.outputResolution && play.outputResolution !== play.sourceResolution ? `${play.sourceResolution} → ${play.outputResolution}` : play.sourceResolution
+    : undefined;
+  return (
+    <li className={`rounded-xl border p-3 text-sm ${highlighted ? "border-sky-300 bg-sky-50/60 dark:border-sky-500/40 dark:bg-sky-500/10" : "border-slate-200 dark:border-slate-800"}`}>
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <p className="font-semibold">
+            {play.personID !== undefined ? (
+              <Link to={personHref(play.personID, "month", "all")} onClick={onNavigate} className={linkClass}>{play.user}</Link>
+            ) : (
+              play.user
+            )}
+          </p>
+          <p className="text-slate-600 dark:text-slate-400">{when}</p>
+        </div>
+        <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold tabular-nums text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+          {play.active ? "Watching now" : play.percent !== undefined ? `${play.percent}% complete` : "Played"}
+        </span>
+      </div>
+      <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-[13px]">
+        <dt className="text-slate-500">Watched</dt>
+        <dd>{play.watchSeconds !== undefined ? duration(play.watchSeconds) : "Not recorded"}{play.endedAt ? `, until ${timeFormat(play.endedAt)}` : ""}</dd>
+        {device && (
+          <>
+            <dt className="text-slate-500">Device</dt>
+            <dd className="min-w-0 break-words">{device}</dd>
+          </>
+        )}
+        {play.decision && (
+          <>
+            <dt className="text-slate-500">Stream</dt>
+            <dd className="flex flex-wrap items-center gap-1.5">
+              <DecisionBadge decision={play.decision} />
+              {resolution && <span>{resolution}</span>}
+              {play.reasons.length > 0 && <span className="text-slate-500">({play.reasons.join(", ")})</span>}
+            </dd>
+          </>
+        )}
+        {play.location && (
+          <>
+            <dt className="text-slate-500">Where</dt>
+            <dd>{locationLabel[play.location]}</dd>
+          </>
+        )}
+        <dt className="text-slate-500">Server</dt>
+        <dd className="flex items-center gap-1.5">{server && <KindMark kind={server.kind} className="size-4!" />}{server?.name ?? "Removed server"}</dd>
+      </dl>
+      {play.imported && <p className="mt-2 text-xs text-slate-500">Imported from Plex's own history, which keeps only who watched it and when.</p>}
+    </li>
+  );
+}

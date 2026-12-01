@@ -9,6 +9,37 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-11-30
+
+### Added
+
+- History, a new page: every play on every server, newest first and grouped by day, with search.
+  The filter at the top right shows Everyone, Others or Me (the owner account on each server and
+  any accounts linked to it), and narrows to one server.
+- History Details: tap a play to see every time that title was played, on Plex and Silo together:
+  who, when, how long and how far, the device and app, direct play or transcode with the reason,
+  on or outside your network, and which server. The "i" at the top right opens Media details.
+- Users, a new page: everyone with an account on your servers, one card per person even across
+  Plex and Silo, with their Movies and TV watch time, plays and when they last watched. Search,
+  a period filter (last 24 hours, 7, 30 or 90 days, last year, all time), a server filter, and a
+  summary of users, total plays and total duration. A card opens that person's watch stats.
+- Manage users (the icon at the top right of Users), for Plex and Silo: who each server is shared
+  with, pending invitations with Cancel, and for each person their libraries and restrictions with
+  Cancel and Save, and removing their access. Plex restrictions: downloads, Live TV, camera upload,
+  and movie and TV limits by rating and label. Silo: account on or off, downloads, transcoding,
+  streams and transcodes at once, highest quality, remote bitrate, and an age rating per profile.
+- Invite friend (+): on Plex by username or email, with Plex sending the email; on Silo by an invite
+  code to share or by creating the account with a temporary password. "Select contact" picks from
+  the device's contacts where the browser allows it (Chrome on Android); everywhere else "Enter
+  manually", and Share or Copy sends the invitation message.
+
+### Changed
+
+- Features > Graphs shows Movies in pink and TV in orange, so the two are easy to
+  tell apart. The Users cards use the same colours.
+- The phone tab bar is now Now Playing, History, Monitor, Features and More. More lists Users,
+  Logs, Servers, Settings and About. The sidebar lists every page.
+
 ## [0.3.0] - 2026-11-30
 
 ### Added

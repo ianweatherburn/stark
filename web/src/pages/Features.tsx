@@ -32,8 +32,8 @@ const tabs = [
 type Tab = (typeof tabs)[number]["id"];
 
 const parts = [
-  { key: "movies", label: "Movies", color: "var(--series-1)" },
-  { key: "tv", label: "TV", color: "var(--chart-cpu-silo)" },
+  { key: "movies", label: "Movies", color: "var(--media-movies)" },
+  { key: "tv", label: "TV", color: "var(--media-tv)" },
 ];
 
 export function FeaturesPage() {
