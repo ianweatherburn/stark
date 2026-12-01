@@ -176,13 +176,16 @@ func addWebhookSettingsRoutes(_ group: RouterGroup<StarkRequestContext>, _ servi
         return await alertSettings()
     }
 
-    group.get("events/alerts") { _, _ in
-        EventsResponse(events: try await services.alerts.recentEvents())
+    /// Events, newest first. `?server=` keeps one server's and Stark's own.
+    group.get("events/alerts") { request, _ in
+        let server = request.uri.queryParameters.get("server").map { String($0.prefix(100)) }
+        return EventsResponse(events: try await services.alerts.recentEvents(serverID: server))
     }
 
-    group.delete("events/alerts") { _, context -> Response in
-        try await services.alerts.clearEvents()
-        await services.audit.record("events.cleared", ip: context.clientIP)
+    group.delete("events/alerts") { request, context -> Response in
+        let server = request.uri.queryParameters.get("server").map { String($0.prefix(100)) }
+        try await services.alerts.clearEvents(serverID: server)
+        await services.audit.record("events.cleared", detail: server, ip: context.clientIP)
         return Response(status: .noContent)
     }
 

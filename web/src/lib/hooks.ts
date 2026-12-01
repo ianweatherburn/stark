@@ -1,6 +1,6 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, type EventRecord, type ServerActivity, type ServerStatus } from "./api";
+import { api, type ServerActivity, type ServerStatus } from "./api";
 
 /// All configured servers, kept live by the server's event stream.
 export function useServers() {
@@ -31,12 +31,9 @@ export function useLiveUpdates() {
           // As above.
         }
       });
-      source.addEventListener("alerts", (event) => {
-        try {
-          queryClient.setQueryData(["events"], JSON.parse((event as MessageEvent).data) as { events: EventRecord[] });
-        } catch {
-          // As above.
-        }
+      source.addEventListener("alerts", () => {
+        // The stream carries every server's events; each Events view reads its own filter again.
+        void queryClient.invalidateQueries({ queryKey: ["events"] });
       });
     };
     const close = () => {
@@ -68,8 +65,8 @@ export function useActivity() {
 }
 
 /// Recent alerts on the Events page. Live through the same event stream.
-export function useEvents() {
-  return useQuery({ queryKey: ["events"], queryFn: api.events, refetchInterval: 60_000 });
+export function useEvents(serverId?: string) {
+  return useQuery({ queryKey: ["events", serverId ?? "all"], queryFn: () => api.events(serverId), refetchInterval: 60_000 });
 }
 
 // The server the person is looking at, remembered per browser. Storage can be unavailable in

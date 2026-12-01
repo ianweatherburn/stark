@@ -142,28 +142,6 @@ export function SettingsPage() {
       <Section id="updates" title="Update monitoring" summary="Check for new Plex and Silo versions">
         <UpdateMonitoring />
       </Section>
-      <Section id="system" title="System" summary={version.data ? `Stark ${version.data.version}${version.data.build ? ` build ${version.data.build}` : ""}` : "Version and servers"}>
-        <dl className="space-y-1 text-sm">
-          <div className="flex gap-3">
-            <dt className="w-28 shrink-0 text-slate-500">Version</dt>
-            <dd>{version.data ? `${version.data.version}${version.data.build ? ` build ${version.data.build}` : ""}` : "…"}</dd>
-          </div>
-          <div className="flex gap-3">
-            <dt className="w-28 shrink-0 text-slate-500">Servers</dt>
-            <dd>{serverCount === 1 ? "1 server" : `${serverCount} servers`}</dd>
-          </div>
-          {me.data?.address && (
-            <div className="flex gap-3">
-              <dt className="w-28 shrink-0 text-slate-500">This device</dt>
-              <dd><code>{me.data.address}</code>{me.data.localNetwork ? " (local network)" : ""}</dd>
-            </div>
-          )}
-        </dl>
-        <div className="flex flex-wrap gap-4 text-sm font-medium">
-          <Link to="/servers" className="inline-flex min-h-11 items-center text-sky-600 dark:text-sky-400">Servers</Link>
-          <Link to="/about" className="inline-flex min-h-11 items-center text-sky-600 dark:text-sky-400">About and changelog</Link>
-        </div>
-      </Section>
       <Section id="account" title="Account" summary={me.data?.localNetwork ? "Local network, no sign-in" : `Signed in as ${me.data?.username ?? "…"}`}>
         {me.data?.localNetwork ? (
           <p className="text-sm text-slate-600 dark:text-slate-400">
@@ -191,6 +169,28 @@ export function SettingsPage() {
             {change.isPending ? "Saving…" : "Change password"}
           </Button>
         </form>
+      </Section>
+      <Section id="system" title="System" summary={version.data ? `Stark ${version.data.version}${version.data.build ? ` build ${version.data.build}` : ""}` : "Version and servers"}>
+        <dl className="space-y-1 text-sm">
+          <div className="flex gap-3">
+            <dt className="w-28 shrink-0 text-slate-500">Version</dt>
+            <dd>{version.data ? `${version.data.version}${version.data.build ? ` build ${version.data.build}` : ""}` : "…"}</dd>
+          </div>
+          <div className="flex gap-3">
+            <dt className="w-28 shrink-0 text-slate-500">Servers</dt>
+            <dd>{serverCount === 1 ? "1 server" : `${serverCount} servers`}</dd>
+          </div>
+          {me.data?.address && (
+            <div className="flex gap-3">
+              <dt className="w-28 shrink-0 text-slate-500">This device</dt>
+              <dd><code>{me.data.address}</code>{me.data.localNetwork ? " (local network)" : ""}</dd>
+            </div>
+          )}
+        </dl>
+        <div className="flex flex-wrap gap-4 text-sm font-medium">
+          <Link to="/servers" className="inline-flex min-h-11 items-center text-sky-600 dark:text-sky-400">Servers</Link>
+          <Link to="/about" className="inline-flex min-h-11 items-center text-sky-600 dark:text-sky-400">About and changelog</Link>
+        </div>
       </Section>
     </div>
   );

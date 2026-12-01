@@ -204,6 +204,20 @@ final class RecordingTransport: HTTPTransport, @unchecked Sendable {
         }
     }
 
+    @Test func eventsFilterAndClearByServer() async throws {
+        try await withHarness { harness in
+            let alerts = harness.services.alerts
+            _ = try await alerts.update(["plex.library.new": AlertRoute(apprise: false, events: true)])
+            await alerts.raise(StarkAlert(kind: .plexLibraryNew, serverID: "p", title: "Plex", body: "b"))
+            await alerts.raise(StarkAlert(kind: .plexLibraryNew, serverID: "s", title: "Silo", body: "b"))
+            await alerts.raise(StarkAlert(kind: .plexLibraryNew, title: "Stark", body: "b"))
+            #expect(try await alerts.recentEvents(serverID: "s").map(\.title) == ["Stark", "Silo"])
+            try await alerts.clearEvents(serverID: "p")
+            #expect(try await alerts.recentEvents().map(\.title) == ["Stark", "Silo"])
+            #expect(await harness.services.eventFeed.recent.map(\.title) == ["Stark", "Silo"])
+        }
+    }
+
     @Test func webhookPosterIsTheShowsForAnEpisode() throws {
         let json = """
         {"event":"library.new","Metadata":{"type":"episode","title":"Pilot","thumb":"/e","parentThumb":"/s","grandparentThumb":"/show"}}

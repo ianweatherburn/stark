@@ -50,6 +50,9 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
   of a button to a separate Alerts page. Old links to the Alerts page open it there.
   Each alert group, Apprise and the Plex webhook open and close on their own, with a summary such
   as "2 of 4 on" while closed.
+- Logs > Events shows the server chosen at the top, plus Stark's own events. The chip at the top
+  left switches to All servers and back, and Clear clears only the events shown.
+- Settings lists Account above System.
 
 ## [0.4.0] - 2026-11-30
 

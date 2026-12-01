@@ -895,8 +895,10 @@ export const api = {
     request<{ message: string; code?: string; signupURL?: string }>("POST", `/api/manage/${encodeURIComponent(serverId)}/invites`, body),
   cancelInvite: (serverId: string, inviteId: string) =>
     request<void>("DELETE", `/api/manage/${encodeURIComponent(serverId)}/invites/${encodeURIComponent(inviteId)}`),
-  events: () => request<{ events: EventRecord[] }>("GET", "/api/events/alerts"),
-  clearEvents: () => request<void>("DELETE", "/api/events/alerts"),
+  events: (serverId?: string) =>
+    request<{ events: EventRecord[] }>("GET", `/api/events/alerts${serverId ? `?server=${encodeURIComponent(serverId)}` : ""}`),
+  clearEvents: (serverId?: string) =>
+    request<void>("DELETE", `/api/events/alerts${serverId ? `?server=${encodeURIComponent(serverId)}` : ""}`),
 
   alertSettings: () => request<{ alerts: AlertSetting[]; appriseConfigured: boolean }>("GET", "/api/settings/alerts"),
   updateAlerts: (alerts: Record<string, { apprise: boolean; events: boolean }>) =>
