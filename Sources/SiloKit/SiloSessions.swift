@@ -157,13 +157,13 @@ extension SiloClient {
         )
     }
 
-    /// A Silo subtitle as Now Playing shows it: "SRT (forced, external)", with "Burned in" or the
+    /// A Silo subtitle as Now Playing shows it: "SRT, forced, external file", with "Burned in" or the
     /// format it's converted to when that differs.
     static func subtitleTrack(_ subtitle: SiloPlaybackSession.Subtitle) -> NowPlayingSession.Track {
         let codec = subtitleFormat(subtitle.codec)
         let notes = [subtitle.forced == true ? "forced" : nil, subtitle.hearing_impaired == true ? "SDH" : nil,
                      subtitle.source == "external" ? "external file" : subtitle.source == "downloaded" ? "downloaded" : nil].compactMap { $0 }
-        let source = [codec ?? "Subtitles", notes.isEmpty ? nil : "(\(notes.joined(separator: ", ")))"].compactMap { $0 }.joined(separator: " ")
+        let source = ([codec ?? "Subtitles"] + notes).joined(separator: ", ")
         let burned = subtitle.delivery == "burn_in"
         let converted = subtitleFormat(subtitle.format).flatMap { $0 == codec ? nil : $0 }
         return .init(source: source, output: burned ? "Burned in" : converted, transcoding: burned, language: subtitle.language)

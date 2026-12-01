@@ -114,6 +114,30 @@ function TrackValue({ track }: { track: Track }) {
   );
 }
 
+/** "en" or "English" → "English"; anything Intl can't name is shown as it is. */
+function languageName(language?: string): string | undefined {
+  if (!language) return undefined;
+  if (/^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/.test(language)) {
+    try {
+      return new Intl.DisplayNames([navigator.language || "en"], { type: "language" }).of(language) ?? language;
+    } catch {
+      return language;
+    }
+  }
+  return language;
+}
+
+/** Subtitles as "English (SRT)", with "burned in" or the format the player receives. */
+export function SubtitleValue({ track }: { track: Track }) {
+  const language = languageName(track.language);
+  return (
+    <>
+      {language ? `${language} (${track.source})` : track.source}
+      {track.output && <span className="text-amber-700 dark:text-amber-300"> {track.transcoding ? track.output.toLowerCase() : `→ ${track.output}`}</span>}
+    </>
+  );
+}
+
 function TrackRow({ label, track }: { label: string; track?: Track }) {
   if (!track?.source) return null;
   return (
@@ -268,6 +292,12 @@ function SessionCard({ session: reportedSession, onOpen }: { session: NowPlaying
       {showDetails && <dl className="space-y-1 text-sm" onClick={onOpen}>
         <TrackRow label="Video" track={session.video} />
         <TrackRow label="Audio" track={session.audio} />
+        {session.subtitles?.source && (
+          <div className="flex gap-2">
+            <dt className="w-16 shrink-0 text-slate-500">Subtitles</dt>
+            <dd className="min-w-0"><SubtitleValue track={session.subtitles} /></dd>
+          </div>
+        )}
         <TrackRow label="Container" track={session.container} />
         {session.bitrateKbps !== undefined && (
           <div className="flex gap-2">
@@ -473,16 +503,12 @@ function SessionDetails({ session: reportedSession, server, onClose }: { session
               <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${decisionStyle[session.decision].className}`}>{streamLabel(session)}</span>
               {session.hardwareTranscode && <span className="ml-2 text-xs text-violet-700 dark:text-violet-300">Hardware</span>}
             </DetailRow>
-            {container && <DetailRow label="Container">{container}</DetailRow>}
             {session.video?.source && <DetailRow label="Video"><TrackValue track={session.video} /></DetailRow>}
             {session.audio?.source && <DetailRow label="Audio"><TrackValue track={session.audio} /></DetailRow>}
             {session.subtitles?.source && (
-              <DetailRow label="Subtitles">
-                {session.subtitles.source}
-                {session.subtitles.language && `, ${session.subtitles.language}`}
-                {session.subtitles.output && <span className="text-amber-700 dark:text-amber-300"> ({session.subtitles.output.toLowerCase()})</span>}
-              </DetailRow>
+              <DetailRow label="Subtitles"><SubtitleValue track={session.subtitles} /></DetailRow>
             )}
+            {container && <DetailRow label="Container">{container}</DetailRow>}
           </DetailGroup>
           <DetailGroup>
             {(session.player.address || session.player.local !== undefined) && (

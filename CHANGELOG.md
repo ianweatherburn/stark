@@ -53,8 +53,9 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
 - Hide on each person in Users (the eye at the top right of their card). Hidden people leave the
   list and its totals until you tap the hidden count to show them. Their plays still count in
   watch statistics and History, and nothing changes on Plex or Silo.
-- Now Playing details show Silo's subtitle below Audio (format, forced, SDH, external file,
-  language, and whether it is burned in). Plex already showed its subtitle there.
+- Now Playing shows the subtitle being streamed, as "English (SRT)", below Audio and above
+  Container, on each stream's card and in its details, for Plex and Silo, with forced, SDH,
+  external file and burned in where they apply.
 - Library browsing: the "…" on each library in Insights > Library now opens Library, Collections
   or Statistics, above Scan library files and the other library actions.
   - Library lists every movie or show A to Z, with the letter you're scrolling through (# for

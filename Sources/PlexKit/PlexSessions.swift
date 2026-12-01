@@ -280,7 +280,13 @@ extension PlexMediaServerClient {
             ? join((transcode?.audioCodec ?? output?.audioCodec).map(audioCodecLabel), (transcode?.audioChannels?.value ?? output?.audioChannels?.value).map(channelLabel))
             : nil
         let audioStream = output?.stream(type: 2)
+        // Plex marks the subtitle in use as selected. A session that lists exactly one subtitle
+        // stream is using it even when Plex leaves the mark off (some players do).
         let subtitleStream = output?.stream(type: 3, selectedOnly: true)
+            ?? output.flatMap { media in
+                let listed = media.streams.filter { $0.streamType?.value == 3 }
+                return listed.count == 1 ? listed.first : nil
+            }
         let burning = subtitleStream?.burn != nil || transcode?.subtitleDecision == "burn"
         let hardwareDecode = transcode?.transcodeHwDecoding.map { !$0.isEmpty }
         let hardwareEncode = transcode?.transcodeHwEncoding.map { !$0.isEmpty }
