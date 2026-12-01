@@ -44,13 +44,18 @@ both Plex and Silo. Jellyfin follows later.
 
 - Activity on each server card: what Plex and Silo are doing in the background, with progress and
   Cancel where the server allows it.
-- Scan, refresh metadata, analyze and empty trash for each library (Features > Libraries).
+- Scan, refresh metadata, analyze and empty trash for each library (Insights > Library).
 - Scheduled tasks for Plex (Butler) and Silo with Run and Stop, and maintenance: clean bundles and
   optimize the database on Plex, restart Silo.
 - Devices for each server: Plex account devices and Silo sign-ins, with Remove where the server
   allows it, plus every device that played on the server.
 - An alias for each person, shown everywhere instead of the Plex or Silo username.
 - Opt-in alerts when a task or scan finishes or fails.
+- One Insights menu in place of Monitor and Features: Stats, Library and Server health.
+- Stats merges Watch stats, Graphs and Top Played into Overview, Activity, Titles, People and
+  Playback, all from Stark's own history, with Movies or TV, Everyone, Others or Me, and plays or
+  duration, over the last 24 hours to all time.
+- Plays imported from Plex's history count as the full length of what was watched.
 
 ## Next
 

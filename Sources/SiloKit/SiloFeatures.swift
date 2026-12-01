@@ -139,36 +139,4 @@ extension SiloClient {
                 )
             }
     }
-
-    /// Movies and episodes played since `since` (all of them when nil), from Silo's playback
-    /// history. Plays under two minutes that didn't finish are left out.
-    public func historyPlays(since: Date?) async throws -> [HistoryPlay] {
-        var plays: [HistoryPlay] = []
-        var cursor: String?
-        var pages = 0
-        repeat {
-            let page = try await playbackHistory(endedAfter: since, cursor: cursor)
-            plays += page.items.compactMap(Self.play)
-            cursor = page.page?.has_more == true ? page.page?.next_cursor : nil
-            pages += 1
-        } while cursor != nil && pages < 5000
-        return plays
-    }
-
-    static func play(_ entry: SiloHistoryEntry) -> HistoryPlay? {
-        guard let at = entry.startedAt ?? entry.endedAt, let item = entry.media_item_id else { return nil }
-        let seconds = entry.played_seconds
-        guard entry.completed == true || (seconds ?? 0) >= 120 else { return nil }
-        let user = entry.user_id ?? entry.username ?? "unknown"
-        switch entry.media_type {
-        case "movie":
-            return HistoryPlay(at: at, isMovie: true, itemID: item, groupKey: item, title: entry.media_title ?? "Untitled",
-                               userID: user, userName: entry.username, seconds: seconds)
-        case "episode":
-            let show = entry.series_title ?? entry.media_title ?? "Untitled"
-            return HistoryPlay(at: at, isMovie: false, itemID: item, groupKey: show, title: show, userID: user, userName: entry.username, seconds: seconds)
-        default:
-            return nil
-        }
-    }
 }

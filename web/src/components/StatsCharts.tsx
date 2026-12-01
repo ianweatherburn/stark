@@ -1,3 +1,4 @@
+import { Link } from "react-router";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 
 // Small SVG charts for watch statistics. Like Charts.tsx, no chart library.
@@ -373,7 +374,8 @@ export function StackedBarChart({ labels, parts, format, label, tick, hoverLabel
 
 /// Horizontal stacked bars, one row per name, longest first.
 export function StackedRows({ rows, parts, format, empty }: {
-  rows: { name: string; values: number[] }[];
+  /** `href` makes the name a link, such as to a person's own statistics. */
+  rows: { name: string; values: number[]; href?: string }[];
   parts: { key: string; label: string; color: string }[];
   format: (value: number) => string;
   empty: string;
@@ -396,7 +398,15 @@ export function StackedRows({ rows, parts, format, empty }: {
           return (
             <li key={row.name} className="text-sm">
               <div className="flex items-baseline justify-between gap-2">
-                <span className="truncate">{row.name}</span>
+                <span className="truncate">
+                  {row.href ? (
+                    <Link to={row.href} className="underline decoration-slate-300 underline-offset-2 hover:text-sky-700 hover:decoration-sky-500 dark:decoration-slate-600 dark:hover:text-sky-300">
+                      {row.name}
+                    </Link>
+                  ) : (
+                    row.name
+                  )}
+                </span>
                 <span className="shrink-0 text-xs tabular-nums text-slate-500">
                   {parts.map((part, index) => `${part.label} ${format(row.values[index] ?? 0)}`).join(" · ")}
                 </span>

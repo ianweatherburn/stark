@@ -1,14 +1,14 @@
+// Insights > Server health: the header's server's CPU, memory, network and disks. It reads
+// the server only while it shows.
+
 import { useEffect, useRef, useState } from "react";
-import { Link, useSearchParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
-import { BarChart3, CalendarClock, Check, Gauge, ScrollText } from "lucide-react";
+import { CalendarClock, Check } from "lucide-react";
 import { api, type DiskUsage, type ResourceSample, type ServerStatus } from "../lib/api";
-import { useActiveServer, useServers } from "../lib/hooks";
 import { kindLabel, requirementLabel } from "../lib/labels";
-import { Card, ErrorText, PageTitle } from "../components/Form";
+import { Card, ErrorText } from "../components/Form";
 import { KindMark } from "../components/ServerBits";
 import { TimeChart, UsageBar } from "../components/Charts";
-import { WatchStatsView } from "./WatchStats";
 
 const windows = [
   { minutes: 1, label: "1 min" },
@@ -132,7 +132,7 @@ function useResourceHistory(server: ServerStatus | undefined, enabled = true) {
   return { samples, report: query.data, error: query.error, loading: query.isPending };
 }
 
-function ServerMonitor({ server }: { server: ServerStatus }) {
+export function ServerMonitor({ server }: { server: ServerStatus }) {
   const [minutes, setMinutes] = useState(5);
   const [span, setSpan] = useState<Range>("live");
   const [now, setNow] = useState(Date.now());
@@ -322,74 +322,6 @@ function ServerMonitor({ server }: { server: ServerStatus }) {
           ? `While this page is open, Stark reads ${server.name} every ${report?.refreshSeconds ?? 5} seconds. Otherwise it reads it once a minute and keeps 7 days of history.`
           : `From Stark's own history: one reading a minute${past.data && past.data.bucketSeconds > 60 ? `, averaged over ${past.data.bucketSeconds / 60} minutes per point` : ""}. Viewing it doesn't ask ${server.name} for anything.`}
       </p>
-    </div>
-  );
-}
-
-const tabs = [
-  { id: "system", label: "System", icon: Gauge },
-  { id: "stats", label: "Watch stats", icon: BarChart3 },
-] as const;
-
-/// System (the selected server's CPU, memory, network and disks) and watch statistics, one tab
-/// each. Only the open tab asks for anything, so System reads the server only while it shows.
-export function MonitorPage() {
-  const servers = useServers();
-  const active = useActiveServer(servers.data?.servers);
-  const [params, setParams] = useSearchParams();
-  const tab = params.get("tab") === "stats" ? "stats" : "system";
-  return (
-    <div className="space-y-4">
-      <PageTitle
-        action={
-          <div className="flex items-center gap-4">
-            {active && tab === "system" && (
-              <Link to="/logs?tab=server" className="hidden min-h-11 items-center gap-2 text-sm font-medium text-sky-600 lg:inline-flex dark:text-sky-400">
-                <ScrollText className="size-4" aria-hidden="true" /> Server log
-              </Link>
-            )}
-            {/* Phones have no Logs tab; Logs opens from here. */}
-            <Link to="/logs" className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-slate-300 px-3 text-sm font-medium lg:hidden dark:border-slate-700">
-              <ScrollText className="size-4" aria-hidden="true" /> Logs
-            </Link>
-          </div>
-        }
-      >
-        Monitor
-      </PageTitle>
-      <div role="tablist" aria-label="Monitor" className="flex gap-1 border-b border-slate-200 dark:border-slate-800">
-        {tabs.map(({ id, label, icon: Icon }) => (
-          <button
-            key={id}
-            role="tab"
-            id={`monitor-tab-${id}`}
-            aria-selected={tab === id}
-            aria-controls={`monitor-panel-${id}`}
-            onClick={() => setParams(id === "system" ? {} : { tab: id }, { replace: true })}
-            className={`-mb-px inline-flex min-h-11 items-center gap-2 border-b-2 px-3 text-sm font-medium ${
-              tab === id
-                ? "border-sky-600 text-slate-950 dark:border-sky-400 dark:text-white"
-                : "border-transparent text-slate-600 hover:text-slate-950 dark:text-slate-400 dark:hover:text-white"
-            }`}
-          >
-            <Icon className="size-4" aria-hidden="true" /> {label}
-          </button>
-        ))}
-      </div>
-      <div role="tabpanel" id={`monitor-panel-${tab}`} aria-labelledby={`monitor-tab-${tab}`}>
-        {tab === "stats" ? (
-          <WatchStatsView />
-        ) : (
-          <>
-            {servers.isSuccess && !active && (
-              <Card>
-                <p className="text-sm">No servers yet. <Link to="/servers" className="font-medium text-sky-600 dark:text-sky-400">Add a Plex or Silo server</Link> to see its CPU, memory and network.</p>
-              </Card>
-            )}
-            {active && <ServerMonitor key={active.id} server={active} />}
-          </>
-        )}
-      </div>
     </div>
   );
 }

@@ -41,10 +41,10 @@ function BackButton({ period, server }: { period: StatsPeriod; server: string })
   const navigate = useNavigate();
   const location = useLocation();
   const fallback = () => {
-    const query = new URLSearchParams({ tab: "stats" });
+    const query = new URLSearchParams();
     if (period !== "week") query.set("period", period);
     if (server !== "all") query.set("server", server);
-    navigate(`/monitor?${query}`);
+    navigate(`/insights${query.size ? `?${query}` : ""}`);
   };
   return (
     <button
@@ -262,7 +262,7 @@ export function PersonStatsPage() {
               })}
             </ul>
             <p className="mt-2 text-xs text-slate-500">
-              Link or unlink accounts on the <Link to="/monitor?tab=stats&view=users" className={linkClass}>Users</Link> view.
+              Link or unlink accounts on <Link to="/users/link" className={linkClass}>Link accounts</Link>.
             </p>
           </ChartCard>
           <div className="grid gap-4 xl:grid-cols-2">

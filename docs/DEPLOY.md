@@ -270,17 +270,19 @@ Stark is built to stay out of your servers' way:
   moves on its own in between) and every 60 seconds when nothing plays. Without a live connection
   it asks every 5 seconds while something plays and every 15 seconds otherwise. With nobody looking
   and no stream alerts, it asks once a minute. Any number of open browsers share one check.
-- **Watch statistics** come from Stark's own history, so opening Monitor > Watch stats asks no
+- **Watch statistics** (Insights > Stats) come from Stark's own history, so opening them asks no
   server for anything. Stark records each play from the Now Playing checks above. From Silo it also
   imports the whole playback history once (in pages of 200), then reads only plays that ended since
   the last read: about 90 seconds after a stream ends, and every 30 minutes. From Plex it imports
-  the finished views in Plex's own history once. Account names and emails are read every 6 hours,
+  the finished views in Plex's own history once. Plex keeps no watch time for those, so Stark looks
+  up each title's length once, at most 500 titles (10 requests of 50) every 30 minutes, until every
+  imported play has one; after that it asks nothing more. Account names and emails are read every 6 hours,
   to link a person's Plex and Silo accounts. Silo posters on the statistics page ask Silo for a
   fresh poster link at most once per title every 30 minutes.
-- **Monitor (CPU, memory, network, GPU, disk)** reads a server every 5 seconds (Silo) or 6 seconds
-  (Plex) while the Monitor page is open and visible. Silo samples on its own schedule, so this read
+- **Server health (Insights; CPU, memory, network, GPU, disk)** reads a server every 5 seconds
+  (Silo) or 6 seconds (Plex) while that tab is open and visible. Silo samples on its own schedule, so this read
   never probes hardware; Plex returns its own recent history, the same data the Plex dashboard
-  draws. With nobody looking, Stark reads each server **once a minute**, so Monitor can show the last
+  draws. With nobody looking, Stark reads each server **once a minute**, so Server health can show the last
   12 hours, 24 hours or 7 days. Each minute is averaged and stored in Stark's database for 7 days
   (about 10,000 small rows per server). Viewing 12 hours, 24 hours or 7 days reads only that
   database, not the server.
@@ -289,12 +291,8 @@ Stark is built to stay out of your servers' way:
   branch, so Stark needs outbound HTTPS to those two hosts for it to work.
 - **Conversions** on the Servers overview: Stark asks each Plex server for its transcode sessions
   (`/transcode/sessions`) every 30 seconds, only while the Servers page is open. Silo is not asked.
-- **Features** asks the server shown in the header, only while that tab is open:
-  - **Graphs and Top Played** page through the server's own play history (Plex
-    `/status/sessions/history/all`, Silo `/admin/playback-history`) and keep it for 10 minutes, so
-    switching filters asks again only after that. On Plex, Graphs' watch time also reads the
-    length of each title played, 50 titles a request, once per title while Stark runs.
-  - **Recently Added** reads the newest 40 movies and episodes each time you open it.
+- **Insights > Library** asks the server shown in the header, only while that tab is open:
+  - **Recently added** reads the newest 40 movies and episodes each time you open it.
   - **Libraries** reads the list of libraries when opened. Counts and sizes need every movie and
     episode read once (Plex 500 a request, Silo 200), so Stark does it the first time you open
     Libraries, then once a day from 4 AM in Stark's time zone (`TZ`), and when you press Count now.
@@ -307,7 +305,7 @@ Stark is built to stay out of your servers' way:
 - **Transcoding streams** need the file's own details from the library. Stark reads them once per
   stream, not on every check.
 - **Health checks** send one small identity request per connection address every 60 seconds.
-- **History and Users** come from Stark's own history, like Watch stats, so opening them asks no
+- **History and Users** come from Stark's own history, like Insights > Stats, so opening them asks no
   server for anything. History Details' "i" (Media details) reads the server only when tapped.
 - **Manage Users** asks only while that page is open: on Plex it reads plex.tv (your friends, their
   shares and pending invitations), not your Plex server; on Silo it reads the account list, the
@@ -331,7 +329,7 @@ Stark is built to stay out of your servers' way:
   - **Library actions** (scan, refresh metadata, analyze, empty trash) and maintenance buttons
     (clean bundles, optimize database, restart Silo) send one request when you press them.
 - A browser tab that is hidden or in the background closes its live connection and stops the
-  Monitor and Logs pages asking, so it doesn't keep Stark checking often.
+  Server health and Logs asking, so it doesn't keep Stark checking often.
 
 ## Manage Users
 

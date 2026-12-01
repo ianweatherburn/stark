@@ -13,6 +13,19 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
 
 ### Added
 
+- Insights, one menu in place of Monitor and Features, with three tabs: Stats, Library and
+  Server health. On a phone the tabs are Now Playing, History, Insights, Users and More.
+- Insights > Stats brings Watch stats, Graphs and Top Played together in five sections, with a
+  bar to jump between them and a fold on each: Overview (totals, plays or watch time over time,
+  concurrent streams), Activity (day of the week, peak hours, when users are active), Titles (the
+  top 10 movies and shows by plays and by viewers, plays by library, recently watched), People
+  (the 10 most active users) and Playback (stream quality, transcode reasons, direct play by
+  device, resolution changes, platforms, bandwidth).
+- Stats filters: the last 24 hours, 7, 30 or 90 days, a year or all time; all servers, Plex or
+  Silo; Movies and TV, Movies or TV; Everyone, Others or Me; and charts by plays or by duration,
+  with Movies and TV stacked. The last 24 hours shows each hour.
+- Users > Link accounts (the link icon on Users) for joining a person's Plex and Silo accounts and
+  setting aliases, which used to be Watch stats > Users.
 - Activity, Tasks and Devices tabs on each server card on the Servers page.
 - Activity: what the server is doing in the background, such as a library scan, a metadata
   refresh, media analysis or preview thumbnails, with progress and Cancel where the server allows
@@ -24,9 +37,9 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
   can't be removed); on Silo, every account's signed-in devices, with Sign out. Both also list
   every device that played on that server, with who used it and when. Search covers name,
   platform, person and address.
-- A "…" menu on each library in Features > Libraries: Scan, Refresh metadata, Analyze and Empty
+- A "…" menu on each library in Insights > Library: Scan, Refresh metadata, Analyze and Empty
   trash (Plex), and Cancel scan.
-- An alias for each person, set from their watch stats or the people list. Stark shows the alias
+- An alias for each person, set from their stats page or Users > Link accounts. Stark shows the alias
   everywhere, including Now Playing, History, Users, Manage users and alerts, with the account
   name beside it where it helps.
 - Settings > Notifications > Scans and tasks: Library scan finished, Other task finished (routine
@@ -35,13 +48,19 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
 - Attach posters (Settings > Notifications > Apprise, off by default): Apprise messages about a
   movie or show carry its poster. Stark fetches the poster from your server and uploads the image
   to Apprise, so Apprise never needs access to Plex or Silo.
-- Features > Libraries shows the total space used by the libraries shown.
+- Insights > Library shows the total space used by the libraries shown.
 - Hide on each person in Users (the eye at the top right of their card). Hidden people leave the
   list and its totals until you tap the hidden count to show them. Their plays still count in
   watch statistics and History, and nothing changes on Plex or Silo.
 
 ### Changed
 
+- Plays imported from Plex's own history count as the full length of what was watched, in Stats
+  and Users, because Plex keeps no watch time. Stark looks each title's length up once, a few
+  hundred titles every 30 minutes, and remembers it.
+- Graphs and Top Played no longer read your server's play history: they come from Stark's own
+  history, like the rest of Stats, so opening them asks Plex and Silo for nothing.
+- Old Monitor and Features links and bookmarks open the matching Insights tab.
 - Each server card on the Servers page opens and closes from the arrow at its top right. Closed,
   it shows only the name, version and Online line (and any warning). Stark remembers it per server
   in this browser, and a closed card stops its Activity, Tasks and Devices tabs asking the server.

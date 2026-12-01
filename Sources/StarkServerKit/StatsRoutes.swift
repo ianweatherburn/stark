@@ -56,7 +56,7 @@ func addStatsRoutes(_ group: RouterGroup<StarkRequestContext>, _ services: Stark
         let query = request.uri.queryParameters
         return StatsFilter(
             period: query.get("period"), server: query.get("server"),
-            offsetMinutes: query.get("tz").flatMap { Int($0) }
+            offsetMinutes: query.get("tz").flatMap { Int($0) }, who: query.get("who"), media: query.get("media")
         )
     }
 

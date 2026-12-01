@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Navigate, Route, Routes, useLocation } from "react-router";
+import { Navigate, Route, Routes, useLocation, useParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "./lib/api";
 import { Layout } from "./components/Layout";
@@ -14,9 +14,10 @@ import { ChangelogPage } from "./pages/Changelog";
 import { SettingsPage } from "./pages/Settings";
 import { NowPlayingPage } from "./pages/NowPlaying";
 import { AlertsPage } from "./pages/Alerts";
-import { MonitorPage } from "./pages/Monitor";
+import { InsightsPage } from "./pages/Insights";
 import { LogsPage } from "./pages/Logs";
-import { FeaturesPage, LibraryLayoutPage } from "./pages/Features";
+import { LibraryLayoutPage } from "./pages/Library";
+import { LinkAccountsPage } from "./pages/LinkAccounts";
 import { HistoryPage } from "./pages/History";
 import { UsersPage } from "./pages/Users";
 import { ManageUsersPage } from "./pages/ManageUsers";
@@ -40,6 +41,31 @@ function AuthGate({ children }: { children: ReactNode }) {
   return <>{children}</>;
 }
 
+/// Monitor and Features became Insights in 0.6.0; old links and bookmarks land in the right place.
+function MonitorRedirect() {
+  const location = useLocation();
+  const params = new URLSearchParams(location.search);
+  if (params.get("tab") !== "stats") return <Navigate to="/insights?tab=health" replace />;
+  if (params.get("view") === "users") return <Navigate to="/users/link" replace />;
+  params.delete("tab");
+  params.delete("view");
+  const query = params.toString();
+  return <Navigate to={`/insights${query ? `?${query}` : ""}`} replace />;
+}
+
+function FeaturesRedirect() {
+  const tab = new URLSearchParams(useLocation().search).get("tab");
+  if (tab === "libraries") return <Navigate to="/insights?tab=library" replace />;
+  if (tab === "recent") return <Navigate to="/insights?tab=library&view=recent" replace />;
+  return <Navigate to="/insights" replace />;
+}
+
+function KeepQuery({ to }: { to: string }) {
+  const { id } = useParams();
+  const location = useLocation();
+  return <Navigate to={`${to.replace(":id", id ?? "")}${location.search}`} replace />;
+}
+
 export function App() {
   return (
     <Routes>
@@ -57,11 +83,16 @@ export function App() {
         <Route path="users" element={<UsersPage />} />
         <Route path="users/manage" element={<ManageUsersPage />} />
         <Route path="more" element={<MorePage />} />
-        <Route path="monitor" element={<MonitorPage />} />
-        <Route path="monitor/stats/title" element={<TitleStatsPage />} />
-        <Route path="monitor/stats/user/:id" element={<PersonStatsPage />} />
-        <Route path="features" element={<FeaturesPage />} />
-        <Route path="features/libraries/edit" element={<LibraryLayoutPage />} />
+        <Route path="insights" element={<InsightsPage />} />
+        <Route path="insights/title" element={<TitleStatsPage />} />
+        <Route path="insights/user/:id" element={<PersonStatsPage />} />
+        <Route path="insights/libraries/edit" element={<LibraryLayoutPage />} />
+        <Route path="users/link" element={<LinkAccountsPage />} />
+        <Route path="monitor" element={<MonitorRedirect />} />
+        <Route path="monitor/stats/title" element={<KeepQuery to="/insights/title" />} />
+        <Route path="monitor/stats/user/:id" element={<KeepQuery to="/insights/user/:id" />} />
+        <Route path="features" element={<FeaturesRedirect />} />
+        <Route path="features/libraries/edit" element={<Navigate to="/insights/libraries/edit" replace />} />
         <Route path="logs" element={<LogsPage />} />
         <Route path="servers" element={<ServersPage />} />
         <Route path="events" element={<Navigate to="/logs" replace />} />

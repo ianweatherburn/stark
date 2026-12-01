@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CalendarRange, Eye, EyeOff, Film, Search, Tv, UserCog } from "lucide-react";
+import { CalendarRange, Eye, EyeOff, Film, Search, Tv, UserCog, Link2 } from "lucide-react";
 import { api, type ServerStatus, type UserCard, type UsersPeriod } from "../lib/api";
 import { useServers } from "../lib/hooks";
 import { Card, ErrorText, PageTitle } from "../components/Form";
@@ -84,6 +84,9 @@ export function UsersPage() {
                 </div>
               )}
             </MenuButton>
+            <Link to="/users/link" className={`${iconButton} border border-slate-300 dark:border-slate-700`} aria-label="Link accounts" title="Link a person's Plex and Silo accounts, and set aliases">
+              <Link2 className="size-5" aria-hidden="true" />
+            </Link>
             <Link to="/users/manage" className={`${iconButton} border border-slate-300 dark:border-slate-700`} aria-label="Manage users" title="Manage users">
               <UserCog className="size-5" aria-hidden="true" />
             </Link>
@@ -163,7 +166,6 @@ function Summary({ label, value }: { label: string; value: string }) {
   );
 }
 
-const statsPeriod = { day: "week", week: "week", month: "month", quarter: "year", year: "year", all: "all" } as const;
 
 function UserTile({ user, servers, period, server, onHide, busy }: {
   user: UserCard;
@@ -189,7 +191,7 @@ function UserTile({ user, servers, period, server, onHide, busy }: {
         {user.hidden ? <Eye className="size-4" aria-hidden="true" /> : <EyeOff className="size-4" aria-hidden="true" />}
       </button>
       <Link
-        to={personHref(user.id, statsPeriod[period], server === "all" || server === "plex" || server === "silo" ? server : "all")}
+        to={personHref(user.id, period, server === "all" || server === "plex" || server === "silo" ? server : "all")}
         className={`block h-full rounded-xl border border-slate-200 bg-white p-4 shadow-sm hover:border-sky-300 dark:border-slate-800 dark:bg-slate-900 dark:hover:border-sky-500/50 ${user.hidden ? "opacity-60" : ""}`}
       >
         <div className="flex items-center gap-3 pr-8">

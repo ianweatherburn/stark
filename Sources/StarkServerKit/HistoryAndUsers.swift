@@ -198,7 +198,7 @@ struct HistoryQueries: Sendable {
         var totals: [Int: Totals] = [:]
         for row in try await database.query(
             """
-            SELECT a.person_id AS person, p.media_type AS type, COUNT(*) AS plays, COALESCE(SUM(p.watched_seconds), 0) AS watch, MAX(p.started_at) AS last
+            SELECT a.person_id AS person, p.media_type AS type, COUNT(*) AS plays, COALESCE(SUM(\(StatsFilter.watched)), 0) AS watch, MAX(p.started_at) AS last
             FROM plays p JOIN watch_accounts a ON a.id = p.account_id WHERE \(clause) AND p.media_type IN ('movie', 'episode')
             GROUP BY a.person_id, p.media_type
             """, binds
@@ -219,7 +219,7 @@ struct HistoryQueries: Sendable {
             totals[person] = entry
         }
         let untimed = try await database.query(
-            "SELECT COUNT(*) AS n FROM plays p WHERE \(clause) AND p.media_type IN ('movie', 'episode') AND p.watched_seconds IS NULL", binds
+            "SELECT COUNT(*) AS n FROM plays p WHERE \(clause) AND p.media_type IN ('movie', 'episode') AND \(StatsFilter.watched) IS NULL", binds
         ).first?.column("n")?.integer ?? 0
 
         let cards = accounts.keys.map { id -> UserCard in

@@ -6,6 +6,7 @@ import Logging
 import PlexKit
 import SiloKit
 import StarkCore
+import SQLiteNIO
 
 @Suite struct WatchHistoryTests {
     struct Setup {
@@ -124,6 +125,40 @@ import StarkCore
         #expect(plexOnly.totals.plays == 1)
         let people = try await s.stats.people(StatsFilter(period: "all", server: nil, offsetMinutes: 0, now: now))
         #expect(people.people.count == 1 && people.people.first?.accounts.count == 2)
+        try await s.database.close()
+    }
+
+    @Test func moviesAndTVApartWithPlexImportsTimedByLength() async throws {
+        let s = try await setup()
+        let now = Date()
+        await s.history.observe(server: plex, sessions: [session(server: "p", position: 100)], now: now.addingTimeInterval(-3 * 3600))
+        await s.history.observe(server: plex, sessions: [session(server: "p", position: 160)], now: now.addingTimeInterval(-3 * 3600 + 60))
+        // Two finished views imported from Plex's history: one whose length Stark knows, one not yet.
+        for (key, duration) in [("a", SQLiteData.float(7200)), ("b", .null)] {
+            try await s.database.query(
+                """
+                INSERT INTO plays (server_id, server_kind, session_key, origin, status, started_at, ended_at, updated_at, completed, media_type, item_id, title, duration_seconds)
+                VALUES ('p', 'plex', ?, 'import', 'stopped', ?, ?, ?, 1, 'movie', ?, 'Dune', ?)
+                """,
+                [.text("history:\(key)"), .float(now.timeIntervalSince1970 - 3600), .float(now.timeIntervalSince1970 - 3600),
+                 .float(now.timeIntervalSince1970 - 3600), .text(key), duration]
+            )
+        }
+        let day = try await s.stats.overview(StatsFilter(period: "day", server: "all", offsetMinutes: 0, now: now))
+        #expect(day.granularity == "hour")
+        #expect(day.buckets.count == 25)
+        #expect(day.totals.plays == 3)
+        #expect(day.totals.estimatedPlays == 1 && day.totals.untimedPlays == 1)
+        #expect(day.totals.watchSeconds == 7200 + 60)
+        #expect(day.buckets.reduce(0) { $0 + $1.split.movies } == 2 && day.buckets.reduce(0) { $0 + $1.split.tv } == 1)
+        #expect(day.weekdays.reduce(0) { $0 + $1.movies + $1.tv } == 3)
+        #expect(day.weekdays.reduce(0) { $0 + $1.movieSeconds } == 7200)
+
+        let movies = try await s.stats.overview(StatsFilter(period: "week", server: "all", offsetMinutes: 0, media: "movie", now: now))
+        #expect(movies.totals.plays == 2 && movies.topShows.isEmpty && movies.topMovies.first?.plays == 2)
+        let tv = try await s.stats.overview(StatsFilter(period: "week", server: "all", offsetMinutes: 0, media: "tv", now: now))
+        #expect(tv.totals.plays == 1 && tv.topMovies.isEmpty)
+        #expect(tv.topUsers.first?.split.tv == 1 && tv.topUsers.first?.split.movies == 0)
         try await s.database.close()
     }
 

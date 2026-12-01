@@ -114,7 +114,7 @@ export function HistoryPage() {
         {filtered && <span className="rounded-full bg-sky-50 px-3 py-1 text-xs font-medium text-sky-800 dark:bg-sky-500/15 dark:text-sky-200">{filterLabel}</span>}
       </div>
       {who !== "everyone" && (
-        <p className="text-xs text-slate-500">Me is the owner account on each server, together with any accounts linked to it in Watch stats.</p>
+        <p className="text-xs text-slate-500">Me is the owner account on each server, together with any accounts linked to it under Users, Link accounts.</p>
       )}
 
       <ErrorText error={history.error} />

@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 
-// Small SVG charts for the Monitor page. No chart library: the page draws a few lines, and
+// Small SVG charts for Insights > Server health. No chart library: the page draws a few lines, and
 // keeping it to plain SVG keeps the app small on phones.
 
 export interface Series {

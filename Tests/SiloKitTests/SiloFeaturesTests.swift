@@ -14,19 +14,6 @@ import StarkCore
         #expect(SiloClient.libraries(list.items).map(\.kind) == ["movie", "show", "mixed"])
     }
 
-    @Test func shortUnfinishedPlaysAreLeftOut() throws {
-        let page = try JSONDecoder().decode(SiloHistoryPage.self, from: Data("""
-        {"items":[
-          {"session_id":"1","user_id":"u1","media_item_id":"ep1","media_type":"episode","series_title":"Severance","started_at":"2026-11-01T20:00:00Z","played_seconds":2400},
-          {"session_id":"2","user_id":"u1","media_item_id":"m1","media_type":"movie","media_title":"Dune","started_at":"2026-11-01T20:00:00Z","played_seconds":30},
-          {"session_id":"3","user_id":"u2","media_item_id":"m1","media_type":"movie","media_title":"Dune","started_at":"2026-11-01T20:00:00Z","played_seconds":30,"completed":true}]}
-        """.utf8))
-        let plays = page.items.compactMap(SiloClient.play)
-        #expect(plays.map(\.itemID) == ["ep1", "m1"])
-        #expect(plays[0].groupKey == "Severance" && plays[0].seconds == 2400)
-        #expect(plays[1].userID == "u2")
-    }
-
     @Test func recentlyAddedUsesSeriesArtworkForEpisodes() throws {
         let cards = try JSONDecoder().decode(SiloCatalogCards.self, from: Data("""
         {"items":[{"content_id":"e1","type":"episode","title":"Pilot","series_title":"Severance","season_number":1,"episode_number":1,
