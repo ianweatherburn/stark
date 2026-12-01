@@ -139,7 +139,9 @@ marks each of these.
 ### Silo
 
 Stark needs an **unscoped admin API key** from Silo. Without admin access, Silo won't share its
-logs or CPU and memory statistics, or let Stark stop and pause streams.
+logs or CPU and memory statistics, or let Stark stop and pause streams. The same key lets Stark
+run and cancel Silo's scheduled tasks, scan libraries, restart Silo, and sign any account's device
+out of Silo from Servers > Devices.
 
 1. Sign in to Silo with an administrator account.
 2. Find API keys in Silo's settings and create a key named "Stark".
@@ -305,6 +307,22 @@ Stark is built to stay out of your servers' way:
   libraries and the invite codes once when opened, and one account when you tap it.
 - **Posters, Media Details and cast** are fetched only when you open them. Browsers keep posters
   for an hour.
+- **Activity, Tasks and Devices** on the Servers page:
+  - **Plex activity** (scans, metadata refreshes, media analysis) arrives on the live connection
+    that is already open, so nothing is polled. When Stark starts or reconnects it reads
+    `/activities` once.
+  - **Silo activity** reads Silo's task list and job list every 5 seconds, only while a Silo
+    server's Activity tab is open.
+  - **Tasks** reads Plex's Scheduled Tasks (Butler) or Silo's task list when the tab opens and
+    every 30 seconds while it stays open.
+  - **Devices** reads the list once when the tab opens and when you press Refresh. On Plex this is
+    plex.tv's list of devices on your account, not your server. On Silo it is one request for each
+    account's sign-ins, 4 at a time. Devices that played on a server come from Stark's own history.
+  - **Task alerts** (a task finished, a task failed; off by default): Plex reports these on the live
+    connection, so nothing is polled. For Silo, while one of them is switched on, Stark reads Silo's
+    task list every 60 seconds, even with nobody looking.
+  - **Library actions** (scan, refresh metadata, analyze, empty trash) and maintenance buttons
+    (clean bundles, optimize database, restart Silo) send one request when you press them.
 - A browser tab that is hidden or in the background closes its live connection and stops the
   Monitor and Logs pages asking, so it doesn't keep Stark checking often.
 

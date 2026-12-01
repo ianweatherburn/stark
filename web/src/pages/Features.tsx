@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowDown, ArrowLeft, ArrowUp, BarChart3, Clock3, Eye, EyeOff, Library, Search, SlidersHorizontal, Trophy, X } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowUp, BarChart3, Clock3, Eye, EyeOff, Library, MoreHorizontal, Search, SlidersHorizontal, Trophy, X } from "lucide-react";
 import {
   api,
   type AddedItem,
@@ -9,6 +9,7 @@ import {
   type FeaturePeriod,
   type GraphBucket,
   type LibraryCard,
+  type LibraryAction,
   type LibraryLayout,
   type ServerStatus,
   type TopUsers,
@@ -240,7 +241,7 @@ function LibrariesView({ server }: { server: ServerStatus }) {
       )}
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {shown.map((library) => (
-          <LibraryTile key={library.id} library={library} counting={query.data?.counting ?? false} />
+          <LibraryTile key={library.id} server={server} library={library} counting={query.data?.counting ?? false} />
         ))}
       </div>
       {query.data && (
@@ -262,15 +263,75 @@ function LibrariesView({ server }: { server: ServerStatus }) {
   );
 }
 
-function LibraryTile({ library, counting }: { library: LibraryCard; counting: boolean }) {
+const libraryActions: { id: LibraryAction; label: string; confirm: string; plexOnly?: boolean }[] = [
+  { id: "scan", label: "Scan library files", confirm: "Scan {library} for new, changed and removed files?" },
+  { id: "refresh", label: "Refresh all metadata", confirm: "Download metadata again for every item in {library}? On a big library this takes a while and uses the server's CPU." },
+  { id: "analyze", label: "Analyse media", confirm: "Analyse every item's media in {library}? This reads every file and can take a long time.", plexOnly: true },
+  { id: "emptyTrash", label: "Empty trash", confirm: "Remove items in {library} whose files are gone? This can't be undone.", plexOnly: true },
+  { id: "cancel", label: "Stop scan", confirm: "Stop {library}'s scan or refresh?" },
+];
+
+/// Scan, refresh and clean up one library, from the "…" on its card.
+function LibraryMenu({ server, library, onMessage }: { server: ServerStatus; library: LibraryCard; onMessage: (text: string, failed?: boolean) => void }) {
+  const [open, setOpen] = useState(false);
+  const run = useMutation({
+    mutationFn: (action: LibraryAction) => api.libraryAction(server.id, library.id, action),
+    onSuccess: (result) => onMessage(result.message),
+    onError: (error) => onMessage(error instanceof Error ? error.message : String(error), true),
+  });
+  return (
+    <div className="relative -mr-2 -mt-2 shrink-0">
+      <button
+        className="inline-flex size-10 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
+        aria-label={`Actions for ${library.name}`}
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+      >
+        <MoreHorizontal className="size-5" aria-hidden="true" />
+      </button>
+      {open && (
+        <>
+          <div className="fixed inset-0 z-10" onClick={() => setOpen(false)} aria-hidden="true" />
+          <ul role="menu" className="absolute right-0 z-20 mt-1 w-56 overflow-hidden rounded-lg border border-slate-200 bg-white py-1 shadow-lg dark:border-slate-700 dark:bg-slate-900">
+            {libraryActions
+              .filter((action) => !action.plexOnly || server.kind === "plex")
+              .map((action) => (
+                <li key={action.id} role="none">
+                  <button
+                    role="menuitem"
+                    className={`block min-h-11 w-full px-4 text-left text-sm hover:bg-slate-100 dark:hover:bg-slate-800 ${action.id === "emptyTrash" ? "text-rose-700 dark:text-rose-300" : ""}`}
+                    disabled={run.isPending}
+                    onClick={() => {
+                      setOpen(false);
+                      if (window.confirm(action.confirm.replace("{library}", library.name))) run.mutate(action.id);
+                    }}
+                  >
+                    {action.label}
+                  </button>
+                </li>
+              ))}
+          </ul>
+        </>
+      )}
+    </div>
+  );
+}
+
+function LibraryTile({ server, library, counting }: { server: ServerStatus; library: LibraryCard; counting: boolean }) {
   const [failed, setFailed] = useState(false);
+  const [message, setMessage] = useState<{ text: string; failed?: boolean }>();
   const counts = libraryCounts(library);
   return (
-    <article className="relative isolate overflow-hidden rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+    <article className="relative isolate rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
       {library.backdrop && !failed && (
-        <img src={library.backdrop} alt="" aria-hidden="true" loading="lazy" onError={() => setFailed(true)} className="absolute inset-0 -z-10 size-full object-cover opacity-15 dark:opacity-20" />
+        <div className="absolute inset-0 -z-10 overflow-hidden rounded-xl" aria-hidden="true">
+          <img src={library.backdrop} alt="" loading="lazy" onError={() => setFailed(true)} className="size-full object-cover opacity-15 dark:opacity-20" />
+        </div>
       )}
-      <h3 className="text-base font-semibold">{library.name}</h3>
+      <div className="flex items-start gap-2">
+        <h3 className="min-w-0 flex-1 text-base font-semibold">{library.name}</h3>
+        <LibraryMenu server={server} library={library} onMessage={(text, failed) => setMessage({ text, failed })} />
+      </div>
       <p className="mt-1 text-sm text-slate-700 dark:text-slate-300">{counts ?? (counting ? "Counting…" : "Not counted yet")}</p>
       <dl className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-sm">
         <div>
@@ -282,6 +343,16 @@ function LibraryTile({ library, counting }: { library: LibraryCard; counting: bo
           <dd className="font-medium">{age(library.since) ?? "–"}</dd>
         </div>
       </dl>
+      {message && (
+        <p
+          role="status"
+          className={`mt-3 rounded-lg px-3 py-2 text-xs ${
+            message.failed ? "bg-rose-50 text-rose-800 dark:bg-rose-500/10 dark:text-rose-200" : "bg-emerald-50 text-emerald-900 dark:bg-emerald-500/10 dark:text-emerald-200"
+          }`}
+        >
+          {message.text}
+        </p>
+      )}
     </article>
   );
 }

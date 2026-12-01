@@ -9,6 +9,29 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-01
+
+### Added
+
+- Activity, Tasks and Devices tabs on each server card on the Servers page.
+- Activity: what the server is doing in the background, such as a library scan, a metadata
+  refresh, media analysis or preview thumbnails, with progress and Cancel where the server allows
+  it. Plex reports it on the live connection; Silo shows running tasks and jobs.
+- Tasks: Plex's Scheduled Tasks and Silo's tasks, with their schedule, last run and result, next
+  run, and Run and Stop. Maintenance buttons: Clean bundles and Optimize database on Plex, Restart
+  Silo with an optional message to people watching.
+- Devices: on Plex, the devices signed in to your Plex account, with Remove (Stark and servers
+  can't be removed); on Silo, every account's signed-in devices, with Sign out. Both also list
+  every device that played on that server, with who used it and when. Search covers name,
+  platform, person and address.
+- A "…" menu on each library in Features > Libraries: Scan, Refresh metadata, Analyze and Empty
+  trash (Plex), and Cancel scan.
+- An alias for each person, set from their watch stats or the people list. Stark shows the alias
+  everywhere, including Now Playing, History, Users, Manage users and alerts, with the account
+  name beside it where it helps.
+- Alerts > Scans and tasks: a task or scan finished, and a task failed. Both are off until you
+  switch them on.
+
 ## [0.4.0] - 2026-11-30
 
 ### Added

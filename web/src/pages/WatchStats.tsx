@@ -425,7 +425,7 @@ function Users({ period, server, servers }: { period: StatsPeriod; server: strin
   const queryClient = useQueryClient();
   const refresh = () => queryClient.invalidateQueries({ queryKey: ["stats"] });
   const link = useMutation({ mutationFn: ({ account, person }: { account: number; person: number | null }) => api.linkAccount(account, person), onSuccess: refresh });
-  const rename = useMutation({ mutationFn: ({ person, name }: { person: number; name: string }) => api.renamePerson(person, name), onSuccess: refresh });
+  const rename = useMutation({ mutationFn: ({ person, name }: { person: number; name: string }) => api.setAlias(person, name), onSuccess: refresh });
   const [editing, setEditing] = useState<number | null>(null);
   const [draft, setDraft] = useState("");
   const people = query.data?.people ?? [];
@@ -448,16 +448,17 @@ function Users({ period, server, servers }: { period: StatsPeriod; server: strin
                   className="flex min-w-0 flex-1 gap-2"
                   onSubmit={(event) => {
                     event.preventDefault();
-                    if (draft.trim()) rename.mutate({ person: person.id, name: draft.trim() });
+                    rename.mutate({ person: person.id, name: draft.trim() });
                     setEditing(null);
                   }}
                 >
                   <input
                     value={draft}
                     onChange={(event) => setDraft(event.target.value)}
-                    aria-label="Name"
+                    aria-label="Alias"
+                    placeholder={person.accountName ?? person.name}
                     autoFocus
-                    maxLength={100}
+                    maxLength={60}
                     className="min-h-11 min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-3 text-base dark:border-slate-700 dark:bg-slate-950"
                   />
                   <button type="submit" className="min-h-11 rounded-lg bg-slate-900 px-3 text-sm font-semibold text-white dark:bg-slate-100 dark:text-slate-900">Save</button>
@@ -466,14 +467,16 @@ function Users({ period, server, servers }: { period: StatsPeriod; server: strin
                 <div className="flex min-w-0 items-center gap-1">
                   <h3 className="truncate text-base font-semibold">
                     <Link to={personHref(person.id, period, server)} className={linkClass}>{person.name}</Link>
+                    {person.alias && person.accountName && <span className="ml-2 text-xs font-normal text-slate-500">{person.accountName}</span>}
                   </h3>
                   <button
                     onClick={() => {
                       setEditing(person.id);
-                      setDraft(person.name);
+                      setDraft(person.alias ?? "");
                     }}
                     className="inline-flex size-9 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
-                    aria-label={`Rename ${person.name}`}
+                    aria-label={`Set an alias for ${person.name}`}
+                    title="Set an alias, shown everywhere instead of the username"
                   >
                     <Pencil className="size-3.5" aria-hidden="true" />
                   </button>

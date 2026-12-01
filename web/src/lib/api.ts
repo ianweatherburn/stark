@@ -169,7 +169,7 @@ export interface ServerActivity {
   problem?: string;
 }
 
-export type AlertSource = "streams" | "health" | "resources" | "plexWebhook";
+export type AlertSource = "streams" | "health" | "resources" | "plexWebhook" | "maintenance";
 
 export interface AlertSetting {
   kind: string;
@@ -359,7 +359,11 @@ export interface StatsOverview {
 
 export interface StatsPerson {
   id: number;
+  /** The alias when one is set, otherwise the person's name. */
   name: string;
+  alias?: string;
+  /** The name from the server, shown next to an alias. */
+  accountName?: string;
   accounts: { id: number; serverID: string; name?: string }[];
   plays: number;
   watchSeconds: number;
@@ -395,6 +399,80 @@ export interface StatsPersonDetail {
   deviceList: { name: string; platform?: string; serverKind: string; plays: number; lastPlayed: number }[];
   addresses: { address: string; location?: string; plays: number; lastPlayed: number }[];
 }
+
+export interface BackgroundActivity {
+  id: string;
+  kind: string;
+  title: string;
+  subtitle?: string;
+  /** 0 to 100. */
+  progress?: number;
+  cancellable: boolean;
+  libraryID?: string;
+  startedAt?: number;
+}
+
+export interface ServerActivityReport {
+  serverID: string;
+  kind: ServerKind;
+  activities: BackgroundActivity[];
+  live: boolean;
+  refreshSeconds: number;
+  problem?: string;
+}
+
+export interface ServerTask {
+  id: string;
+  name: string;
+  description?: string;
+  category?: string;
+  enabled?: boolean;
+  schedule?: string;
+  running: boolean;
+  progress?: number;
+  startedAt?: number;
+  lastRunAt?: number;
+  lastResult?: "completed" | "failed" | "cancelled" | string;
+  lastError?: string;
+  lastDurationSeconds?: number;
+  nextRunAt?: number;
+  canRun: boolean;
+  canCancel: boolean;
+}
+
+export interface ServerTasks {
+  serverID: string;
+  kind: ServerKind;
+  tasks: ServerTask[];
+  /** cleanBundles, optimizeDatabase (Plex) or restart (Silo). */
+  actions: string[];
+  note?: string;
+}
+
+export interface ServerDevice {
+  id: string;
+  name: string;
+  product?: string;
+  platform?: string;
+  version?: string;
+  user?: string;
+  userID?: string;
+  address?: string;
+  lastSeenAt?: number;
+  createdAt?: number;
+  current: boolean;
+  removable: boolean;
+}
+
+export interface DeviceGroup {
+  id: string;
+  title: string;
+  help?: string;
+  devices: ServerDevice[];
+  problem?: string;
+}
+
+export type LibraryAction = "scan" | "refresh" | "cancel" | "emptyTrash" | "analyze";
 
 export interface UpdateSettings {
   enabled: boolean;
@@ -534,7 +612,10 @@ export interface HistoryDetail {
 
 export interface UserCard {
   id: number;
+  /** The alias when one is set, otherwise the person's name. */
   name: string;
+  alias?: string;
+  accountName?: string;
   accounts: { id: number; serverID: string; name?: string }[];
   plays: number;
   movieSeconds: number;
@@ -555,6 +636,8 @@ export interface UsersSummary {
 export interface ManagedUserSummary {
   id: string;
   name: string;
+  /** The person's alias in Stark. */
+  alias?: string;
   detail?: string;
   thumb?: string;
   status: "active" | "pending" | "disabled";
@@ -768,6 +851,25 @@ export const api = {
     request<{ libraries: StatsLibrary[] }>("GET", `/api/stats/libraries?${statsQuery(period, server)}`),
   linkAccount: (accountId: number, personId: number | null) => request<void>("POST", `/api/stats/accounts/${accountId}/link`, { personId }),
   renamePerson: (personId: number, name: string) => request<void>("PUT", `/api/stats/people/${personId}`, { name }),
+  /** Sets a person's alias; an empty string clears it. */
+  setAlias: (personId: number, alias: string) => request<void>("PUT", `/api/stats/people/${personId}`, { alias }),
+  serverActivity: (serverId: string) => request<ServerActivityReport>("GET", `/api/servers/${encodeURIComponent(serverId)}/activity`),
+  cancelActivity: (serverId: string, activityId: string) =>
+    request<void>("POST", `/api/servers/${encodeURIComponent(serverId)}/activity/${encodeURIComponent(activityId)}/cancel`),
+  serverTasks: (serverId: string) => request<ServerTasks>("GET", `/api/servers/${encodeURIComponent(serverId)}/tasks`),
+  runTask: (serverId: string, taskId: string, stop = false) =>
+    request<{ message: string }>("POST", `/api/servers/${encodeURIComponent(serverId)}/tasks/${encodeURIComponent(taskId)}/${stop ? "stop" : "run"}`),
+  serverMaintenance: (serverId: string, action: string, message?: string) =>
+    request<{ message: string }>("POST", `/api/servers/${encodeURIComponent(serverId)}/maintenance/${encodeURIComponent(action)}`, action === "restart" ? { message } : undefined),
+  libraryAction: (serverId: string, libraryId: string, action: LibraryAction) =>
+    request<{ message: string }>("POST", `/api/servers/${encodeURIComponent(serverId)}/libraries/${encodeURIComponent(libraryId)}/${action}`),
+  serverDevices: (serverId: string) =>
+    request<{ serverID: string; kind: ServerKind; groups: DeviceGroup[] }>("GET", `/api/servers/${encodeURIComponent(serverId)}/devices`),
+  removeDevice: (serverId: string, deviceId: string, userId?: string) =>
+    request<{ message: string }>(
+      "DELETE",
+      `/api/servers/${encodeURIComponent(serverId)}/devices/${encodeURIComponent(deviceId)}${userId ? `?user=${encodeURIComponent(userId)}` : ""}`,
+    ),
   history: (who: HistoryWho, server: string, before?: string, q?: string) =>
     request<{ plays: StatsPlay[]; next?: string }>(
       "GET",

@@ -154,6 +154,7 @@ function UserTile({ user, servers, period, server }: { user: UserCard; servers: 
           <div className="min-w-0 flex-1">
             <p className="truncate font-semibold">
               {user.name}
+              {user.alias && user.accountName && <span className="ml-2 text-xs font-normal text-slate-500">{user.accountName}</span>}
               {user.isOwner && <span className="ml-2 rounded-full bg-sky-100 px-2 py-0.5 text-[11px] font-medium text-sky-800 dark:bg-sky-500/15 dark:text-sky-200">Me</span>}
             </p>
             <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-500">

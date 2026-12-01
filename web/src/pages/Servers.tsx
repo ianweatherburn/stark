@@ -8,6 +8,7 @@ import { capabilityLabel, healthLabel, kindLabel, requirementLabel, scopeLabel }
 import { Button, Card, ErrorText, Field, PageTitle } from "../components/Form";
 import { ConnectionBadge, HealthIcon, KindMark } from "../components/ServerBits";
 import { UpdateBadge } from "../components/UpdateBadge";
+import { ServerManage } from "../components/ServerManage";
 
 function AddButtons() {
   return (
@@ -256,6 +257,8 @@ function ServerCard({ server, active }: { server: ServerStatus; active: boolean 
           </ul>
         </div>
       )}
+
+      <ServerManage server={server} />
 
       {server.probes.length > 0 && (
         <details className="mt-4 text-sm">
