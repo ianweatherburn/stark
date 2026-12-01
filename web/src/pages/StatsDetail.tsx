@@ -278,7 +278,7 @@ export function PersonStatsPage() {
               <BarChart labels={stats.byHour.map((_, hour) => String(hour).padStart(2, "0"))} values={stats.byHour} color={colors.plays} label="Plays by hour" tick={(hour) => hour % 6 === 0} />
             </ChartCard>
             <ChartCard title="When they watch">
-              <Heatmap values={stats.heatmap} color={colors.plays} />
+              <Heatmap values={stats.heatmap} />
             </ChartCard>
             <ChartCard title="Stream quality">
               <Quality counts={stats.quality} />

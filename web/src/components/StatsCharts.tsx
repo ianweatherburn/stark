@@ -211,8 +211,23 @@ export function BarChart({ labels, values, color, label, tick }: { labels: strin
 
 const weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
-/// Plays by weekday and hour, darker for more.
-export function Heatmap({ values, color }: { values: number[][]; color: string }) {
+/// GitHub's contribution greens: empty, then four steps up to the busiest hour.
+const heatLevels = [
+  "bg-[#ebedf0] dark:bg-[#161b22]",
+  "bg-[#9be9a8] dark:bg-[#0e4429]",
+  "bg-[#40c463] dark:bg-[#006d32]",
+  "bg-[#30a14e] dark:bg-[#26a641]",
+  "bg-[#216e39] dark:bg-[#39d353]",
+];
+
+/// 0 for none, then 1 to 4 by share of the busiest hour.
+function heatLevel(value: number, max: number) {
+  if (value <= 0) return 0;
+  return Math.min(4, Math.max(1, Math.ceil((value / max) * 4)));
+}
+
+/// Plays by weekday and hour, in GitHub's greens, darker (light theme) or brighter (dark) for more.
+export function Heatmap({ values }: { values: number[][]; color?: string }) {
   const max = Math.max(1, ...values.flat());
   const [hover, setHover] = useState<{ day: number; hour: number } | null>(null);
   return (
@@ -237,8 +252,7 @@ export function Heatmap({ values, color }: { values: number[][]; color: string }
                 onPointerEnter={() => setHover({ day, hour })}
                 onPointerDown={() => setHover({ day, hour })}
                 onPointerLeave={() => setHover(null)}
-                className="aspect-square rounded-[2px] bg-slate-100 dark:bg-slate-800"
-                style={value > 0 ? { background: color, opacity: 0.25 + 0.75 * (value / max) } : undefined}
+                className={`aspect-square rounded-[2px] ${heatLevels[heatLevel(value, max)]}`}
               />
             ))}
           </div>
@@ -250,8 +264,8 @@ export function Heatmap({ values, color }: { values: number[][]; color: string }
       </div>
       <div className="mt-2 flex items-center justify-end gap-1 text-[10px] text-slate-500">
         Less
-        {[0, 0.25, 0.5, 0.75, 1].map((level) => (
-          <span key={level} className="inline-block size-2.5 rounded-[2px] bg-slate-100 dark:bg-slate-800" style={level > 0 ? { background: color, opacity: 0.25 + 0.75 * level } : undefined} />
+        {heatLevels.map((level) => (
+          <span key={level} className={`inline-block size-2.5 rounded-[2px] ${level}`} />
         ))}
         More
       </div>

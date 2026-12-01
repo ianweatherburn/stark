@@ -53,6 +53,8 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
 - Logs > Events shows the server chosen at the top, plus Stark's own events. The chip at the top
   left switches to All servers and back, and Clear clears only the events shown.
 - Settings lists Account above System.
+- The "When users are active" heatmap uses GitHub's contribution greens, in four steps up to the
+  busiest hour, with GitHub's dark-theme greens in dark mode.
 
 ## [0.4.0] - 2026-11-30
 

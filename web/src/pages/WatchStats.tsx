@@ -319,7 +319,7 @@ function Overview({ period, server, servers }: { period: StatsPeriod; server: st
           <BarChart labels={data.byHour.map((_, hour) => String(hour).padStart(2, "0"))} values={data.byHour} color={colors.plays} label="Plays by hour" tick={(hour) => hour % 6 === 0} />
         </ChartCard>
         <ChartCard title="When users are active">
-          <Heatmap values={data.heatmap} color={colors.plays} />
+          <Heatmap values={data.heatmap} />
         </ChartCard>
         <ChartCard title="Stream quality">
           <Quality counts={data.quality} />
