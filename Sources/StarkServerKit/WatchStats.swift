@@ -195,6 +195,15 @@ struct StatsPeak: Codable, Sendable {
     var transcodes: Int?
 }
 
+/// The most streams at once in the period, overall and for each way of playing, each with when it
+/// first happened (milliseconds). Worked out from each play's start and end.
+struct StatsConcurrency: Codable, Sendable {
+    var streams: StatsPeak?
+    var transcodes: StatsPeak?
+    var directStreams: StatsPeak?
+    var directPlays: StatsPeak?
+}
+
 struct StatsCount: Codable, Sendable {
     var name: String
     var count: Int
@@ -249,6 +258,7 @@ struct StatsOverview: ResponseCodable {
     var buckets: [StatsBucket]
     var peakStreams: StatsPeak?
     var peakBandwidth: StatsPeak?
+    var concurrency: StatsConcurrency
     /// Monday first.
     var byWeekday: [Int]
     /// Monday first, movies and TV apart.
@@ -500,6 +510,16 @@ struct WatchStats: Sendable {
         let byWeekday = heatmap.map { $0.reduce(0, +) }
         let byHour = (0..<24).map { hour in heatmap.reduce(0) { $0 + $1[hour] } }
 
+        // Plays imported from Plex's history have no length, so they can't overlap anything.
+        let spans = try await database.query(
+            "SELECT p.started_at AS start, COALESCE(p.ended_at, p.updated_at) AS stop, p.decision AS decision \(from) AND COALESCE(p.ended_at, p.updated_at) > p.started_at",
+            binds
+        ).compactMap { row -> WatchStats.Span? in
+            guard let start = row.column("start")?.double, let stop = row.column("stop")?.double else { return nil }
+            return WatchStats.Span(start: start, stop: stop, decision: row.column("decision")?.string)
+        }
+        let concurrency = Self.concurrency(spans)
+
         let quality = try await counts(
             "SELECT p.decision AS name, COUNT(*) AS count \(from) AND p.decision IS NOT NULL AND p.decision != 'unknown' GROUP BY p.decision", binds
         )
@@ -589,10 +609,50 @@ struct WatchStats: Sendable {
 
         return StatsOverview(
             period: filter.period.rawValue, monthly: filter.monthly, granularity: filter.granularity.rawValue, totals: totals, buckets: series,
-            peakStreams: peakStreams, peakBandwidth: peakBandwidth, byWeekday: byWeekday, weekdays: weekdays, byHour: byHour, heatmap: heatmap,
+            peakStreams: peakStreams, peakBandwidth: peakBandwidth, concurrency: concurrency, byWeekday: byWeekday, weekdays: weekdays, byHour: byHour, heatmap: heatmap,
             quality: quality, reasons: Array(reasons), devices: devices, resolutions: resolutions, platforms: platforms,
             topMovies: topMovies, popularMovies: popularMovies, topShows: topShows, popularShows: popularShows,
             topUsers: topUsers, recent: recent, recordingSince: since
+        )
+    }
+
+    struct Span {
+        var start: Double
+        var stop: Double
+        var decision: String?
+    }
+
+    /// The most plays overlapping at any moment, for all plays and for each decision. A play that
+    /// ends exactly when another starts doesn't count as overlapping it.
+    static func concurrency(_ spans: [Span]) -> StatsConcurrency {
+        func peak(_ spans: [Span]) -> StatsPeak? {
+            var events: [(time: Double, change: Int)] = []
+            for span in spans {
+                events.append((span.start, 1))
+                events.append((span.stop, -1))
+            }
+            events.sort { (a: (time: Double, change: Int), b: (time: Double, change: Int)) -> Bool in
+                a.time != b.time ? a.time < b.time : a.change < b.change
+            }
+            var current = 0
+            var best: StatsPeak?
+            for (time, change) in events {
+                current += change
+                if current > Int(best?.value ?? 0) { best = StatsPeak(at: time * 1000, value: Double(current)) }
+            }
+            return best
+        }
+        var all = peak(spans)
+        if let found = all {
+            // Transcodes running at that moment.
+            let at = found.at / 1000
+            all?.transcodes = spans.filter { $0.decision == "transcode" && $0.start <= at && $0.stop > at }.count
+        }
+        return StatsConcurrency(
+            streams: all,
+            transcodes: peak(spans.filter { $0.decision == "transcode" }),
+            directStreams: peak(spans.filter { $0.decision == "directStream" }),
+            directPlays: peak(spans.filter { $0.decision == "directPlay" })
         )
     }
 

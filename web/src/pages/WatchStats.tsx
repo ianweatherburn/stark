@@ -649,6 +649,27 @@ function PlaybackSection({ data, filters }: { data: StatsOverview; filters: Filt
   const labels = bucketLabels(data);
   return (
     <StatsSection id="playback" title="Playback" summary="How streams play">
+      <ChartCard
+        title="Most concurrent streams"
+        note={`The most streams playing at the same moment in this period, and when it first happened.${everyStream ? " Counts only the streams these filters include." : ""} Plays imported from Plex's own history have no start and end, so they aren't counted.`}
+      >
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          {(
+            [
+              ["Streams", data.concurrency?.streams],
+              ["Transcodes", data.concurrency?.transcodes],
+              ["Direct streams", data.concurrency?.directStreams],
+              ["Direct plays", data.concurrency?.directPlays],
+            ] as const
+          ).map(([label, peak]) => (
+            <div key={label} className="rounded-lg bg-slate-50 p-3 dark:bg-slate-800/60">
+              <p className="text-2xl font-semibold tabular-nums">{peak ? peak.value : 0}</p>
+              <p className="text-xs font-medium text-slate-700 dark:text-slate-300">Concurrent {label.toLowerCase()}</p>
+              <p className="mt-0.5 text-xs text-slate-500">{peak ? whenFormat(peak.at) : "None in this period"}</p>
+            </div>
+          ))}
+        </div>
+      </ChartCard>
       <div className="grid gap-4 xl:grid-cols-2">
         <ChartCard title="Stream quality">
           <Quality counts={data.quality} />

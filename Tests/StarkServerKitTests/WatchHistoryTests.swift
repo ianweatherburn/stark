@@ -8,6 +8,27 @@ import SiloKit
 import StarkCore
 import SQLiteNIO
 
+@Suite struct ConcurrencyTests {
+    @Test func peaksOverallAndByDecision() {
+        let spans: [WatchStats.Span] = [
+            .init(start: 0, stop: 100, decision: "directPlay"),
+            .init(start: 10, stop: 50, decision: "transcode"),
+            .init(start: 20, stop: 60, decision: "transcode"),
+            .init(start: 50, stop: 80, decision: "directStream"),
+            // Starts the moment the first ends: not overlapping it.
+            .init(start: 100, stop: 120, decision: "directPlay"),
+        ]
+        let peaks = WatchStats.concurrency(spans)
+        #expect(peaks.streams?.value == 3)
+        #expect(peaks.streams?.at == 20_000)
+        #expect(peaks.streams?.transcodes == 2)
+        #expect(peaks.transcodes?.value == 2)
+        #expect(peaks.directStreams?.value == 1)
+        #expect(peaks.directPlays?.value == 1)
+        #expect(WatchStats.concurrency([]).streams == nil)
+    }
+}
+
 @Suite struct WatchHistoryTests {
     struct Setup {
         let database: Database

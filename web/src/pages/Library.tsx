@@ -58,8 +58,17 @@ export function libraryCounts(library: LibraryCard) {
 function age(iso?: string) {
   if (!iso) return undefined;
   const since = new Date(iso);
-  const days = (Date.now() - since.getTime()) / 86_400_000;
-  const span = days >= 365 ? plural(Math.floor(days / 365), "year", "years") : days >= 30 ? plural(Math.floor(days / 30), "month", "months") : plural(Math.max(0, Math.floor(days)), "day", "days");
+  const now = new Date();
+  // Whole calendar months since, then years and months: "1 year 6 months".
+  let months = (now.getFullYear() - since.getFullYear()) * 12 + now.getMonth() - since.getMonth();
+  if (now.getDate() < since.getDate()) months -= 1;
+  const days = Math.max(0, Math.floor((now.getTime() - since.getTime()) / 86_400_000));
+  const years = Math.floor(months / 12);
+  const rest = months % 12;
+  const span =
+    months < 1
+      ? plural(days, "day", "days")
+      : [years > 0 ? plural(years, "year", "years") : undefined, rest > 0 ? plural(rest, "month", "months") : undefined].filter(Boolean).join(" ");
   return `${span} old (since ${since.toLocaleDateString([], { month: "short", year: "numeric" })})`;
 }
 

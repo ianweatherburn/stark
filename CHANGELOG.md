@@ -53,6 +53,10 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
 - Hide on each person in Users (the eye at the top right of their card). Hidden people leave the
   list and its totals until you tap the hidden count to show them. Their plays still count in
   watch statistics and History, and nothing changes on Plex or Silo.
+- Most concurrent streams in Insights > Stats > Playback: the most streams, transcodes, direct
+  streams and direct plays at the same moment in the period, each with when it first happened,
+  from Stark's own history (asks no server).
+- Library ages in Insights > Library read in years and months, such as "1 year 6 months old".
 - Now Playing shows the subtitle being streamed, as "English (SRT)", below Audio and above
   Container, on each stream's card and in its details, for Plex and Silo, with forced, SDH,
   external file and burned in where they apply.

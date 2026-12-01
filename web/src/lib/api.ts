@@ -352,6 +352,13 @@ export interface StatsOverview {
   buckets: StatsBucket[];
   peakStreams?: { at: number; value: number; transcodes?: number };
   peakBandwidth?: { at: number; value: number };
+  /** Most plays at once in the period, overall and by how they played. */
+  concurrency: {
+    streams?: { at: number; value: number; transcodes?: number };
+    transcodes?: { at: number; value: number };
+    directStreams?: { at: number; value: number };
+    directPlays?: { at: number; value: number };
+  };
   byWeekday: number[];
   weekdays: StatsSplit[];
   byHour: number[];
