@@ -46,6 +46,8 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
 - The top bar now shows every server's health and connection; tap it to open Servers.
 - Stats picks servers by name instead of by type, so two Plex servers can be told apart.
 - Servers no longer has "Make active", as each page picks its server itself.
+- A new README with screenshots, a server support table, architecture diagrams, build and
+  deployment steps, and a guide for contributors.
 
 ### Fixed
 
