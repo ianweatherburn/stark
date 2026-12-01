@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Link, useNavigate } from "react-router";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { ArrowLeft, ChevronDown, CircleStop, Cpu, EllipsisVertical, Film, Gauge, Globe, History, ImagePlus, Info, Lock, LockOpen, MessageSquare, MonitorPlay, Music, Pause, Play, RefreshCw, ScanSearch, Tv, UserRound, Wifi, X } from "lucide-react";
+import { ArrowLeft, ChevronDown, Crosshair, CircleStop, Cpu, EllipsisVertical, Film, Gauge, Globe, History, ImagePlus, Info, Lock, LockOpen, MessageSquare, MonitorPlay, Music, Pause, Play, RefreshCw, ScanSearch, Tv, UserRound, Wifi, X } from "lucide-react";
 import { ApiError, api, type NowPlayingSession, type PlaybackDecision, type ServerStatus, type Track } from "../lib/api";
 import { setServerChoice, useActivity, useServerChoice, useServers } from "../lib/hooks";
 import { ServerPicker } from "../components/ServerPicker";
@@ -9,6 +9,7 @@ import { Button, Card, ErrorText, PageTitle } from "../components/Form";
 import { KindMark } from "../components/ServerBits";
 import { DetailGroup, DetailRow, MediaDetailsView, PersonView, StopPanel } from "../components/MediaPanels";
 import { ArtworkSheet } from "../components/ArtworkSheet";
+import { FixMatchSheet } from "../components/FixMatchSheet";
 import { MenuAction, MenuButton, Sheet } from "../components/Sheet";
 import { HistoryDialog } from "./History";
 import type { CastMember } from "../lib/api";
@@ -195,7 +196,7 @@ function useLivePosition(session: NowPlayingSession): number | undefined {
 }
 
 /// What the "…" menu on a stream card opens.
-type CardAction = "itemHistory" | "artwork" | "media" | "stop";
+type CardAction = "itemHistory" | "artwork" | "match" | "media" | "stop";
 
 function SessionCard({ session: reportedSession, server, onOpen, onAction }: {
   session: NowPlayingSession;
@@ -380,6 +381,9 @@ function CardMenu({ session, server, onAction }: { session: NowPlayingSession; s
               User history
             </MenuAction>
             <MenuAction icon={<ImagePlus />} disabled={!item || !online} hint={noItem} onSelect={() => { close(); onAction("artwork"); }}>Edit artwork</MenuAction>
+            {(session.mediaType === "movie" || session.mediaType === "episode") && (
+              <MenuAction icon={<Crosshair />} disabled={!item || !online} hint={noItem} onSelect={() => { close(); onAction("match"); }}>Fix match</MenuAction>
+            )}
             <MenuAction icon={<Info />} disabled={!item || !online} hint={noItem} onSelect={() => { close(); onAction("media"); }}>Media details</MenuAction>
             <MenuAction icon={<RefreshCw />} disabled={!item || !online || action.isPending} hint={noItem} onSelect={() => { close(); action.mutate("refresh"); }}>
               Refresh metadata
@@ -786,6 +790,15 @@ export function NowPlayingPage() {
           title={openSession.title}
           showTitle={openSession.mediaType === "episode" ? openSession.facts?.seriesTitle ?? openSession.subtitle?.split(" · ")[0] : undefined}
           episode={openSession.mediaType === "episode"}
+          onClose={closeDetails}
+        />
+      )}
+      {openSession && opened?.action === "match" && openSession.mediaID && (
+        <FixMatchSheet
+          serverId={openSession.serverID}
+          itemId={openSession.mediaID}
+          title={openSession.mediaType === "episode" ? openSession.facts?.seriesTitle ?? openSession.subtitle?.split(" · ")[0] ?? openSession.title : openSession.title}
+          kind={list.find((server) => server.id === openSession.serverID)?.kind}
           onClose={closeDetails}
         />
       )}

@@ -65,6 +65,11 @@ both Plex and Silo. Jellyfin follows later.
 - A "…" menu on each Now Playing card: item and user history, edit artwork, Media details,
   refresh metadata, analyse and stop playback.
 - One Server control on every page, with All servers where combining makes sense.
+- Sign in with a linked Plex or Silo account.
+- Fix match for Plex and Silo.
+- Search every server and library from the top bar.
+- Open in Plex or Silo, IMDb, TMDb, TVDB and Rotten Tomatoes links, each one optional.
+- Release notes for available Plex and Silo updates.
 
 ## Next
 
@@ -73,7 +78,8 @@ both Plex and Silo. Jellyfin follows later.
 
 ## Later
 
-- Sign in to Stark with a linked Plex or Silo account.
+- Total duration of each library.
+- Email users (one address or everyone, by BCC).
 - TOTP and passkeys, more Stark users and roles.
 - Reverse proxy deployment guide; Tailscale.
 - Jellyfin adapter.

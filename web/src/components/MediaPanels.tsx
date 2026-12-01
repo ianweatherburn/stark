@@ -3,6 +3,8 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { Film, Music, Tv, User } from "lucide-react";
 import { api, type CastMember, type MediaDetails } from "../lib/api";
 import { Button, ErrorText } from "./Form";
+import { ExternalLinks } from "./ExternalLinks";
+import { useServers } from "../lib/hooks";
 
 /// A label and value, label right-aligned.
 export function DetailRow({ label, children }: { label: string; children: ReactNode }) {
@@ -120,6 +122,7 @@ export function useMediaDetails(serverId: string, itemId?: string) {
 /// What the server knows about a title: summary, file, streams and people.
 export function MediaDetailsView({ serverId, itemId, onPerson }: { serverId: string; itemId: string; onPerson: (member: CastMember) => void }) {
   const query = useMediaDetails(serverId, itemId);
+  const kind = useServers().data?.servers.find((server) => server.id === serverId)?.kind;
   if (query.isPending) return <p className="p-4 text-sm text-slate-500">Loading details…</p>;
   if (query.isError) return <div className="p-4"><ErrorText error={query.error} /></div>;
   const details: MediaDetails = query.data;
@@ -139,6 +142,7 @@ export function MediaDetailsView({ serverId, itemId, onPerson }: { serverId: str
           )}
         </div>
       </div>
+      <ExternalLinks details={details} kind={kind} />
       {(details.summary || details.tagline) && (
         <div className="px-4 pb-2">
           <h3 className="text-xs font-medium uppercase tracking-wide text-slate-500">Summary</h3>

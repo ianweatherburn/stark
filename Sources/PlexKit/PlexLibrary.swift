@@ -39,6 +39,7 @@ struct PlexLibraryItem: Decodable {
     var leafCount: Lenient<Int>?
     var grandparentTitle: String?
     var grandparentRatingKey: String?
+    var parentRatingKey: String?
     var parentTitle: String?
     var parentIndex: Lenient<Int>?
     var index: Lenient<Int>?
@@ -47,6 +48,7 @@ struct PlexLibraryItem: Decodable {
     var thumb: String?
     var parentThumb: String?
     var grandparentThumb: String?
+    var librarySectionTitle: String?
     var art: String?
     var grandparentArt: String?
     var duration: Lenient<Double>?
@@ -55,6 +57,9 @@ struct PlexLibraryItem: Decodable {
     var year: Lenient<Int>?
     var contentRating: String?
     var studio: String?
+    struct GuidTag: Decodable { var id: String? }
+    var guid: String?
+    var Guid: [GuidTag]?
     var Genre: [PlexTag]?
     var Director: [PlexTag]?
     var Writer: [PlexTag]?
@@ -100,12 +105,16 @@ extension PlexMediaServerClient {
     public func mediaDetails(ratingKey: String, posterPath: (String) -> String?) async throws -> MediaDetails {
         let item = try await libraryItem(ratingKey: ratingKey)
         var roles = item.Role ?? []
+        var ids = Self.externalIDs(item)
         if item.type == "episode", let show = item.grandparentRatingKey, let showItem = try? await libraryItem(ratingKey: show) {
             let showRoles = showItem.Role ?? []
             let known = Set(showRoles.compactMap { $0.id?.value })
             roles = showRoles + roles.filter { $0.id?.value.map { !known.contains($0) } ?? true }
+            ids = Self.externalIDs(showItem)
         }
-        return Self.details(from: item, roles: roles, posterPath: posterPath)
+        var details = Self.details(from: item, roles: roles, posterPath: posterPath)
+        details.externalIDs = ids.isEmpty ? nil : ids
+        return details
     }
 
     /// The movies and shows in this server's libraries that an actor appears in.
@@ -151,14 +160,19 @@ extension PlexMediaServerClient {
 
     func libraryItem(ratingKey: String) async throws -> PlexLibraryItem {
         guard !ratingKey.isEmpty, ratingKey.allSatisfy(\.isNumber) else { throw ServerClientError.notFound }
-        let response = try await transport.send(HTTPRequestData(
-            url: baseURL.appending(path: "library/metadata/\(ratingKey)"), headers: identity.headers(token: token), timeout: .seconds(6)
-        ))
+        var components = URLComponents(url: baseURL.appending(path: "library/metadata/\(ratingKey)"), resolvingAgainstBaseURL: false)!
+        components.queryItems = [URLQueryItem(name: "includeGuids", value: "1")]
+        let response = try await transport.send(HTTPRequestData(url: components.url!, headers: identity.headers(token: token), timeout: .seconds(6)))
         try ServerClientError.check(response)
         guard let item = try JSONDecoder().decodeBody(PlexItemEnvelope.self, from: response).MediaContainer.Metadata?.first else {
             throw ServerClientError.notFound
         }
         return item
+    }
+
+    static func externalIDs(_ item: PlexLibraryItem) -> MediaDetails.ExternalIDs {
+        let guids = (item.Guid ?? []).compactMap(\.id) + (item.guid.map { [$0] } ?? [])
+        return .plex(guids: guids, show: item.type == "show" || item.type == "season" || item.type == "episode")
     }
 
     static func details(from item: PlexLibraryItem, roles: [PlexTag], posterPath: (String) -> String?) -> MediaDetails {

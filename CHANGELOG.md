@@ -22,6 +22,19 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
   you press "Use this poster". For an episode you choose the show's artwork or the episode's.
 - History can show one person's plays (User history on a Now Playing card), with a chip to go
   back to everyone.
+- Sign in with Plex or Silo on the sign-in page. Plex: approve Stark on plex.tv with the Plex
+  account you added your Plex server with. Silo: approve the 8-digit code in Silo with the account
+  that owns Stark's API key. The username and password still work, and devices on
+  `STARK_LOCAL_NETWORKS` still skip sign-in.
+- Fix match, in the "…" menu on a Now Playing card and in search results: search the server's
+  agents by title and year, then confirm the right movie or show. An episode is matched through its
+  show. Works for Plex and Silo.
+- Search in the top bar, next to the light and dark button (or press `/` or Ctrl+K): movies, shows
+  and episodes on every server and in every library at once. Results open Media details.
+- Links in Media details: Open in Plex or Silo, IMDb, TMDb, TVDB and Rotten Tomatoes. Settings >
+  Links turns each one off or on, for every device.
+- Release notes: "Update available" opens what changed. For Plex, the new release's own notes;
+  for Silo, each change on Silo's main branch since your build.
 
 ### Changed
 

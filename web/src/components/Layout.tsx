@@ -5,6 +5,7 @@ import { api } from "../lib/api";
 import { useActivity, useLiveUpdates, useServers } from "../lib/hooks";
 import { ConnectionBadge, HealthIcon, KindMark } from "./ServerBits";
 import { ThemeCycleButton } from "./ThemePicker";
+import { SearchButton } from "./GlobalSearch";
 
 // The sidebar lists every page. The phone tab bar has room for five: the pages with `tab`, then
 // More, which lists the rest (`more`).
@@ -121,7 +122,10 @@ export function Layout() {
             ) : (
               <span className="flex-1 text-base font-semibold">{servers.isPending ? "" : "No server connected"}</span>
             )}
-            <ThemeCycleButton />
+            <div className="flex shrink-0 items-center">
+              <SearchButton />
+              <ThemeCycleButton />
+            </div>
           </div>
         </header>
 

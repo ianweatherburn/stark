@@ -80,6 +80,18 @@ export interface MediaDetails {
   writers: string[];
   cast: CastMember[];
   files: MediaFile[];
+  /// IMDb, TMDb and TVDB ids. For an episode, these are the show's.
+  externalIDs?: ExternalIDs;
+  /// Opens the title in Plex Web or Silo's web app.
+  openURL?: string;
+}
+
+export interface ExternalIDs {
+  imdb?: string;
+  tmdb?: string;
+  tvdb?: string;
+  /// True when the ids are a show's.
+  show?: boolean;
 }
 
 export interface PersonCredits {
@@ -499,6 +511,51 @@ export interface UpdateSettings {
   plexChannel: "public" | "beta";
 }
 
+/// Which outside links Media details shows, for every device.
+export interface SearchHit {
+  id: string;
+  kind: "movie" | "show" | "episode";
+  title: string;
+  subtitle?: string;
+  year?: number;
+  library?: string;
+  posterPath?: string;
+}
+
+export interface SearchResults {
+  query: string;
+  servers: { serverID: string; hits: SearchHit[]; problem?: string }[];
+}
+
+export interface MatchChoice {
+  id: string;
+  title: string;
+  year?: number;
+  summary?: string;
+  score?: number;
+  source?: string;
+  previewURL?: string;
+}
+
+/// Fix match results. `itemID` is the title being matched: for an episode, its show.
+export interface MatchList {
+  itemID: string;
+  title: string;
+  year?: number;
+  choices: MatchChoice[];
+}
+
+/// A Plex or Silo sign-in: still waiting, or signed in.
+export type ProviderLoginResult = { status: "pending" } | { signedIn: boolean; username?: string };
+
+export interface LinkSettings {
+  imdb: boolean;
+  tmdb: boolean;
+  tvdb: boolean;
+  rottenTomatoes: boolean;
+  openInServer: boolean;
+}
+
 export interface ServerUpdate {
   serverID: string;
   current?: string;
@@ -508,6 +565,9 @@ export interface ServerUpdate {
   releasedAt?: string;
   checkedAt: string;
   problem?: string;
+  /// The newest release's notes for Plex; for Silo, the commits since this build, newest first.
+  notes?: { title: string; items: string[] }[];
+  notesURL?: string;
 }
 
 export interface UpdateReport {
@@ -771,9 +831,10 @@ export interface InviteRequest {
   email?: string;
 }
 
-async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+async function request<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
   const response = await fetch(path, {
     method,
+    signal,
     credentials: "same-origin",
     headers: body === undefined ? { Accept: "application/json" } : { Accept: "application/json", "Content-Type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),
@@ -801,6 +862,15 @@ export const api = {
   login: (username: string, password: string) =>
     request<{ signedIn: boolean; username?: string }>("POST", "/api/auth/login", { username, password }),
   logout: () => request<void>("POST", "/api/auth/logout", {}),
+  signInProviders: () => request<{ plex: boolean; silo: { id: string; name: string }[] }>("GET", "/api/auth/providers"),
+  startPlexLogin: () => request<{ id: string; authUrl: string }>("POST", "/api/auth/plex/start", {}),
+  pollPlexLogin: (id: string) => request<ProviderLoginResult>("POST", `/api/auth/plex/${encodeURIComponent(id)}`, {}),
+  startSiloLogin: (serverId: string) =>
+    request<{ id: string; userCode: string; verificationUrl: string; verificationUrlComplete?: string; expiresInSeconds: number; intervalSeconds: number }>(
+      "POST", "/api/auth/silo/start", { serverId },
+    ),
+  pollSiloLogin: (id: string) => request<ProviderLoginResult>("POST", `/api/auth/silo/${encodeURIComponent(id)}`, {}),
+  cancelSiloLogin: (id: string) => request<void>("POST", `/api/auth/silo/${encodeURIComponent(id)}/cancel`, {}),
   me: () => request<{ signedIn: boolean; username?: string; localNetwork?: boolean; address?: string }>("GET", "/api/auth/me"),
   changePassword: (currentPassword: string, newPassword: string) =>
     request<void>("POST", "/api/auth/password", { currentPassword, newPassword }),
@@ -888,6 +958,8 @@ export const api = {
   updates: () => request<UpdateReport>("GET", "/api/updates"),
   saveUpdateSettings: (settings: UpdateSettings) => request<UpdateReport>("PUT", "/api/updates/settings", settings),
   checkUpdates: () => request<UpdateReport>("POST", "/api/updates/check"),
+  linkSettings: () => request<LinkSettings>("GET", "/api/settings/links"),
+  saveLinkSettings: (settings: LinkSettings) => request<LinkSettings>("PUT", "/api/settings/links", settings),
   resourceHistory: (serverId: string, hours: number) =>
     request<{ serverID: string; samples: ResourceSample[]; bucketSeconds: number }>(
       "GET",
@@ -941,6 +1013,16 @@ export const api = {
     request<{ message: string }>("POST", `/api/servers/${encodeURIComponent(serverId)}/items/${encodeURIComponent(itemId)}/artwork`, { kind, choice }),
   uploadArtwork: (serverId: string, itemId: string, kind: ArtworkKind, data: string) =>
     request<{ message: string }>("POST", `/api/servers/${encodeURIComponent(serverId)}/items/${encodeURIComponent(itemId)}/artwork/upload`, { kind, data }),
+  search: (query: string, signal?: AbortSignal) => request<SearchResults>("GET", `/api/search?q=${encodeURIComponent(query)}`, undefined, signal),
+  matches: (serverId: string, itemId: string, title?: string, year?: number) => {
+    const query = new URLSearchParams();
+    if (title) query.set("title", title);
+    if (year) query.set("year", String(year));
+    const suffix = query.toString();
+    return request<MatchList>("GET", `/api/servers/${encodeURIComponent(serverId)}/items/${encodeURIComponent(itemId)}/match${suffix ? `?${suffix}` : ""}`);
+  },
+  applyMatch: (serverId: string, itemId: string, choice: string) =>
+    request<{ message: string }>("POST", `/api/servers/${encodeURIComponent(serverId)}/items/${encodeURIComponent(itemId)}/match`, { choice }),
   libraryAction: (serverId: string, libraryId: string, action: LibraryAction) =>
     request<{ message: string }>("POST", `/api/servers/${encodeURIComponent(serverId)}/libraries/${encodeURIComponent(libraryId)}/${action}`),
   serverDevices: (serverId: string) =>

@@ -10,6 +10,7 @@ import { streamDetailsKey, useFlag } from "../lib/preferences";
 import { ThemePicker } from "../components/ThemePicker";
 import { KindMark } from "../components/ServerBits";
 import { UpdateBadge } from "../components/UpdateBadge";
+import { LinkSettingsForm } from "../components/ExternalLinks";
 import type { UpdateSettings } from "../lib/api";
 
 /// Settings > Update monitoring: whether Stark checks for new Plex and Silo versions.
@@ -61,7 +62,7 @@ function UpdateMonitoring() {
                   {server && <KindMark kind={server.kind} />}
                   <span className="font-medium">{server?.name ?? "Server"}</span>
                   <span className="text-slate-500">{update.current}</span>
-                  <UpdateBadge update={update} />
+                  <UpdateBadge update={update} serverName={server?.name} />
                   {update.problem && <span className="w-full text-xs text-amber-700 dark:text-amber-300">{update.problem}</span>}
                 </li>
               );
@@ -135,6 +136,9 @@ export function SettingsPage() {
             Saved for this browser.
           </p>
         </div>
+      </Section>
+      <Section id="links" title="Links" summary="IMDb, TMDb, TVDB, Rotten Tomatoes, Open in Plex or Silo">
+        <LinkSettingsForm />
       </Section>
       <Section id="notifications" title="Notifications" summary="Alerts, Apprise and the Plex webhook">
         <NotificationSettings />

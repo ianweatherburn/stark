@@ -52,3 +52,38 @@ public enum ImageFormat: String, Sendable {
         }
     }
 }
+
+/// One title a server's agents suggest when fixing a match.
+public struct MatchOption: Sendable, Hashable {
+    public var title: String
+    public var year: Int?
+    public var summary: String?
+    /// How sure the server is, 0 to 100.
+    public var score: Int?
+    /// A poster: a server path or an https address.
+    public var thumb: String?
+    /// Where the match comes from, such as TMDb.
+    public var source: String?
+    /// What the server wants back to use this match (Plex: guid, name, year; Silo: provider ids).
+    public var apply: [String: String]
+
+    public init(title: String, year: Int? = nil, summary: String? = nil, score: Int? = nil, thumb: String? = nil, source: String? = nil, apply: [String: String]) {
+        self.title = title
+        self.year = year
+        self.summary = summary
+        self.score = score
+        self.thumb = thumb
+        self.source = source
+        self.apply = apply
+    }
+}
+
+/// The title and year a server would search with, to start a Fix match search.
+public struct MatchHint: Sendable, Hashable, Codable {
+    public var title: String
+    public var year: Int?
+    public init(title: String, year: Int?) {
+        self.title = title
+        self.year = year
+    }
+}

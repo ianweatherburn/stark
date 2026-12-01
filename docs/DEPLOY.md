@@ -293,7 +293,20 @@ Stark is built to stay out of your servers' way:
   metadata and Analyse start that one job on the server. Edit artwork reads the title's list of
   posters or backgrounds once when opened (Silo: at most 200), and each preview once as it scrolls
   into view; previews of provider images are fetched by Plex's photo transcoder (Plex) or by Stark
-  from the provider (Silo). Item history and User history read only Stark's own history.
+  from the provider (Silo). Item history and User history read only Stark's own history. Fix match
+  asks the server's agents once per search (Plex `/library/metadata/{id}/matches`, Silo
+  `match/search`), and the server downloads metadata once when you confirm a match.
+- **Search** in the top bar asks each Plex server (`/hubs/search`, up to 10 titles per type) and
+  each Silo server (one catalog search, up to 30 titles) once per search, only after you stop
+  typing for half a second. The same search within 2 minutes is answered from the browser.
+- **Media details links** (IMDb, TMDb, TVDB, Rotten Tomatoes, Open in Plex or Silo) are built from
+  the ids Media details already reads. Plex is asked for its ids with the same request
+  (`includeGuids=1`); for a Silo episode Stark reads its show once more for the show's ids.
+- **Sign in with Plex or Silo** asks nothing until someone signs in. Then Stark asks plex.tv about
+  the sign-in every 2 seconds, or the Silo server every few seconds, for at most 10 minutes, and
+  reads the linked accounts once (plex.tv's answer is kept 10 minutes).
+- **Release notes** come with the daily update check: Plex's notes are in the same plex.tv answer,
+  and Silo's come from the same GitHub comparison. Nothing extra is asked.
 - **Conversions** on the Servers overview: Stark asks each Plex server for its transcode sessions
   (`/transcode/sessions`) every 30 seconds, only while the Servers page is open. Silo is not asked.
 - **Insights > Library** asks the server chosen with its Server control, only while that tab is open:
@@ -366,6 +379,20 @@ Users > Manage users (the person-and-gear icon) lists who each server is shared 
   the message through Messages, Mail or another app.
 
 Every change is written to Stark's audit log. Temporary passwords are never stored or logged.
+
+## Sign in with Plex or Silo
+
+The sign-in page offers **Sign in with Plex** when Stark has a Plex server and **Sign in with Silo**
+for each Silo server. Your username and password always work too.
+
+- **Plex** opens plex.tv in a new tab. Approve Stark with the Plex account you used to add your
+  Plex server to Stark. Any other Plex account is refused.
+- **Silo** shows an 8-digit code and a link to Silo's approval page. Approve it with the Silo account
+  that created Stark's API key. Stark reads who approved, signs that Silo session out straight away
+  and keeps no Silo or Plex token from the sign-in. The Silo server has to be reachable from Stark.
+
+A refused account counts as a failed sign-in, the same as a wrong password, and is written to
+Stark's audit log.
 
 ## Skip sign-in on your home network
 

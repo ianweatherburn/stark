@@ -24,6 +24,16 @@ struct ServerUpdate: Codable, Sendable, Equatable {
     var releasedAt: Date?
     var checkedAt: Date
     var problem: String?
+    /// What changed: Plex's New and Fixed lists for the release, or Silo's commits since this build.
+    var notes: [UpdateNotes]?
+    /// A page with the full notes or changes.
+    var notesURL: String?
+}
+
+/// One part of a release's notes, such as "New" or "Fixed".
+struct UpdateNotes: Codable, Sendable, Equatable {
+    var title: String
+    var items: [String]
 }
 
 struct UpdateReport: ResponseCodable {
@@ -130,6 +140,8 @@ actor UpdateChecker {
             let release = try Self.plexRelease(response.body)
             update.latest = release.version
             update.releasedAt = release.releasedAt
+            update.notes = release.notes.isEmpty ? nil : release.notes
+            update.notesURL = "https://forums.plex.tv/t/plex-media-server/30447"
             if let current = status.version { update.upToDate = Self.compareVersions(current, release.version) >= 0 }
         } catch {
             update.problem = "Stark couldn't read plex.tv's list of releases (\(Self.short(error)))."
@@ -138,11 +150,13 @@ actor UpdateChecker {
     }
 
     /// The Linux release from plex.tv's downloads list. Docker images run the Linux build.
-    static func plexRelease(_ data: Data) throws -> (version: String, releasedAt: Date?) {
+    static func plexRelease(_ data: Data) throws -> (version: String, releasedAt: Date?, notes: [UpdateNotes]) {
         struct Downloads: Decodable {
             struct Platform: Decodable {
                 var version: String
                 var release_date: Double?
+                var items_added: String?
+                var items_fixed: String?
             }
             var computer: [String: Platform]
         }
@@ -150,7 +164,22 @@ actor UpdateChecker {
         guard let linux = downloads.computer["Linux"] ?? downloads.computer.values.first else {
             throw ServerClientError.invalidResponse("no Linux release listed")
         }
-        return (linux.version, linux.release_date.map { Date(timeIntervalSince1970: $0) })
+        var notes: [UpdateNotes] = []
+        let added = noteLines(linux.items_added), fixed = noteLines(linux.items_fixed)
+        if !added.isEmpty { notes.append(UpdateNotes(title: "New", items: added)) }
+        if !fixed.isEmpty { notes.append(UpdateNotes(title: "Fixed", items: fixed)) }
+        return (linux.version, linux.release_date.map { Date(timeIntervalSince1970: $0) }, notes)
+    }
+
+    /// Plex lists notes one per line, some starting with "- " or "(Area) ". At most 100 lines.
+    static func noteLines(_ text: String?) -> [String] {
+        guard let text else { return [] }
+        return text.split(whereSeparator: \.isNewline)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .map { $0.hasPrefix("- ") ? String($0.dropFirst(2)) : $0 }
+            .filter { !$0.isEmpty }
+            .prefix(100)
+            .map { String($0.prefix(500)) }
     }
 
     /// Compares "1.43.6.11212-abcdef" style versions by their numbers. Negative when `a` is older.
@@ -186,6 +215,8 @@ actor UpdateChecker {
             update.upToDate = compare.aheadBy == 0
             update.latest = compare.latest.map { String($0.prefix(8)) }
             update.releasedAt = compare.latestDate
+            update.notes = compare.changes.isEmpty ? nil : [UpdateNotes(title: "Changes", items: compare.changes)]
+            update.notesURL = "https://github.com/Silo-Server/silo-server/compare/\(revision)...main"
         } catch {
             update.problem = "Stark couldn't compare this build with Silo's GitHub repository (\(Self.short(error)))."
         }
@@ -198,12 +229,13 @@ actor UpdateChecker {
         return String(version[range])
     }
 
-    static func siloCompare(_ data: Data) throws -> (aheadBy: Int, latest: String?, latestDate: Date?) {
+    static func siloCompare(_ data: Data) throws -> (aheadBy: Int, latest: String?, latestDate: Date?, changes: [String]) {
         struct Compare: Decodable {
             struct Commit: Decodable {
                 struct Detail: Decodable {
                     struct Person: Decodable { var date: String? }
                     var committer: Person?
+                    var message: String?
                 }
                 var sha: String
                 var commit: Detail?
@@ -215,7 +247,12 @@ actor UpdateChecker {
         let compare = try JSONDecoder().decode(Compare.self, from: data)
         let newest = compare.commits?.last ?? compare.base_commit
         let date = newest?.commit?.committer?.date.flatMap { ISO8601DateFormatter().date(from: $0) }
-        return (compare.ahead_by, newest?.sha, date)
+        // Each commit's first line, newest first, leaving out merge commits. At most 100.
+        let changes = (compare.commits ?? []).reversed()
+            .compactMap { $0.commit?.message?.split(whereSeparator: \.isNewline).first.map { String($0.prefix(300)) } }
+            .filter { !$0.hasPrefix("Merge ") }
+            .prefix(100)
+        return (compare.ahead_by, newest?.sha, date, Array(changes))
     }
 
     /// A short reason for a failed check, without TLS internals.

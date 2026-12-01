@@ -213,7 +213,7 @@ function ServerCard({ server }: { server: ServerStatus }) {
           <p className="mt-1 flex flex-wrap items-center gap-2 text-sm">
             <span><span className="text-slate-500">Version</span> {server.version ?? "unknown"}</span>
             {updates.data?.settings.enabled ? (
-              <UpdateBadge update={update} />
+              <UpdateBadge update={update} serverName={server.name} />
             ) : (
               <Link to="/settings" className="text-xs text-slate-500 underline decoration-slate-300 underline-offset-2 dark:decoration-slate-600">Update checks are off</Link>
             )}

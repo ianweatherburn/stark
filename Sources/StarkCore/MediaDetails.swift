@@ -51,6 +51,54 @@ public struct MediaDetails: Codable, Sendable, Hashable {
         }
     }
 
+    /// The title's ids on public databases, for links to IMDb, TMDb and TVDB. For an episode,
+    /// the show's.
+    public struct ExternalIDs: Codable, Sendable, Hashable {
+        public var imdb: String?
+        public var tmdb: String?
+        public var tvdb: String?
+        /// Whether the ids are a show's (TMDb and TVDB use different addresses for shows).
+        public var show: Bool
+
+        public init(imdb: String? = nil, tmdb: String? = nil, tvdb: String? = nil, show: Bool) {
+            self.imdb = imdb.flatMap(Self.clean)
+            self.tmdb = tmdb.flatMap(Self.digits)
+            self.tvdb = tvdb.flatMap(Self.digits)
+            self.show = show
+        }
+
+        public var isEmpty: Bool { imdb == nil && tmdb == nil && tvdb == nil }
+
+        /// IMDb ids look like tt0111161.
+        static func clean(_ value: String) -> String? {
+            let trimmed = value.trimmingCharacters(in: .whitespaces)
+            guard trimmed.hasPrefix("tt"), trimmed.count <= 14, trimmed.dropFirst(2).allSatisfy(\.isNumber), trimmed.count > 2 else { return nil }
+            return trimmed
+        }
+
+        static func digits(_ value: String) -> String? {
+            let trimmed = value.trimmingCharacters(in: .whitespaces)
+            guard !trimmed.isEmpty, trimmed.count <= 12, trimmed.allSatisfy(\.isNumber) else { return nil }
+            return trimmed
+        }
+
+        /// Reads Plex guids: `imdb://tt…`, `tmdb://…`, `tvdb://…`, and the older agents'
+        /// `com.plexapp.agents.imdb://tt…?lang=en`, `…themoviedb://…`, `…thetvdb://123/1/2`.
+        public static func plex(guids: [String], show: Bool) -> ExternalIDs {
+            var imdb: String?, tmdb: String?, tvdb: String?
+            for guid in guids {
+                guard let range = guid.range(of: "://") else { continue }
+                let scheme = guid[..<range.lowerBound].lowercased()
+                var value = String(guid[range.upperBound...])
+                if let cut = value.firstIndex(where: { $0 == "?" || $0 == "/" }) { value = String(value[..<cut]) }
+                if scheme.hasSuffix("imdb") { imdb = imdb ?? value }
+                else if scheme.hasSuffix("tmdb") || scheme.hasSuffix("themoviedb") { tmdb = tmdb ?? value }
+                else if scheme.hasSuffix("tvdb") || scheme.hasSuffix("thetvdb") { tvdb = tvdb ?? value }
+            }
+            return ExternalIDs(imdb: imdb, tmdb: tmdb, tvdb: tvdb, show: show)
+        }
+    }
+
     /// The server's id for the item.
     public var id: String
     public var title: String
@@ -72,12 +120,15 @@ public struct MediaDetails: Codable, Sendable, Hashable {
     public var writers: [String]
     public var cast: [CastMember]
     public var files: [File]
+    public var externalIDs: ExternalIDs?
+    /// The title in Plex Web or Silo's web app, when Stark knows the address.
+    public var openURL: String?
 
     public init(
         id: String, title: String, subtitle: String? = nil, mediaType: String? = nil, summary: String? = nil, tagline: String? = nil,
         posterPath: String? = nil, durationSeconds: Double? = nil, released: String? = nil, added: Date? = nil, year: Int? = nil,
         contentRating: String? = nil, genres: [String] = [], studios: [String] = [], directors: [String] = [], writers: [String] = [],
-        cast: [CastMember] = [], files: [File] = []
+        cast: [CastMember] = [], files: [File] = [], externalIDs: ExternalIDs? = nil, openURL: String? = nil
     ) {
         self.id = id
         self.title = title
@@ -97,6 +148,8 @@ public struct MediaDetails: Codable, Sendable, Hashable {
         self.writers = writers
         self.cast = cast
         self.files = files
+        self.externalIDs = externalIDs
+        self.openURL = openURL
     }
 }
 

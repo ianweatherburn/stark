@@ -32,6 +32,56 @@ struct ArtworkApplyRequest: Decodable {
     var choice: String
 }
 
+struct MatchChoiceResponse: Codable, Sendable {
+    var id: String
+    var title: String
+    var year: Int?
+    var summary: String?
+    var score: Int?
+    var source: String?
+    var previewURL: String?
+}
+
+struct MatchResponse: ResponseCodable {
+    /// The title being matched: the item itself, or an episode's show.
+    var itemID: String
+    /// What was searched for (the server's own guess when the browser gave nothing).
+    var title: String
+    var year: Int?
+    var choices: [MatchChoiceResponse]
+}
+
+struct MatchApplyRequest: Decodable {
+    var choice: String
+}
+
+/// Fix match results, kept 30 minutes so the browser sends back a token, never the server's ids.
+actor MatchChoices {
+    struct Entry {
+        var serverID: String
+        var itemID: String
+        var option: MatchOption
+        var listedAt: Date
+    }
+    private var entries: [String: Entry] = [:]
+    private let lifetime: TimeInterval = 30 * 60
+
+    func remember(serverID: String, itemID: String, options: [MatchOption], now: Date = Date()) -> [(String, MatchOption)] {
+        entries = entries.filter { now.timeIntervalSince($0.value.listedAt) < lifetime }
+        if entries.count > 2000 { entries.removeAll() }
+        return options.map { option in
+            let id = UUID().uuidString.lowercased()
+            entries[id] = Entry(serverID: serverID, itemID: itemID, option: option, listedAt: now)
+            return (id, option)
+        }
+    }
+
+    func entry(_ id: String, serverID: String, now: Date = Date()) -> Entry? {
+        guard let entry = entries[id], entry.serverID == serverID, now.timeIntervalSince(entry.listedAt) < lifetime else { return nil }
+        return entry
+    }
+}
+
 struct ArtworkUploadRequest: Decodable {
     var kind: String
     /// The image, base64 encoded.
@@ -69,6 +119,7 @@ actor ArtworkChoices {
 struct ItemActions: Sendable {
     let manage: ServerManagement
     let choices: ArtworkChoices
+    let matchChoices: MatchChoices
 
     static let maxUploadBytes = 10 * 1024 * 1024
 
@@ -160,6 +211,60 @@ struct ItemActions: Sendable {
         return ActionResponse(message: kind == .poster ? "Poster changed." : "Background changed.")
     }
 
+    /// Fix match: searches the server's agents. With no title, uses the server's own guess.
+    func matches(_ id: String, item: String, title: String?, year: Int?) async throws -> MatchResponse {
+        let status = try await manage.status(id)
+        let trimmed = title?.trimmingCharacters(in: .whitespacesAndNewlines).prefix(200).description
+        do {
+            let target: String
+            let hint: MatchHint
+            let options: [MatchOption]
+            switch try await manage.client(status) {
+            case .plex(let plex):
+                (target, hint) = try await plex.matchTarget(item)
+                let search = trimmed.flatMap { $0.isEmpty ? nil : MatchHint(title: $0, year: year) } ?? hint
+                options = search.title.isEmpty ? [] : try await plex.matches(ratingKey: target, title: search.title, year: search.year)
+            case .silo(let silo):
+                (target, hint) = try await silo.matchTarget(item)
+                let search = trimmed.flatMap { $0.isEmpty ? nil : MatchHint(title: $0, year: year) } ?? hint
+                options = search.title.isEmpty ? [] : try await silo.matches(contentID: target, title: search.title, year: search.year)
+            }
+            let searched = trimmed.flatMap { $0.isEmpty ? nil : MatchHint(title: $0, year: year) } ?? hint
+            let listed = await matchChoices.remember(serverID: id, itemID: target, options: options)
+            let previews = await choices.remember(
+                serverID: id, itemID: target, kind: .poster,
+                options: options.map { ArtworkOption(value: "", preview: $0.thumb) }
+            )
+            return MatchResponse(itemID: target, title: searched.title, year: searched.year, choices: zip(listed, previews).map { pair in
+                let ((choice, option), (previewID, _)) = pair
+                let preview: String? = option.thumb.map { thumb in
+                    thumb.hasPrefix("data:image/") && thumb.count < 200_000 ? thumb : "/api/servers/\(id)/artwork/\(previewID)"
+                }
+                return MatchChoiceResponse(id: choice, title: option.title, year: option.year, summary: option.summary.map { String($0.prefix(400)) },
+                                           score: option.score, source: option.source, previewURL: preview)
+            })
+        } catch {
+            throw ServerManagement.readable(error)
+        }
+    }
+
+    func applyMatch(_ id: String, item: String, request: MatchApplyRequest) async throws -> ActionResponse {
+        guard let entry = await matchChoices.entry(request.choice, serverID: id), entry.itemID == item else {
+            throw HTTPError(.conflict, message: "Those results have expired. Search again.")
+        }
+        let status = try await manage.status(id)
+        do {
+            switch try await manage.client(status) {
+            case .plex(let plex): try await plex.applyMatch(ratingKey: item, apply: entry.option.apply)
+            case .silo(let silo): try await silo.applyMatch(contentID: item, providerIDs: entry.option.apply)
+            }
+        } catch {
+            throw ServerManagement.readable(error)
+        }
+        let year = entry.option.year.map { " (\($0))" } ?? ""
+        return ActionResponse(message: "Matched to \(entry.option.title)\(year). \(status.name) is downloading its metadata, which can take a minute.")
+    }
+
     func upload(_ id: String, item: String, request: ArtworkUploadRequest) async throws -> ActionResponse {
         let kind = try Self.kind(request.kind)
         guard let image = Data(base64Encoded: request.data, options: .ignoreUnknownCharacters), !image.isEmpty else {
@@ -181,7 +286,7 @@ struct ItemActions: Sendable {
 }
 
 func addItemActionRoutes(_ group: RouterGroup<StarkRequestContext>, _ services: StarkServices) {
-    let actions = ItemActions(manage: ServerManagement(services: services), choices: ArtworkChoices())
+    let actions = ItemActions(manage: ServerManagement(services: services), choices: ArtworkChoices(), matchChoices: MatchChoices())
     @Sendable func ids(_ context: StarkRequestContext) throws -> (String, String) {
         (try ServerManagement.validID(context.parameters.get("id")), try ServerManagement.validID(context.parameters.get("itemId"), extra: "-_.:"))
     }
@@ -206,6 +311,20 @@ func addItemActionRoutes(_ group: RouterGroup<StarkRequestContext>, _ services: 
         let (id, item) = try ids(context)
         let body = try await request.decode(as: ArtworkApplyRequest.self, context: context)
         return try await actions.apply(id, item: item, request: body)
+    }
+
+    group.get("servers/{id}/items/{itemId}/match") { request, context -> MatchResponse in
+        let (id, item) = try ids(context)
+        let year = request.uri.queryParameters.get("year").flatMap { Int($0) }.flatMap { (1870...2200).contains($0) ? $0 : nil }
+        return try await actions.matches(id, item: item, title: request.uri.queryParameters.get("title"), year: year)
+    }
+
+    group.post("servers/{id}/items/{itemId}/match") { request, context -> ActionResponse in
+        let (id, item) = try ids(context)
+        let body = try await request.decode(as: MatchApplyRequest.self, context: context)
+        let result = try await actions.applyMatch(id, item: item, request: body)
+        await services.audit.record("item.match", detail: "\(id) \(item)", ip: context.clientIP)
+        return result
     }
 
     group.post("servers/{id}/items/{itemId}/artwork/upload") { request, context -> ActionResponse in
