@@ -119,7 +119,8 @@ actor MaintenanceCenter {
                 guard let finished else { continue }
                 let seconds = started.map { now.timeIntervalSince($0) }
                 if seconds.map({ $0 >= Self.plexMinimumAlertSeconds }) ?? true {
-                    await raiseFinished(serverID: serverID, title: finished.title, detail: finished.subtitle, seconds: seconds, failed: nil)
+                    await raiseFinished(serverID: serverID, title: finished.title, detail: finished.subtitle, seconds: seconds, failed: nil,
+                                        library: Self.isLibraryWork(plexKind: finished.kind))
                 }
             } else if var activity = event.activity {
                 let started = plexStarted[serverID]?[event.id] ?? now
@@ -148,15 +149,18 @@ actor MaintenanceCenter {
             guard let last = task.lastRunAt, last > (previous[task.id] ?? 0) else { continue }
             let failed = task.lastResult.map { $0 != "completed" }
             await raiseFinished(serverID: serverID, title: task.name, detail: task.lastError, seconds: task.lastDurationSeconds,
-                                failed: failed, result: task.lastResult)
+                                failed: failed, result: task.lastResult, library: Self.isLibraryWork(siloTask: task.id))
         }
     }
 
     /// Reads Silo task lists once a minute, only while a task alert is on.
     func tick(now: Date = Date()) async {
-        let finished = await alerts.route(for: .taskFinished)
-        let failed = await alerts.route(for: .taskFailed)
-        guard finished.apprise || finished.events || failed.apprise || failed.events else {
+        var anyOn = false
+        for kind in [AlertKind.taskFinished, .taskOtherFinished, .taskFailed] {
+            let route = await alerts.route(for: kind)
+            if route.apprise || route.events { anyOn = true }
+        }
+        guard anyOn else {
             siloLastRuns = [:]
             return
         }
@@ -170,7 +174,18 @@ actor MaintenanceCenter {
         }
     }
 
-    private func raiseFinished(serverID: String, title: String, detail: String?, seconds: Double?, failed: Bool?, result: String? = nil) async {
+    /// Library scans and refreshes, which people want to hear about, as opposed to routine
+    /// housekeeping such as Plex's subscription processing or Silo's image clean-ups.
+    static func isLibraryWork(plexKind: String) -> Bool {
+        plexKind.hasPrefix("library.update") || plexKind.hasPrefix("library.refresh")
+    }
+
+    static func isLibraryWork(siloTask key: String) -> Bool {
+        key.contains("scan")
+    }
+
+    private func raiseFinished(serverID: String, title: String, detail: String?, seconds: Double?, failed: Bool?, result: String? = nil,
+                               library: Bool) async {
         let name = await board.statuses[serverID]?.name
         var body = "\(title) finished on \(name ?? "the server")"
         if let seconds, seconds >= 1 { body += " after \(Self.duration(seconds))" }
@@ -182,8 +197,9 @@ actor MaintenanceCenter {
             body += " \(detail)"
         }
         await alerts.raise(StarkAlert(
-            kind: failed == true ? .taskFailed : .taskFinished, serverID: serverID, serverName: name,
-            title: failed == true ? "Task failed" : "Task finished", body: body, severity: failed == true ? .warning : .info
+            kind: failed == true ? .taskFailed : library ? .taskFinished : .taskOtherFinished, serverID: serverID, serverName: name,
+            title: failed == true ? "Task failed" : library ? "Library scan finished" : "Task finished", body: body,
+            severity: failed == true ? .warning : .info
         ))
     }
 

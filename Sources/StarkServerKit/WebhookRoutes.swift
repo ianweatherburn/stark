@@ -69,11 +69,18 @@ struct NotificationSettingsResponse: ResponseCodable {
     var appriseUrl: String?
     var appriseKey: String
     var appriseTag: String?
+    var attachPosters: Bool
 }
 
 struct UpdateNotificationSettingsRequest: Decodable {
     var appriseKey: String
     var appriseTag: String?
+    /// Left out: keep the current choice.
+    var attachPosters: Bool?
+}
+
+struct AttachPostersRequest: Decodable {
+    var attachPosters: Bool
 }
 
 struct TestNotificationResponse: ResponseCodable {
@@ -280,7 +287,8 @@ func addWebhookSettingsRoutes(_ group: RouterGroup<StarkRequestContext>, _ servi
             appriseConfigured: services.notifier.isConfigured,
             appriseUrl: services.notifier.appriseURL?.absoluteString,
             appriseKey: settings.appriseKey,
-            appriseTag: settings.appriseTag
+            appriseTag: settings.appriseTag,
+            attachPosters: settings.attachPosters ?? false
         )
     }
 
@@ -296,8 +304,20 @@ func addWebhookSettingsRoutes(_ group: RouterGroup<StarkRequestContext>, _ servi
         if let tag, !tag.isEmpty, !NotificationSettings.isValidTag(tag) {
             throw HTTPError(.badRequest, message: "Use an Apprise tag of letters, numbers, dashes and underscores. Separate several tags with commas.")
         }
-        try await services.notifier.save(NotificationSettings(appriseKey: key, appriseTag: tag?.isEmpty == false ? tag : nil))
+        let current = await services.notifier.settings().attachPosters ?? false
+        let attach = body.attachPosters ?? current
+        try await services.notifier.save(NotificationSettings(appriseKey: key, appriseTag: tag?.isEmpty == false ? tag : nil, attachPosters: attach))
         await services.audit.record("notifications.changed", ip: context.clientIP)
+        return await notificationSettings()
+    }
+
+    /// Attach posters to Apprise alerts about a title, or stop.
+    group.put("settings/notifications/posters") { request, context in
+        let body = try await request.decode(as: AttachPostersRequest.self, context: context)
+        var settings = await services.notifier.settings()
+        settings.attachPosters = body.attachPosters
+        try await services.notifier.save(settings)
+        await services.audit.record("notifications.posters", detail: body.attachPosters ? "on" : "off", ip: context.clientIP)
         return await notificationSettings()
     }
 

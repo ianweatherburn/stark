@@ -29,8 +29,12 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
 - An alias for each person, set from their watch stats or the people list. Stark shows the alias
   everywhere, including Now Playing, History, Users, Manage users and alerts, with the account
   name beside it where it helps.
-- Settings > Notifications > Scans and tasks: a task or scan finished, and a task failed. Both
-  are off until you switch them on.
+- Settings > Notifications > Scans and tasks: Library scan finished, Other task finished (routine
+  housekeeping such as Plex processing subscriptions or Silo cleaning images, which runs often),
+  and Task failed. All are off until you switch them on.
+- Attach posters (Settings > Notifications > Apprise, off by default): Apprise messages about a
+  movie or show carry its poster. Stark fetches the poster from your server and uploads the image
+  to Apprise, so Apprise never needs access to Plex or Silo.
 - Features > Libraries shows the total space used by the libraries shown.
 - Hide on each person in Users (the eye at the top right of their card). Hidden people leave the
   list and its totals until you tap the hidden count to show them. Their plays still count in
@@ -44,6 +48,8 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
 - "What Stark can do here" on each server card opens and closes, and starts closed.
 - Settings > Notifications now holds the alerts, Apprise and Plex webhook settings itself, instead
   of a button to a separate Alerts page. Old links to the Alerts page open it there.
+  Each alert group, Apprise and the Plex webhook open and close on their own, with a summary such
+  as "2 of 4 on" while closed.
 
 ## [0.4.0] - 2026-11-30
 

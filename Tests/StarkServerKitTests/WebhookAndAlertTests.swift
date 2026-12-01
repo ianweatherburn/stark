@@ -175,6 +175,44 @@ final class RecordingTransport: HTTPTransport, @unchecked Sendable {
         }
     }
 
+    @Test func postersAreAttachedOnlyWhenSwitchedOn() async throws {
+        try await withHarness { harness in
+            let alerts = harness.services.alerts
+            _ = try await alerts.update(["plex.library.new": AlertRoute(apprise: true, events: false)])
+            await alerts.setPosterLoader { server, image in
+                #expect(server == "p")
+                #expect(image == "/library/metadata/9/thumb/1")
+                return NotificationAttachment(data: Data([0xFF, 0xD8, 0xFF]), contentType: "image/jpeg", filename: "poster.jpg")
+            }
+            let alert = StarkAlert(kind: .plexLibraryNew, serverID: "p", title: "New on RIVENDELL", body: "Dune was added.",
+                                   posterImage: "/library/metadata/9/thumb/1")
+
+            // Off by default: plain JSON.
+            await alerts.raise(alert)
+            let plain = try #require(harness.transport.requests.last)
+            #expect(plain.headers.contains { $0.name == "Content-Type" && $0.value == "application/json" })
+
+            try await harness.services.notifier.save(NotificationSettings(appriseKey: "stark", attachPosters: true))
+            await alerts.raise(alert)
+            let withPoster = try #require(harness.transport.requests.last)
+            let type = try #require(withPoster.headers.first { $0.name == "Content-Type" }?.value)
+            #expect(type.hasPrefix("multipart/form-data; boundary="))
+            #expect(withPoster.url.absoluteString == "http://apprise:8000/notify/stark")
+            let body = String(decoding: try #require(withPoster.body), as: UTF8.self)
+            #expect(body.contains("name=\"attach\"; filename=\"poster.jpg\""))
+            #expect(body.contains("name=\"title\"\r\n\r\nNew on RIVENDELL\r\n"))
+        }
+    }
+
+    @Test func webhookPosterIsTheShowsForAnEpisode() throws {
+        let json = """
+        {"event":"library.new","Metadata":{"type":"episode","title":"Pilot","thumb":"/e","parentThumb":"/s","grandparentThumb":"/show"}}
+        """
+        let payload = try JSONDecoder().decode(PlexWebhookPayload.self, from: Data(json.utf8))
+        let alert = try #require(PlexWebhookService.alert(for: payload, event: .libraryNew, serverID: "p", serverName: "W"))
+        #expect(alert.posterImage == "/show")
+    }
+
     @Test func appriseThrottlesBursts() async throws {
         try await withHarness { harness in
             _ = try await harness.services.alerts.update(["plex.library.new": AlertRoute(apprise: true, events: true)])

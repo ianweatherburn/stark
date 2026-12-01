@@ -98,6 +98,15 @@ public enum StarkApplication {
         let eventFeed = await EventFeed()
         let alerts = AlertCenter(database: database, notifier: notifier, feed: eventFeed, logger: logger)
         await eventFeed.load(try await alerts.recentEvents())
+        await alerts.setPosterLoader { [servers, board] serverID, image in
+            guard let connection = await board.statuses[serverID]?.activeConnection,
+                  let response = try? await servers.poster(serverID: serverID, path: image, connection: connection),
+                  response.isSuccess, !response.body.isEmpty, response.body.count <= 5_000_000 else { return nil }
+            let type = response.headers.first { $0.name.lowercased() == "content-type" }?.value.lowercased() ?? "image/jpeg"
+            guard type.hasPrefix("image/"), !type.contains("svg") else { return nil }
+            let ext = type.contains("png") ? "png" : type.contains("webp") ? "webp" : "jpg"
+            return NotificationAttachment(data: Data(response.body), contentType: type, filename: "poster.\(ext)")
+        }
         let plexWebhooks = PlexWebhookService(database: database, secrets: secrets, servers: servers, alerts: alerts, logger: logger)
         let activityBoard = await ActivityBoard()
         let watchHistory = WatchHistory(database: database, servers: servers, statusBoard: board, logger: logger)

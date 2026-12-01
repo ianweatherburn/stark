@@ -204,6 +204,7 @@ export interface NotificationSettings {
   appriseUrl?: string;
   appriseKey: string;
   appriseTag?: string;
+  attachPosters: boolean;
 }
 
 export interface GPUSample {
@@ -905,5 +906,7 @@ export const api = {
   notifications: () => request<NotificationSettings>("GET", "/api/settings/notifications"),
   updateNotifications: (appriseKey: string, appriseTag: string | null) =>
     request<NotificationSettings>("PUT", "/api/settings/notifications", { appriseKey, appriseTag }),
+  setAttachPosters: (attachPosters: boolean) =>
+    request<NotificationSettings>("PUT", "/api/settings/notifications/posters", { attachPosters }),
   testNotification: () => request<{ sent: boolean; message: string }>("POST", "/api/settings/notifications/test", {}),
 };

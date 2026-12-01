@@ -68,6 +68,16 @@ import StarkCore
         #expect(raised.count == 1)
         #expect(raised.first?.kind == "server.task.finished")
         #expect(raised.first?.body == "Scanning Movies finished on RIVENDELL after 2 min.")
+
+        // Routine housekeeping goes to its own alert, which is off here.
+        let chores = BackgroundActivity(id: "a4", kind: "provider.subscriptions.process", title: "Processing subscriptions")
+        await f.center.plexEvents("p", [PlexActivityEvent(id: "a4", ended: false, activity: chores)], now: start)
+        await f.center.plexEvents("p", [PlexActivityEvent(id: "a4", ended: true, activity: nil)], now: start.addingTimeInterval(60))
+        #expect(try await events(f.database).count == 1)
+        _ = try await f.alerts.update(["server.task.other_finished": AlertRoute(apprise: false, events: true)])
+        await f.center.plexEvents("p", [PlexActivityEvent(id: "a5", ended: false, activity: chores)], now: start)
+        await f.center.plexEvents("p", [PlexActivityEvent(id: "a5", ended: true, activity: nil)], now: start.addingTimeInterval(60))
+        #expect(try await events(f.database).last?.kind == "server.task.other_finished")
         try await f.database.close()
     }
 
@@ -77,11 +87,13 @@ import StarkCore
             "server.task.finished": AlertRoute(apprise: false, events: true), "server.task.failed": AlertRoute(apprise: false, events: true),
         ])
         let first = [ServerTask(id: "scan", name: "Scan libraries", lastRunAt: 1000, lastResult: "completed"),
-                     ServerTask(id: "db", name: "Database maintenance", lastRunAt: 500, lastResult: "completed")]
+                     ServerTask(id: "db", name: "Database maintenance", lastRunAt: 500, lastResult: "completed"),
+                     ServerTask(id: "artwork_revision_cleanup", name: "Clean Artwork Revisions", lastRunAt: 500, lastResult: "completed")]
         await f.center.noteSilo("s", first)
         #expect(try await events(f.database).isEmpty)
         let second = [ServerTask(id: "scan", name: "Scan libraries", lastRunAt: 2000, lastResult: "completed", lastDurationSeconds: 42),
-                      ServerTask(id: "db", name: "Database maintenance", lastRunAt: 2500, lastResult: "failed", lastError: "disk full")]
+                      ServerTask(id: "db", name: "Database maintenance", lastRunAt: 2500, lastResult: "failed", lastError: "disk full"),
+                      ServerTask(id: "artwork_revision_cleanup", name: "Clean Artwork Revisions", lastRunAt: 2600, lastResult: "completed")]
         await f.center.noteSilo("s", second)
         let raised = try await events(f.database)
         #expect(raised.map(\.kind) == ["server.task.finished", "server.task.failed"])

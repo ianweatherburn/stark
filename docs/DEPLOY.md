@@ -201,11 +201,18 @@ test**.
 Every alert is off until you turn it on in **Settings**, **Notifications**. Each one has two
 switches: **Apprise** sends it through Apprise, and **Events** lists it on the Events tab of the Logs page.
 
+To include a title's poster with Apprise messages about it (streams, and Plex's new in library,
+On Deck, watched and rated), switch on **Attach posters** under **Apprise**. It is off by default.
+Stark fetches the poster from your Plex or Silo server, one image per message, and uploads it to
+Apprise as a file, so Apprise needs no access to your servers. Services that can't show images get
+the text only.
+
 | Alerts | Servers | Needs |
 |---|---|---|
 | Stream started, paused, resumed, stopped | Plex and Silo | Nothing extra |
 | Server offline (two failed checks in a row), back online | Plex and Silo | Nothing extra |
 | New in library, New On Deck, Watched, Rated, New device, Database backed up, Database corrupted | Plex | Plex Pass and the Plex webhook |
+| Library scan finished, Other task finished, Task failed (Silo only) | Plex and Silo | Nothing extra |
 
 Stark sends at most 10 Apprise messages per alert in 10 minutes, so a large library scan doesn't
 flood your phone. The Events page still lists every one.
@@ -318,7 +325,7 @@ Stark is built to stay out of your servers' way:
   - **Devices** reads the list once when the tab opens and when you press Refresh. On Plex this is
     plex.tv's list of devices on your account, not your server. On Silo it is one request for each
     account's sign-ins, 4 at a time. Devices that played on a server come from Stark's own history.
-  - **Task alerts** (a task finished, a task failed; off by default): Plex reports these on the live
+  - **Task alerts** (library scan finished, other task finished, task failed; off by default): Plex reports these on the live
     connection, so nothing is polled. For Silo, while one of them is switched on, Stark reads Silo's
     task list every 60 seconds, even with nobody looking.
   - **Library actions** (scan, refresh metadata, analyze, empty trash) and maintenance buttons

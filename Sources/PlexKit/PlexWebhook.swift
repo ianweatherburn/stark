@@ -56,6 +56,14 @@ public struct PlexWebhookPayload: Decodable, Sendable, Hashable {
         public var year: Int?
         public var librarySectionTitle: String?
         public var userRating: Double?
+        public var thumb: String?
+        public var parentThumb: String?
+        public var grandparentThumb: String?
+
+        /// The poster to show: the show's for an episode, the season's or item's otherwise.
+        public var posterImage: String? {
+            type == "episode" ? (grandparentThumb ?? parentThumb ?? thumb) : (thumb ?? parentThumb ?? grandparentThumb)
+        }
     }
 
     /// The raw event name, kept even when Stark doesn't know it.

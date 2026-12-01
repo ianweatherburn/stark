@@ -227,7 +227,8 @@ actor ActivityMonitor {
             kind: kind, serverID: server.id, serverName: server.name,
             title: "\(session.user) \(verb) \(media)",
             body: details.joined(separator: " · "),
-            account: session.user, player: session.player.name, media: media
+            account: session.user, player: session.player.name, media: media,
+            posterImage: session.posterPath.flatMap { URLComponents(string: $0)?.queryItems?.first { $0.name == "p" }?.value }
         )
     }
 
