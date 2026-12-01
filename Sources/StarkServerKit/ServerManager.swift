@@ -483,6 +483,18 @@ actor ServerManager {
         }
     }
 
+    /// The image path of a Silo title's poster, for watch statistics and History. Asks the admin
+    /// catalog first; Silo's viewer catalog (Media Details) wants a household profile, which Stark's
+    /// admin key may not be allowed to skip.
+    func siloPosterImage(serverID: String, itemID: String, connection: ServerConnection) async throws -> String? {
+        guard let server = try await server(id: serverID), server.kind == .silo else { throw ServerClientError.notFound }
+        let credential = try secrets.open(json: SiloCredential.self, from: server.credentialSealed)
+        let client = SiloClient(transport: transport, baseURL: connection.url, apiKey: credential.apiKey)
+        if let image = try? await client.posterImage(contentID: itemID) { return image }
+        let details = try await client.mediaDetails(contentID: itemID, posterPath: { $0 })
+        return details.posterPath
+    }
+
     /// What a person appears in on a server. Plex can't look a person up by id, so the page
     /// passes the name and photo it already shows.
     func credits(serverID: String, personID: String, name: String, photoPath: String?, connection: ServerConnection) async throws -> PersonCredits {

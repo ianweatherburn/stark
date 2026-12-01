@@ -50,6 +50,8 @@ public enum ServerClientError: Error, Sendable, Equatable, CustomStringConvertib
     case httpStatus(Int)
     case invalidResponse(String)
     case unreachable(String)
+    /// The server turned the request down and said why (an RFC 9457 problem's detail).
+    case refused(Int, String)
 
     public var description: String {
         switch self {
@@ -59,6 +61,7 @@ public enum ServerClientError: Error, Sendable, Equatable, CustomStringConvertib
         case .httpStatus(let code): "The server answered with HTTP status \(code)."
         case .invalidResponse(let detail): "The server sent a response Stark could not read: \(detail)"
         case .unreachable(let detail): "Stark could not reach the server: \(detail)"
+        case .refused(let code, let detail): "The server refused the request (HTTP \(code)): \(detail)"
         }
     }
 
@@ -70,6 +73,22 @@ public enum ServerClientError: Error, Sendable, Equatable, CustomStringConvertib
         case 404: throw ServerClientError.notFound
         default: throw ServerClientError.httpStatus(response.status)
         }
+    }
+
+    /// Like `check`, but a 400, 409 or 422 that explains itself as a problem document
+    /// (`application/problem+json`) carries its detail, so a person can see why.
+    public static func checkExplained(_ response: HTTPResponseData) throws {
+        if [400, 409, 422].contains(response.status),
+           let problem = try? JSONDecoder().decode(Problem.self, from: response.body),
+           let text = (problem.detail ?? problem.title).map({ String($0.prefix(300)) }), !text.isEmpty {
+            throw ServerClientError.refused(response.status, text)
+        }
+        try check(response)
+    }
+
+    struct Problem: Decodable {
+        var title: String?
+        var detail: String?
     }
 }
 

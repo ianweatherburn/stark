@@ -121,6 +121,10 @@ actor PlexWebhookService {
             account: payload.account?.title, player: payload.player?.title, media: payload.metadata?.displayTitle
         )
         switch event {
+        case .libraryNew, .libraryOnDeck, .mediaScrobble, .mediaRate: alert.posterImage = payload.metadata?.posterImage
+        default: break
+        }
+        switch event {
         case .databaseCorrupted:
             alert.kind = .plexDatabaseCorrupted
             alert.title = "Plex database corrupted on \(serverName)"

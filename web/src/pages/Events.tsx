@@ -1,8 +1,10 @@
 import { Link } from "react-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { AlertOctagon, AlertTriangle, BellOff, CheckCircle2, Info, Send, SlidersHorizontal } from "lucide-react";
+import { AlertOctagon, AlertTriangle, BellOff, CheckCircle2, Info, Layers, Send, SlidersHorizontal } from "lucide-react";
 import { api, type EventRecord } from "../lib/api";
-import { useEvents } from "../lib/hooks";
+import { useActiveServer, useEvents, useServers } from "../lib/hooks";
+import { useFlag } from "../lib/preferences";
+import { KindMark } from "../components/ServerBits";
 import { Button, Card, ErrorText } from "../components/Form";
 
 function SeverityIcon({ severity }: { severity: EventRecord["severity"] }) {
@@ -38,11 +40,17 @@ function dayLabel(date: Date): string {
 
 /// The Events tab of the Logs page: alerts sent to the Events list, newest first.
 export function EventsPanel() {
-  const events = useEvents();
+  const servers = useServers();
+  const list0 = servers.data?.servers ?? [];
+  const active = useActiveServer(list0);
+  // The server in the header, unless the person asks for every server.
+  const [everyServer, setEveryServer] = useFlag("stark.events.allServers", false);
+  const scope = everyServer || list0.length < 2 ? undefined : active?.id;
+  const events = useEvents(scope);
   const queryClient = useQueryClient();
   const clear = useMutation({
-    mutationFn: api.clearEvents,
-    onSuccess: () => queryClient.setQueryData(["events"], { events: [] }),
+    mutationFn: () => api.clearEvents(scope),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["events"] }),
   });
   const list = events.data?.events ?? [];
 
@@ -56,7 +64,19 @@ export function EventsPanel() {
 
   return (
     <div className="max-w-3xl space-y-4">
-      <div className="flex flex-wrap justify-end gap-2">
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        {list0.length > 1 && active && (
+          <button
+            type="button"
+            onClick={() => setEveryServer(!everyServer)}
+            aria-pressed={everyServer}
+            className="mr-auto inline-flex min-h-11 items-center gap-2 rounded-full border border-slate-300 px-3 text-sm font-medium hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800"
+            title={everyServer ? `Show only ${active.name}` : "Show every server's events"}
+          >
+            {everyServer ? <Layers className="size-4" aria-hidden="true" /> : <KindMark kind={active.kind} className="size-5!" />}
+            {everyServer ? "All servers" : active.name}
+          </button>
+        )}
         <Link
           to="/alerts"
           className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 text-sm font-semibold hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:hover:bg-slate-800"
@@ -64,7 +84,13 @@ export function EventsPanel() {
           <SlidersHorizontal className="size-4" aria-hidden="true" /> Choose alerts
         </Link>
         {list.length > 0 && (
-          <Button variant="secondary" onClick={() => clear.mutate()} disabled={clear.isPending}>
+          <Button
+            variant="secondary"
+            onClick={() => {
+              if (window.confirm(scope ? `Clear ${active?.name}'s events?` : "Clear every event?")) clear.mutate();
+            }}
+            disabled={clear.isPending}
+          >
             Clear
           </Button>
         )}
@@ -75,8 +101,8 @@ export function EventsPanel() {
           <div className="flex gap-3">
             <BellOff className="size-5 shrink-0 text-slate-400" aria-hidden="true" />
             <p className="text-sm text-slate-600 dark:text-slate-400">
-              No events yet. Alerts appear here only when you turn on "Events" for them under{" "}
-              <Link to="/alerts" className="font-medium text-sky-600 dark:text-sky-400">Alerts</Link>.
+              {scope ? `No events from ${active?.name} yet. ` : "No events yet. "}Alerts appear here only when you turn on "Events" for them under{" "}
+              <Link to="/alerts" className="font-medium text-sky-600 dark:text-sky-400">Settings, Notifications</Link>.
             </p>
           </div>
         </Card>

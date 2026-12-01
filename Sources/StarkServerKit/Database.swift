@@ -170,6 +170,14 @@ public actor Database {
             PRIMARY KEY (server_id, minute)
         )
         """,
+        // 5 (0.5.0): an alias per person, shown everywhere instead of the server's username.
+        """
+        ALTER TABLE watch_people ADD COLUMN alias TEXT
+        """,
+        // 6 (0.5.0): people hidden from the Users page. Their plays still count everywhere else.
+        """
+        ALTER TABLE watch_people ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0
+        """,
     ]
 
     private func migrate() async throws {

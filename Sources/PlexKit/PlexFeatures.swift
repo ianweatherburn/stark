@@ -44,12 +44,14 @@ extension PlexMediaServerClient {
         var size: Int64 = 0
         var count = 0
         var start = 0
+        var resolutions: [String: Int] = [:]
         while start < 1_000_000 {
             let page = try await libraryPage(section: library.id, type: itemType, start: start, size: 500)
             if start == 0, let newest = page.items.first { facts.backdropImage = newest.art ?? newest.grandparentArt ?? newest.thumb }
             for item in page.items {
                 count += 1
                 size += Self.fileSize(item)
+                if let label = Resolution.label(item.Media?.first?.videoResolution) { resolutions[label, default: 0] += 1 }
                 if let added = item.addedAt?.value {
                     let date = Date(timeIntervalSince1970: TimeInterval(added))
                     if facts.oldestAddedAt.map({ date < $0 }) ?? true { facts.oldestAddedAt = date }
@@ -65,6 +67,7 @@ extension PlexMediaServerClient {
             facts.shows = try await libraryPage(section: library.id, type: 2, start: 0, size: 0).total
         }
         facts.sizeBytes = size
+        facts.resolutions = resolutions
         return facts
     }
 
@@ -98,41 +101,6 @@ extension PlexMediaServerClient {
                     addedAt: item.addedAt?.value.map { Date(timeIntervalSince1970: TimeInterval($0)) }
                 )
             }
-    }
-
-    /// Movies and episodes watched since `since` (all of them when nil), newest first. Plex's
-    /// history holds only views watched to the end.
-    public func historyPlays(since: Date?, names: [String: String]) async throws -> [HistoryPlay] {
-        var plays: [HistoryPlay] = []
-        var start = 0
-        while start < 500_000 {
-            let page = try await watchHistory(start: start, size: 500)
-            var reachedEnd = false
-            for entry in page.entries {
-                guard let viewed = entry.viewedAt?.value else { continue }
-                if let since, viewed < since.timeIntervalSince1970 { reachedEnd = true; break }
-                if let play = Self.play(entry, names: names) { plays.append(play) }
-            }
-            start += page.entries.count
-            if reachedEnd || page.entries.isEmpty || page.total.map({ start >= $0 }) == true { break }
-        }
-        return plays
-    }
-
-    static func play(_ entry: PlexHistoryEntry, names: [String: String]) -> HistoryPlay? {
-        guard let viewed = entry.viewedAt?.value, let key = entry.ratingKey else { return nil }
-        let user = entry.accountID?.value.map(String.init) ?? "unknown"
-        switch entry.type {
-        case "movie":
-            return HistoryPlay(at: Date(timeIntervalSince1970: viewed), isMovie: true, itemID: key, groupKey: key, title: entry.title ?? "Untitled",
-                               userID: user, userName: names[user], posterImage: entry.thumb)
-        case "episode":
-            let show = entry.seriesID ?? entry.grandparentTitle ?? key
-            return HistoryPlay(at: Date(timeIntervalSince1970: viewed), isMovie: false, itemID: key, groupKey: show, title: entry.grandparentTitle ?? "Untitled",
-                               userID: user, userName: names[user], posterImage: entry.poster)
-        default:
-            return nil
-        }
     }
 
     /// Lengths in seconds by rating key, 50 items a request. Items no longer on the server are left out.

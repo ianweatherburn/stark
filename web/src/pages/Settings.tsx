@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../lib/api";
 import { Button, ErrorText, Field, PageTitle, Toggle } from "../components/Form";
 import { Section } from "../components/Section";
+import { NotificationSettings } from "./Alerts";
 import { useServers } from "../lib/hooks";
 import { streamDetailsKey, useFlag } from "../lib/preferences";
 import { ThemePicker } from "../components/ThemePicker";
@@ -136,35 +137,10 @@ export function SettingsPage() {
         </div>
       </Section>
       <Section id="notifications" title="Notifications" summary="Alerts, Apprise and the Plex webhook">
-        <p className="text-sm text-slate-600 dark:text-slate-400">Choose which alerts go to Apprise and to Events under Logs, and set up the Plex webhook.</p>
-        <Link to="/alerts" className="inline-flex min-h-11 items-center rounded-lg border border-slate-300 px-4 text-sm font-semibold hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800">
-          Alerts settings
-        </Link>
+        <NotificationSettings />
       </Section>
       <Section id="updates" title="Update monitoring" summary="Check for new Plex and Silo versions">
         <UpdateMonitoring />
-      </Section>
-      <Section id="system" title="System" summary={version.data ? `Stark ${version.data.version}${version.data.build ? ` build ${version.data.build}` : ""}` : "Version and servers"}>
-        <dl className="space-y-1 text-sm">
-          <div className="flex gap-3">
-            <dt className="w-28 shrink-0 text-slate-500">Version</dt>
-            <dd>{version.data ? `${version.data.version}${version.data.build ? ` build ${version.data.build}` : ""}` : "…"}</dd>
-          </div>
-          <div className="flex gap-3">
-            <dt className="w-28 shrink-0 text-slate-500">Servers</dt>
-            <dd>{serverCount === 1 ? "1 server" : `${serverCount} servers`}</dd>
-          </div>
-          {me.data?.address && (
-            <div className="flex gap-3">
-              <dt className="w-28 shrink-0 text-slate-500">This device</dt>
-              <dd><code>{me.data.address}</code>{me.data.localNetwork ? " (local network)" : ""}</dd>
-            </div>
-          )}
-        </dl>
-        <div className="flex flex-wrap gap-4 text-sm font-medium">
-          <Link to="/servers" className="inline-flex min-h-11 items-center text-sky-600 dark:text-sky-400">Servers</Link>
-          <Link to="/about" className="inline-flex min-h-11 items-center text-sky-600 dark:text-sky-400">About and changelog</Link>
-        </div>
       </Section>
       <Section id="account" title="Account" summary={me.data?.localNetwork ? "Local network, no sign-in" : `Signed in as ${me.data?.username ?? "…"}`}>
         {me.data?.localNetwork ? (
@@ -193,6 +169,28 @@ export function SettingsPage() {
             {change.isPending ? "Saving…" : "Change password"}
           </Button>
         </form>
+      </Section>
+      <Section id="system" title="System" summary={version.data ? `Stark ${version.data.version}${version.data.build ? ` build ${version.data.build}` : ""}` : "Version and servers"}>
+        <dl className="space-y-1 text-sm">
+          <div className="flex gap-3">
+            <dt className="w-28 shrink-0 text-slate-500">Version</dt>
+            <dd>{version.data ? `${version.data.version}${version.data.build ? ` build ${version.data.build}` : ""}` : "…"}</dd>
+          </div>
+          <div className="flex gap-3">
+            <dt className="w-28 shrink-0 text-slate-500">Servers</dt>
+            <dd>{serverCount === 1 ? "1 server" : `${serverCount} servers`}</dd>
+          </div>
+          {me.data?.address && (
+            <div className="flex gap-3">
+              <dt className="w-28 shrink-0 text-slate-500">This device</dt>
+              <dd><code>{me.data.address}</code>{me.data.localNetwork ? " (local network)" : ""}</dd>
+            </div>
+          )}
+        </dl>
+        <div className="flex flex-wrap gap-4 text-sm font-medium">
+          <Link to="/servers" className="inline-flex min-h-11 items-center text-sky-600 dark:text-sky-400">Servers</Link>
+          <Link to="/about" className="inline-flex min-h-11 items-center text-sky-600 dark:text-sky-400">About and changelog</Link>
+        </div>
       </Section>
     </div>
   );

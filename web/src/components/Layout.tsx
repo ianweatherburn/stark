@@ -1,6 +1,6 @@
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Activity, History, Info, LayoutGrid, LogOut, Menu, MonitorPlay, ScrollText, Server, Settings, Users } from "lucide-react";
+import { ChartNoAxesCombined, History, Info, LogOut, Menu, MonitorPlay, ScrollText, Server, Settings, Users } from "lucide-react";
 import { api } from "../lib/api";
 import { setActiveServer, useActiveServer, useActivity, useLiveUpdates, useServers } from "../lib/hooks";
 import { kindLabel } from "../lib/labels";
@@ -12,9 +12,8 @@ import { ThemeCycleButton } from "./ThemePicker";
 export const navItems = [
   { to: "/", label: "Now Playing", icon: MonitorPlay, end: true, tab: true },
   { to: "/history", label: "History", icon: History, end: false, tab: true },
-  { to: "/users", label: "Users", icon: Users, end: false, tab: false },
-  { to: "/monitor", label: "Monitor", icon: Activity, end: false, tab: true },
-  { to: "/features", label: "Features", icon: LayoutGrid, end: false, tab: true },
+  { to: "/insights", label: "Insights", icon: ChartNoAxesCombined, end: false, tab: true },
+  { to: "/users", label: "Users", icon: Users, end: false, tab: true },
   { to: "/logs", label: "Logs", icon: ScrollText, end: false, tab: false },
   { to: "/servers", label: "Servers", icon: Server, end: false, tab: false },
   { to: "/settings", label: "Settings", icon: Settings, end: false, tab: false },

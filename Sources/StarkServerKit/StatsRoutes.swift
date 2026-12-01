@@ -25,7 +25,11 @@ struct PersonLookupResponse: ResponseCodable {
 }
 
 struct RenamePersonRequest: Decodable {
-    var name: String
+    var name: String?
+    /// Sets the alias; an empty alias clears it.
+    var alias: String?
+    /// Hides the person from the Users page, or shows them again.
+    var hidden: Bool?
 }
 
 /// Silo's poster links expire, so Stark keeps a fresh one per title for a while.
@@ -52,7 +56,7 @@ func addStatsRoutes(_ group: RouterGroup<StarkRequestContext>, _ services: Stark
         let query = request.uri.queryParameters
         return StatsFilter(
             period: query.get("period"), server: query.get("server"),
-            offsetMinutes: query.get("tz").flatMap { Int($0) }
+            offsetMinutes: query.get("tz").flatMap { Int($0) }, who: query.get("who"), media: query.get("media")
         )
     }
 
@@ -139,10 +143,26 @@ func addStatsRoutes(_ group: RouterGroup<StarkRequestContext>, _ services: Stark
     group.put("stats/people/{id}") { request, context -> Response in
         guard let id = context.parameters.get("id").flatMap({ Int($0) }) else { throw HTTPError(.badRequest) }
         let body = try await request.decode(as: RenamePersonRequest.self, context: context)
-        let name = body.name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard (1...100).contains(name.count) else { throw HTTPError(.badRequest, message: "Use a name of 1 to 100 characters.") }
         do {
-            try await services.watchHistory.rename(personID: id, name: name)
+            if let alias = body.alias {
+                let trimmed = alias.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard trimmed.count <= 60, !trimmed.contains(where: \.isNewline) else {
+                    throw HTTPError(.badRequest, message: "Use an alias of up to 60 characters.")
+                }
+                try await services.watchHistory.setAlias(personID: id, alias: trimmed.isEmpty ? nil : trimmed)
+                await services.activity.namesChanged()
+                await services.audit.record("users.alias_set", detail: "\(id)", ip: context.clientIP)
+            }
+            if let hidden = body.hidden {
+                try await services.watchHistory.setHidden(personID: id, hidden: hidden)
+                await services.audit.record(hidden ? "users.hidden" : "users.shown", detail: "\(id)", ip: context.clientIP)
+            }
+            if let name = body.name {
+                let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard (1...100).contains(trimmed.count) else { throw HTTPError(.badRequest, message: "Use a name of 1 to 100 characters.") }
+                try await services.watchHistory.rename(personID: id, name: trimmed)
+                await services.activity.namesChanged()
+            }
         } catch WatchHistoryError.notFound {
             throw HTTPError(.notFound)
         }
@@ -160,11 +180,12 @@ func addStatsRoutes(_ group: RouterGroup<StarkRequestContext>, _ services: Stark
         do {
             var path = await posterLinks.path(key)
             if path == nil {
-                let details = try await services.servers.mediaDetails(serverID: server, itemID: item, connection: connection)
-                path = details.posterPath.flatMap { URLComponents(string: $0)?.queryItems?.first { $0.name == "p" }?.value }
-                if let path { await posterLinks.store(key, path) }
+                // A title with no poster, or a failed lookup, is remembered too ("") so a long
+                // History list doesn't ask Silo again for every row on every visit.
+                path = (try? await services.servers.siloPosterImage(serverID: server, itemID: item, connection: connection)) ?? ""
+                await posterLinks.store(key, path ?? "")
             }
-            guard let path else { throw HTTPError(.notFound) }
+            guard let path, !path.isEmpty else { throw HTTPError(.notFound) }
             image = try await services.servers.poster(serverID: server, path: path, connection: connection)
         } catch {
             throw HTTPError(.notFound)

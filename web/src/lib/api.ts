@@ -169,7 +169,7 @@ export interface ServerActivity {
   problem?: string;
 }
 
-export type AlertSource = "streams" | "health" | "resources" | "plexWebhook";
+export type AlertSource = "streams" | "health" | "resources" | "plexWebhook" | "maintenance";
 
 export interface AlertSetting {
   kind: string;
@@ -204,6 +204,7 @@ export interface NotificationSettings {
   appriseUrl?: string;
   appriseKey: string;
   appriseTag?: string;
+  attachPosters: boolean;
 }
 
 export interface GPUSample {
@@ -282,7 +283,16 @@ export class ApiError extends Error {
   }
 }
 
-export type StatsPeriod = "week" | "month" | "year" | "all";
+export type StatsPeriod = "day" | "week" | "month" | "quarter" | "year" | "all";
+export type StatsWho = "everyone" | "others" | "me";
+export type StatsMedia = "all" | "movie" | "tv";
+/** Movies and TV apart, as plays and as seconds watched. */
+export interface StatsSplit {
+  movies: number;
+  tv: number;
+  movieSeconds: number;
+  tvSeconds: number;
+}
 /** "all", "plex", "silo", or one server's id. */
 export type StatsServers = string;
 
@@ -290,6 +300,7 @@ export interface StatsBucket {
   start: number;
   plays: number;
   watchSeconds: number;
+  split: StatsSplit;
   streams: number;
   transcodes: number;
   peakBps: number;
@@ -336,11 +347,20 @@ export interface StatsPlay {
 export interface StatsOverview {
   period: StatsPeriod;
   monthly: boolean;
-  totals: { plays: number; watchSeconds: number; users: number; titles: number; untimedPlays: number };
+  granularity: "hour" | "day" | "month";
+  totals: { plays: number; watchSeconds: number; users: number; titles: number; untimedPlays: number; estimatedPlays: number };
   buckets: StatsBucket[];
   peakStreams?: { at: number; value: number; transcodes?: number };
   peakBandwidth?: { at: number; value: number };
+  /** Most plays at once in the period, overall and by how they played. */
+  concurrency: {
+    streams?: { at: number; value: number; transcodes?: number };
+    transcodes?: { at: number; value: number };
+    directStreams?: { at: number; value: number };
+    directPlays?: { at: number; value: number };
+  };
   byWeekday: number[];
+  weekdays: StatsSplit[];
   byHour: number[];
   heatmap: number[][];
   quality: StatsCount[];
@@ -352,14 +372,18 @@ export interface StatsOverview {
   popularMovies: StatsTitle[];
   topShows: StatsTitle[];
   popularShows: StatsTitle[];
-  topUsers: { personID: number; name: string; plays: number; watchSeconds: number }[];
+  topUsers: { personID: number; name: string; plays: number; watchSeconds: number; split: StatsSplit }[];
   recent: StatsPlay[];
   recordingSince: Record<string, number>;
 }
 
 export interface StatsPerson {
   id: number;
+  /** The alias when one is set, otherwise the person's name. */
   name: string;
+  alias?: string;
+  /** The name from the server, shown next to an alias. */
+  accountName?: string;
   accounts: { id: number; serverID: string; name?: string }[];
   plays: number;
   watchSeconds: number;
@@ -396,6 +420,80 @@ export interface StatsPersonDetail {
   addresses: { address: string; location?: string; plays: number; lastPlayed: number }[];
 }
 
+export interface BackgroundActivity {
+  id: string;
+  kind: string;
+  title: string;
+  subtitle?: string;
+  /** 0 to 100. */
+  progress?: number;
+  cancellable: boolean;
+  libraryID?: string;
+  startedAt?: number;
+}
+
+export interface ServerActivityReport {
+  serverID: string;
+  kind: ServerKind;
+  activities: BackgroundActivity[];
+  live: boolean;
+  refreshSeconds: number;
+  problem?: string;
+}
+
+export interface ServerTask {
+  id: string;
+  name: string;
+  description?: string;
+  category?: string;
+  enabled?: boolean;
+  schedule?: string;
+  running: boolean;
+  progress?: number;
+  startedAt?: number;
+  lastRunAt?: number;
+  lastResult?: "completed" | "failed" | "cancelled" | string;
+  lastError?: string;
+  lastDurationSeconds?: number;
+  nextRunAt?: number;
+  canRun: boolean;
+  canCancel: boolean;
+}
+
+export interface ServerTasks {
+  serverID: string;
+  kind: ServerKind;
+  tasks: ServerTask[];
+  /** cleanBundles, optimizeDatabase (Plex) or restart (Silo). */
+  actions: string[];
+  note?: string;
+}
+
+export interface ServerDevice {
+  id: string;
+  name: string;
+  product?: string;
+  platform?: string;
+  version?: string;
+  user?: string;
+  userID?: string;
+  address?: string;
+  lastSeenAt?: number;
+  createdAt?: number;
+  current: boolean;
+  removable: boolean;
+}
+
+export interface DeviceGroup {
+  id: string;
+  title: string;
+  help?: string;
+  devices: ServerDevice[];
+  problem?: string;
+}
+
+export type LibraryAction = "scan" | "refresh" | "cancel" | "emptyTrash" | "analyze";
+
 export interface UpdateSettings {
   enabled: boolean;
   plexChannel: "public" | "beta";
@@ -429,8 +527,11 @@ export interface StatsLibrary {
   topTitle?: string;
 }
 
-function statsQuery(period: StatsPeriod, server: StatsServers) {
-  return new URLSearchParams({ period, server, tz: String(-new Date().getTimezoneOffset()) }).toString();
+function statsQuery(period: StatsPeriod, server: StatsServers, who: StatsWho = "everyone", media: StatsMedia = "all") {
+  const query = new URLSearchParams({ period, server, tz: String(-new Date().getTimezoneOffset()) });
+  if (who !== "everyone") query.set("who", who);
+  if (media !== "all") query.set("media", media);
+  return query.toString();
 }
 
 export interface LibraryCard {
@@ -444,6 +545,38 @@ export interface LibraryCard {
   sizeBytes?: number;
   since?: string;
   backdrop?: string;
+  /** Movies (or episodes) by resolution, from the daily count. */
+  resolutions?: Record<string, number>;
+}
+
+export type BrowseKind = "movie" | "show" | "season" | "episode" | "collection";
+
+export interface BrowseItem {
+  id: string;
+  kind: BrowseKind;
+  title: string;
+  sortTitle?: string;
+  year?: number;
+  count?: number;
+  index?: number;
+  posterPath?: string;
+}
+
+export interface BrowsePage {
+  items: BrowseItem[];
+  total?: number;
+  next?: string;
+}
+
+export interface BrowseFilter {
+  key: string;
+  title: string;
+  kind: "boolean" | "list";
+}
+
+export interface BrowseFilterValue {
+  value: string;
+  title: string;
 }
 
 export interface LibrariesResponse {
@@ -468,35 +601,6 @@ export interface AddedItem {
   posterPath?: string;
   backdropPath?: string;
   addedAt?: string;
-}
-
-export type TopUsers = "everyone" | "others" | "me";
-export type FeaturePeriod = "7d" | "30d" | "90d" | "year" | "all";
-
-export interface TopPlayedItem {
-  key: string;
-  title: string;
-  itemID: string;
-  poster?: string;
-  plays: number;
-  users: number;
-}
-
-export interface GraphBucket {
-  label: string;
-  movies: number;
-  tv: number;
-  movieSeconds: number;
-  tvSeconds: number;
-}
-
-export interface GraphsResponse {
-  days: GraphBucket[];
-  months: GraphBucket[];
-  weekdays: GraphBucket[];
-  users: GraphBucket[];
-  durationsEstimated: boolean;
-  readAt: string;
 }
 
 // History, Users and Manage Users.
@@ -534,7 +638,10 @@ export interface HistoryDetail {
 
 export interface UserCard {
   id: number;
+  /** The alias when one is set, otherwise the person's name. */
   name: string;
+  alias?: string;
+  accountName?: string;
   accounts: { id: number; serverID: string; name?: string }[];
   plays: number;
   movieSeconds: number;
@@ -543,6 +650,8 @@ export interface UserCard {
   tvPlays: number;
   lastPlayed?: number;
   isOwner: boolean;
+  /** Hidden from the Users page unless Show hidden is on. */
+  hidden: boolean;
 }
 
 export interface UsersSummary {
@@ -555,6 +664,8 @@ export interface UsersSummary {
 export interface ManagedUserSummary {
   id: string;
   name: string;
+  /** The person's alias in Stark. */
+  alias?: string;
   detail?: string;
   thumb?: string;
   status: "active" | "pending" | "disabled";
@@ -659,8 +770,10 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
     }
     throw new ApiError(response.status, message);
   }
-  if (response.status === 204) return undefined as T;
-  return (await response.json()) as T;
+  // 202 and 204 replies (counting libraries, for one) carry no body; Safari's JSON error for an empty body
+  // reads "The string did not match the expected pattern".
+  const text = await response.text();
+  return (text ? JSON.parse(text) : undefined) as T;
 }
 
 export const api = {
@@ -724,16 +837,36 @@ export const api = {
       "GET",
       `/api/servers/${encodeURIComponent(serverId)}/conversions`,
     ),
+  browse: (serverId: string, library: string, kind: string, filter?: { key: string; value: string }, next?: string) => {
+    // encodeURIComponent, not URLSearchParams: Stark's server reads "+" as a plus sign, not a space.
+    const parts = [`kind=${kind}`];
+    if (filter) parts.push(`filter=${encodeURIComponent(filter.key)}`, `value=${encodeURIComponent(filter.value)}`);
+    if (next) parts.push(`next=${encodeURIComponent(next)}`);
+    return request<{ page: BrowsePage }>("GET", `/api/features/${encodeURIComponent(serverId)}/libraries/${encodeURIComponent(library)}/items?${parts.join("&")}`);
+  },
+  browseFilters: (serverId: string, library: string, kind: string) =>
+    request<{ filters: BrowseFilter[] }>("GET", `/api/features/${encodeURIComponent(serverId)}/libraries/${encodeURIComponent(library)}/filters?kind=${kind}`),
+  browseFilterValues: (serverId: string, library: string, kind: string, filter: string) =>
+    request<{ values: BrowseFilterValue[] }>(
+      "GET",
+      `/api/features/${encodeURIComponent(serverId)}/libraries/${encodeURIComponent(library)}/filters/${encodeURIComponent(filter)}?kind=${kind}`,
+    ),
+  browseCollections: (serverId: string, library: string, next?: string) =>
+    request<{ page: BrowsePage }>(
+      "GET",
+      `/api/features/${encodeURIComponent(serverId)}/libraries/${encodeURIComponent(library)}/collections${next ? `?next=${encodeURIComponent(next)}` : ""}`,
+    ),
+  browseChildren: (serverId: string, library: string, id: string, kind: "collection" | "show" | "season", next?: string) =>
+    request<{ page: BrowsePage }>(
+      "GET",
+      `/api/features/${encodeURIComponent(serverId)}/libraries/${encodeURIComponent(library)}/children/${encodeURIComponent(id)}?kind=${kind}${next ? `&next=${encodeURIComponent(next)}` : ""}`,
+    ),
   libraries: (serverId: string) => request<LibrariesResponse>("GET", `/api/features/${encodeURIComponent(serverId)}/libraries`),
   saveLibraryLayout: (serverId: string, layout: LibraryLayout) =>
     request<LibraryLayout>("PUT", `/api/features/${encodeURIComponent(serverId)}/libraries/layout`, layout),
   countLibraries: (serverId: string) => request<void>("POST", `/api/features/${encodeURIComponent(serverId)}/libraries/count`),
   recentlyAdded: (serverId: string, type: "all" | "movie" | "show") =>
     request<{ items: AddedItem[] }>("GET", `/api/features/${encodeURIComponent(serverId)}/recent?type=${type}`),
-  topPlayed: (serverId: string, type: "movie" | "show", users: TopUsers, period: FeaturePeriod) =>
-    request<{ items: TopPlayedItem[]; readAt: string }>("GET", `/api/features/${encodeURIComponent(serverId)}/top?type=${type}&users=${users}&period=${period}`),
-  graphs: (serverId: string, period: FeaturePeriod) =>
-    request<GraphsResponse>("GET", `/api/features/${encodeURIComponent(serverId)}/graphs?period=${period}&tz=${-new Date().getTimezoneOffset()}`),
   updates: () => request<UpdateReport>("GET", "/api/updates"),
   saveUpdateSettings: (settings: UpdateSettings) => request<UpdateReport>("PUT", "/api/updates/settings", settings),
   checkUpdates: () => request<UpdateReport>("POST", "/api/updates/check"),
@@ -749,7 +882,8 @@ export const api = {
     request<{ live: boolean; refused: boolean; eventsKeySet: boolean }>("GET", `/api/servers/${encodeURIComponent(serverId)}/live`),
   setSiloEventsKey: (serverId: string, apiKey: string | null) =>
     request<void>("PUT", `/api/servers/${encodeURIComponent(serverId)}/silo/events-key`, { apiKey }),
-  statsOverview: (period: StatsPeriod, server: StatsServers) => request<StatsOverview>("GET", `/api/stats/overview?${statsQuery(period, server)}`),
+  statsOverview: (period: StatsPeriod, server: StatsServers, who?: StatsWho, media?: StatsMedia) =>
+    request<StatsOverview>("GET", `/api/stats/overview?${statsQuery(period, server, who, media)}`),
   statsTitle: (period: StatsPeriod, server: StatsServers, type: StatsTitleType, title: string, year?: number) =>
     request<StatsTitleDetail>(
       "GET",
@@ -764,10 +898,30 @@ export const api = {
   statsPerson: (period: StatsPeriod, server: StatsServers, id: number) =>
     request<StatsPersonDetail>("GET", `/api/stats/people/${id}?${statsQuery(period, server)}`),
   statsPeople: (period: StatsPeriod, server: StatsServers) => request<{ people: StatsPerson[] }>("GET", `/api/stats/people?${statsQuery(period, server)}`),
-  statsLibraries: (period: StatsPeriod, server: StatsServers) =>
-    request<{ libraries: StatsLibrary[] }>("GET", `/api/stats/libraries?${statsQuery(period, server)}`),
+  statsLibraries: (period: StatsPeriod, server: StatsServers, who?: StatsWho, media?: StatsMedia) =>
+    request<{ libraries: StatsLibrary[] }>("GET", `/api/stats/libraries?${statsQuery(period, server, who, media)}`),
   linkAccount: (accountId: number, personId: number | null) => request<void>("POST", `/api/stats/accounts/${accountId}/link`, { personId }),
   renamePerson: (personId: number, name: string) => request<void>("PUT", `/api/stats/people/${personId}`, { name }),
+  /** Sets a person's alias; an empty string clears it. */
+  setAlias: (personId: number, alias: string) => request<void>("PUT", `/api/stats/people/${personId}`, { alias }),
+  setPersonHidden: (personId: number, hidden: boolean) => request<void>("PUT", `/api/stats/people/${personId}`, { hidden }),
+  serverActivity: (serverId: string) => request<ServerActivityReport>("GET", `/api/servers/${encodeURIComponent(serverId)}/activity`),
+  cancelActivity: (serverId: string, activityId: string) =>
+    request<void>("POST", `/api/servers/${encodeURIComponent(serverId)}/activity/${encodeURIComponent(activityId)}/cancel`),
+  serverTasks: (serverId: string) => request<ServerTasks>("GET", `/api/servers/${encodeURIComponent(serverId)}/tasks`),
+  runTask: (serverId: string, taskId: string, stop = false) =>
+    request<{ message: string }>("POST", `/api/servers/${encodeURIComponent(serverId)}/tasks/${encodeURIComponent(taskId)}/${stop ? "stop" : "run"}`),
+  serverMaintenance: (serverId: string, action: string, message?: string) =>
+    request<{ message: string }>("POST", `/api/servers/${encodeURIComponent(serverId)}/maintenance/${encodeURIComponent(action)}`, action === "restart" ? { message } : undefined),
+  libraryAction: (serverId: string, libraryId: string, action: LibraryAction) =>
+    request<{ message: string }>("POST", `/api/servers/${encodeURIComponent(serverId)}/libraries/${encodeURIComponent(libraryId)}/${action}`),
+  serverDevices: (serverId: string) =>
+    request<{ serverID: string; kind: ServerKind; groups: DeviceGroup[] }>("GET", `/api/servers/${encodeURIComponent(serverId)}/devices`),
+  removeDevice: (serverId: string, deviceId: string, userId?: string) =>
+    request<{ message: string }>(
+      "DELETE",
+      `/api/servers/${encodeURIComponent(serverId)}/devices/${encodeURIComponent(deviceId)}${userId ? `?user=${encodeURIComponent(userId)}` : ""}`,
+    ),
   history: (who: HistoryWho, server: string, before?: string, q?: string) =>
     request<{ plays: StatsPlay[]; next?: string }>(
       "GET",
@@ -789,8 +943,10 @@ export const api = {
     request<{ message: string; code?: string; signupURL?: string }>("POST", `/api/manage/${encodeURIComponent(serverId)}/invites`, body),
   cancelInvite: (serverId: string, inviteId: string) =>
     request<void>("DELETE", `/api/manage/${encodeURIComponent(serverId)}/invites/${encodeURIComponent(inviteId)}`),
-  events: () => request<{ events: EventRecord[] }>("GET", "/api/events/alerts"),
-  clearEvents: () => request<void>("DELETE", "/api/events/alerts"),
+  events: (serverId?: string) =>
+    request<{ events: EventRecord[] }>("GET", `/api/events/alerts${serverId ? `?server=${encodeURIComponent(serverId)}` : ""}`),
+  clearEvents: (serverId?: string) =>
+    request<void>("DELETE", `/api/events/alerts${serverId ? `?server=${encodeURIComponent(serverId)}` : ""}`),
 
   alertSettings: () => request<{ alerts: AlertSetting[]; appriseConfigured: boolean }>("GET", "/api/settings/alerts"),
   updateAlerts: (alerts: Record<string, { apprise: boolean; events: boolean }>) =>
@@ -800,5 +956,7 @@ export const api = {
   notifications: () => request<NotificationSettings>("GET", "/api/settings/notifications"),
   updateNotifications: (appriseKey: string, appriseTag: string | null) =>
     request<NotificationSettings>("PUT", "/api/settings/notifications", { appriseKey, appriseTag }),
+  setAttachPosters: (attachPosters: boolean) =>
+    request<NotificationSettings>("PUT", "/api/settings/notifications/posters", { attachPosters }),
   testNotification: () => request<{ sent: boolean; message: string }>("POST", "/api/settings/notifications/test", {}),
 };

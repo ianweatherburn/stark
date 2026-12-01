@@ -47,7 +47,11 @@ struct HistoryDetail: ResponseCodable {
 
 struct UserCard: Codable, Sendable {
     var id: Int
+    /// The alias when one is set, otherwise the person's name.
     var name: String
+    var alias: String?
+    /// The name from the server, shown next to an alias.
+    var accountName: String?
     var accounts: [StatsAccount]
     var plays: Int
     var movieSeconds: Double
@@ -56,6 +60,8 @@ struct UserCard: Codable, Sendable {
     var tvPlays: Int
     var lastPlayed: Double?
     var isOwner: Bool
+    /// Hidden from the Users page unless the person asks to see hidden people.
+    var hidden: Bool
 }
 
 struct UsersSummary: ResponseCodable {
@@ -70,7 +76,7 @@ struct HistoryQueries: Sendable {
     let database: Database
 
     static let playColumns = """
-        p.id, p.server_id, p.server_kind, p.title, p.series_title, p.season, p.episode, p.media_type, p.year, w.name AS person,
+        p.id, p.server_id, p.server_kind, p.title, p.series_title, p.season, p.episode, p.media_type, p.year, COALESCE(NULLIF(w.alias, ''), w.name) AS person,
         p.user_name, p.player, p.product, p.platform, p.started_at, p.position_seconds, p.duration_seconds, p.completed, p.decision,
         p.poster_image, p.item_id, p.status, a.person_id
         """
@@ -88,7 +94,7 @@ struct HistoryQueries: Sendable {
         if let search = search?.trimmingCharacters(in: .whitespacesAndNewlines), !search.isEmpty {
             let like = "%" + search.prefix(100).replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "%", with: "\\%")
                 .replacingOccurrences(of: "_", with: "\\_") + "%"
-            clause += " AND (p.title LIKE ? ESCAPE '\\' OR p.series_title LIKE ? ESCAPE '\\' OR COALESCE(w.name, p.user_name) LIKE ? ESCAPE '\\')"
+            clause += " AND (p.title LIKE ? ESCAPE '\\' OR p.series_title LIKE ? ESCAPE '\\' OR COALESCE(COALESCE(NULLIF(w.alias, ''), w.name), p.user_name) LIKE ? ESCAPE '\\')"
             binds += [.text(like), .text(like), .text(like)]
         }
         let rows = try await database.query(
@@ -122,7 +128,7 @@ struct HistoryQueries: Sendable {
             """
             SELECT p.id, p.server_id, p.started_at, p.ended_at, p.updated_at, p.watched_seconds, p.position_seconds, p.duration_seconds,
                 p.completed, p.player, p.product, p.platform, p.decision, p.transcode_reasons, p.source_resolution, p.output_resolution,
-                p.location, p.status, p.origin, a.person_id, COALESCE(w.name, p.user_name) AS user
+                p.location, p.status, p.origin, a.person_id, COALESCE(COALESCE(NULLIF(w.alias, ''), w.name), p.user_name) AS user
             \(Self.joins) WHERE \(match.0) ORDER BY p.started_at DESC LIMIT 500
             """, match.1
         ).compactMap(Self.playDetail)
@@ -156,6 +162,9 @@ struct HistoryQueries: Sendable {
     func users(_ filter: StatsFilter) async throws -> UsersSummary {
         var accounts: [Int: [StatsAccount]] = [:]
         var names: [Int: String] = [:]
+        var aliases: [Int: String] = [:]
+        var realNames: [Int: String] = [:]
+        var hidden: Set<Int> = []
         let serverClause: String
         var serverBinds: [SQLiteData] = []
         switch filter.servers {
@@ -170,13 +179,17 @@ struct HistoryQueries: Sendable {
         // Accounts on servers Stark still has; a removed server's people stay in its history.
         for row in try await database.query(
             """
-            SELECT a.id, a.server_id, a.name, a.person_id, w.name AS person FROM watch_accounts a JOIN watch_people w ON w.id = a.person_id
+            SELECT a.id, a.server_id, a.name, a.person_id, COALESCE(NULLIF(w.alias, ''), w.name) AS person, w.alias AS alias, w.name AS realname, w.hidden AS hidden
+            FROM watch_accounts a JOIN watch_people w ON w.id = a.person_id
             WHERE a.server_id IN (SELECT id FROM servers) AND a.external_id != 'unknown' AND \(serverClause) ORDER BY a.id
             """, serverBinds
         ) {
             guard let id = row.column("id")?.integer, let person = row.column("person_id")?.integer, let server = row.column("server_id")?.string else { continue }
             accounts[person, default: []].append(StatsAccount(id: id, serverID: server, name: row.column("name")?.string))
             names[person] = row.column("person")?.string
+            if let alias = row.column("alias")?.string, !alias.isEmpty { aliases[person] = alias }
+            realNames[person] = row.column("realname")?.string
+            if row.column("hidden")?.integer == 1 { hidden.insert(person) }
         }
         let owners = Set(try await database.query("SELECT DISTINCT person_id FROM \(StatsFilter.ownerPeople)", []).compactMap { $0.column("person_id")?.integer })
 
@@ -185,7 +198,7 @@ struct HistoryQueries: Sendable {
         var totals: [Int: Totals] = [:]
         for row in try await database.query(
             """
-            SELECT a.person_id AS person, p.media_type AS type, COUNT(*) AS plays, COALESCE(SUM(p.watched_seconds), 0) AS watch, MAX(p.started_at) AS last
+            SELECT a.person_id AS person, p.media_type AS type, COUNT(*) AS plays, COALESCE(SUM(\(StatsFilter.watched)), 0) AS watch, MAX(p.started_at) AS last
             FROM plays p JOIN watch_accounts a ON a.id = p.account_id WHERE \(clause) AND p.media_type IN ('movie', 'episode')
             GROUP BY a.person_id, p.media_type
             """, binds
@@ -206,15 +219,15 @@ struct HistoryQueries: Sendable {
             totals[person] = entry
         }
         let untimed = try await database.query(
-            "SELECT COUNT(*) AS n FROM plays p WHERE \(clause) AND p.media_type IN ('movie', 'episode') AND p.watched_seconds IS NULL", binds
+            "SELECT COUNT(*) AS n FROM plays p WHERE \(clause) AND p.media_type IN ('movie', 'episode') AND \(StatsFilter.watched) IS NULL", binds
         ).first?.column("n")?.integer ?? 0
 
         let cards = accounts.keys.map { id -> UserCard in
             let entry = totals[id] ?? Totals()
             return UserCard(
-                id: id, name: names[id] ?? "Unknown user", accounts: accounts[id] ?? [], plays: entry.plays, movieSeconds: entry.movie,
+                id: id, name: names[id] ?? "Unknown user", alias: aliases[id], accountName: realNames[id], accounts: accounts[id] ?? [], plays: entry.plays, movieSeconds: entry.movie,
                 tvSeconds: entry.tv, moviePlays: entry.moviePlays, tvPlays: entry.tvPlays, lastPlayed: entry.last.map { $0 * 1000 },
-                isOwner: owners.contains(id)
+                isOwner: owners.contains(id), hidden: hidden.contains(id)
             )
         }.sorted { ($0.movieSeconds + $0.tvSeconds, $0.plays, $1.name.lowercased()) > ($1.movieSeconds + $1.tvSeconds, $1.plays, $0.name.lowercased()) }
         return UsersSummary(

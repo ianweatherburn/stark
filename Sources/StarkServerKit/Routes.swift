@@ -39,6 +39,7 @@ struct StarkServices: Sendable {
     let watchStats: WatchStats
     let updates: UpdateChecker
     let features: FeatureService
+    let maintenance: MaintenanceCenter
     /// Wrong webhook secrets per address, so the secret can't be guessed by brute force.
     let webhookLimiter: AttemptLimiter
     let logger: Logger
@@ -93,6 +94,7 @@ func buildRouter(_ services: StarkServices) -> Router<StarkRequestContext> {
     addManageUserRoutes(protected, services)
     addUpdateRoutes(protected, services)
     addFeatureRoutes(protected, services)
+    addServerManagementRoutes(protected, services)
 
     // Unknown /api paths are 404; any other GET serves the web app so client-side routes work.
     api.get("**") { _, _ -> Response in throw HTTPError(.notFound) }

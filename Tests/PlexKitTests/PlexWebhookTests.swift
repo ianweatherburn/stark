@@ -76,7 +76,7 @@ import StarkCore
        "Player":{"title":"Living Room","product":"Plex for Apple TV","platform":"tvOS","state":"paused","address":"192.168.0.20","local":true},
        "Session":{"id":"s-1","bandwidth":21000,"location":"lan"},
        "Media":[{"id":7,"videoResolution":"4k","videoCodec":"hevc","audioCodec":"eac3","audioChannels":6,"bitrate":20000,"container":"mkv",
-         "Part":[{"Stream":[{"streamType":2,"codec":"eac3","language":"English","selected":true}]}]}]},
+         "Part":[{"Stream":[{"streamType":2,"codec":"eac3","language":"English","selected":true},{"streamType":3,"codec":"srt","language":"English"}]}]}]},
       {"sessionKey":"13","ratingKey":"9","type":"movie","title":"The Odyssey","year":2026,"thumb":"/library/metadata/9/thumb/1",
        "User":{"title":"Salma Chan"},
        "Player":{"title":"AI PONT","product":"Plex for Android (TV)","version":"2026.23.1","platform":"Android","platformVersion":"14",
@@ -115,6 +115,10 @@ import StarkCore
         #expect(episode.positionSeconds == 600)
         #expect(episode.player.local == true)
         #expect(episode.posterPath == "/poster?p=/library/metadata/5/thumb/1700")
+        // The one subtitle the session lists is in use even without Plex's selected mark.
+        #expect(episode.subtitles?.source == "SRT")
+        #expect(episode.subtitles?.language == "English")
+        #expect(episode.subtitles?.output == nil)
 
         // While transcoding, Plex's session describes the output; the source comes from the library.
         let movie = PlexMediaServerClient.session(from: items[1], source: source, serverID: "srv", posterPath: poster)

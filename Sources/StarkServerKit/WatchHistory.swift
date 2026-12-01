@@ -305,6 +305,36 @@ actor WatchHistory {
         try await database.query("DELETE FROM watch_people WHERE id NOT IN (SELECT person_id FROM watch_accounts)", [])
     }
 
+    /// Sets or clears a person's alias.
+    func setAlias(personID: Int, alias: String?) async throws {
+        let rows = try await database.query(
+            "UPDATE watch_people SET alias = ? WHERE id = ? RETURNING id", [alias.map { .text(String($0.prefix(60))) } ?? .null, .integer(personID)]
+        )
+        if rows.isEmpty { throw WatchHistoryError.notFound }
+    }
+
+    /// Hides a person from the Users page, or shows them again.
+    func setHidden(personID: Int, hidden: Bool) async throws {
+        let rows = try await database.query(
+            "UPDATE watch_people SET hidden = ? WHERE id = ? RETURNING id", [.integer(hidden ? 1 : 0), .integer(personID)]
+        )
+        if rows.isEmpty { throw WatchHistoryError.notFound }
+    }
+
+    /// The name to show for each account on a server, by the server's user id: the person's
+    /// alias when set, otherwise nil (the server's own name stands).
+    func aliases(serverID: String) async -> [String: String] {
+        let rows = (try? await database.query(
+            "SELECT a.external_id, w.alias FROM watch_accounts a JOIN watch_people w ON w.id = a.person_id WHERE a.server_id = ? AND w.alias IS NOT NULL AND w.alias != ''",
+            [.text(serverID)]
+        )) ?? []
+        var result: [String: String] = [:]
+        for row in rows {
+            if let id = row.column("external_id")?.string, let alias = row.column("alias")?.string { result[id] = alias }
+        }
+        return result
+    }
+
     func rename(personID: Int, name: String) async throws {
         let rows = try await database.query("UPDATE watch_people SET name = ? WHERE id = ? RETURNING id", [.text(String(name.prefix(100))), .integer(personID)])
         if rows.isEmpty { throw WatchHistoryError.notFound }
@@ -359,7 +389,9 @@ actor WatchHistory {
             }
             switch client {
             case .silo(let silo): try await syncSilo(status, client: silo)
-            case .plex(let plex): try await importPlex(status, client: plex)
+            case .plex(let plex):
+                try await importPlex(status, client: plex)
+                try await fillPlexLengths(status, client: plex)
             }
         } catch {
             logger.info("Watch history from \(status.name) not read: \(error)")
@@ -506,6 +538,30 @@ actor WatchHistory {
         }
         try await setSetting(doneKey, String(Date().timeIntervalSince1970))
         logger.info("Imported \(stored) finished views from \(status.name)'s Plex history")
+    }
+
+    /// Most items whose length one pass looks up: 10 requests of 50 every 30 minutes at most.
+    static let lengthsPerPass = 500
+
+    /// Plex's history has no time watched, so an imported play counts as the full length of what
+    /// was watched. Looks each item's length up once, a few hundred items a pass, and stores it
+    /// on the play; 0 marks an item Plex no longer has, so Stark doesn't ask again.
+    func fillPlexLengths(_ status: ServerStatus, client: PlexMediaServerClient) async throws {
+        let keys = try await database.query(
+            """
+            SELECT DISTINCT item_id FROM plays WHERE server_id = ? AND origin = 'import' AND duration_seconds IS NULL AND item_id IS NOT NULL
+            LIMIT \(Self.lengthsPerPass)
+            """, [.text(status.id)]
+        ).compactMap { $0.column("item_id")?.string }
+        guard !keys.isEmpty else { return }
+        let found = try await client.durations(ratingKeys: keys)
+        for key in keys {
+            try await database.query(
+                "UPDATE plays SET duration_seconds = ? WHERE server_id = ? AND origin = 'import' AND item_id = ? AND duration_seconds IS NULL",
+                [.float(found[key] ?? 0), .text(status.id), .text(key)]
+            )
+        }
+        logger.info("Looked up \(found.count) of \(keys.count) lengths for plays imported from \(status.name)")
     }
 
     /// Forgets a removed server's live state. Its history stays, so statistics keep it.

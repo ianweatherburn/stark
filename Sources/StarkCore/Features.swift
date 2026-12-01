@@ -28,6 +28,8 @@ public struct LibraryFacts: Codable, Sendable, Equatable {
     public var backdropImage: String?
     /// A Silo item whose artwork is the backdrop; Silo's image links expire, so Stark keeps the item.
     public var backdropItem: String?
+    /// Movies (or episodes) by resolution label, from each one's first file.
+    public var resolutions: [String: Int]?
 
     public init() {}
 }
@@ -61,33 +63,3 @@ public struct AddedItem: Codable, Sendable, Equatable {
     }
 }
 
-/// One play of a movie or episode from a server's own history.
-public struct HistoryPlay: Sendable, Equatable {
-    public var at: Date
-    public var isMovie: Bool
-    /// The movie or episode.
-    public var itemID: String
-    /// The movie, or the show an episode belongs to.
-    public var groupKey: String
-    /// The movie's or the show's title.
-    public var title: String
-    public var userID: String
-    public var userName: String?
-    /// Time watched. Plex's history has none, so Stark fills in the item's length.
-    public var seconds: Double?
-    /// A Plex image path for the poster.
-    public var posterImage: String?
-
-    public init(at: Date, isMovie: Bool, itemID: String, groupKey: String, title: String, userID: String, userName: String? = nil,
-                seconds: Double? = nil, posterImage: String? = nil) {
-        self.at = at
-        self.isMovie = isMovie
-        self.itemID = itemID
-        self.groupKey = groupKey
-        self.title = title
-        self.userID = userID
-        self.userName = userName
-        self.seconds = seconds
-        self.posterImage = posterImage
-    }
-}

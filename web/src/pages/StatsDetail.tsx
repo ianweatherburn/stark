@@ -41,10 +41,10 @@ function BackButton({ period, server }: { period: StatsPeriod; server: string })
   const navigate = useNavigate();
   const location = useLocation();
   const fallback = () => {
-    const query = new URLSearchParams({ tab: "stats" });
+    const query = new URLSearchParams();
     if (period !== "week") query.set("period", period);
     if (server !== "all") query.set("server", server);
-    navigate(`/monitor?${query}`);
+    navigate(`/insights${query.size ? `?${query}` : ""}`);
   };
   return (
     <button
@@ -172,8 +172,12 @@ export function PersonStatsPage() {
     enabled: Number.isInteger(id),
   });
   const rename = useMutation({
-    mutationFn: (name: string) => api.renamePerson(id, name),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["stats"] }),
+    mutationFn: (alias: string) => api.setAlias(id, alias),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["stats"] });
+      await queryClient.invalidateQueries({ queryKey: ["users"] });
+      await queryClient.invalidateQueries({ queryKey: ["history"] });
+    },
   });
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
@@ -194,32 +198,40 @@ export function PersonStatsPage() {
             className="flex min-w-0 flex-1 gap-2"
             onSubmit={(event) => {
               event.preventDefault();
-              if (draft.trim()) rename.mutate(draft.trim());
+              rename.mutate(draft.trim());
               setEditing(false);
             }}
           >
             <input
               value={draft}
               onChange={(event) => setDraft(event.target.value)}
-              aria-label="Name"
+              aria-label="Alias"
+              placeholder={data?.person.accountName ?? name}
               autoFocus
-              maxLength={100}
+              maxLength={60}
               className="min-h-11 min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-3 text-base dark:border-slate-700 dark:bg-slate-950"
             />
             <button type="submit" className="min-h-11 rounded-lg bg-slate-900 px-3 text-sm font-semibold text-white dark:bg-slate-100 dark:text-slate-900">Save</button>
+            <button type="button" onClick={() => setEditing(false)} className="min-h-11 rounded-lg border border-slate-300 px-3 text-sm font-medium dark:border-slate-700">Cancel</button>
           </form>
         ) : (
           <div className="flex min-w-0 flex-1 items-center justify-between gap-2">
-            <h1 className="truncate text-xl font-semibold">{name}</h1>
+            <div className="min-w-0">
+              <h1 className="truncate text-xl font-semibold">{name}</h1>
+              {data?.person.alias && data.person.accountName && (
+                <p className="truncate text-sm text-slate-500 dark:text-slate-400">Alias for {data.person.accountName}</p>
+              )}
+            </div>
             {data && (
               <button
                 onClick={() => {
-                  setDraft(name);
+                  setDraft(data.person.alias ?? "");
                   setEditing(true);
                 }}
-                className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-slate-300 px-3 text-sm font-medium dark:border-slate-700"
+                className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg border border-slate-300 px-3 text-sm font-medium dark:border-slate-700"
+                title="An alias is shown everywhere in Stark instead of the Plex or Silo username: Now Playing, History, Users, statistics and alerts."
               >
-                <Pencil className="size-3.5" aria-hidden="true" /> Rename
+                <Pencil className="size-3.5" aria-hidden="true" /> {data.person.alias ? "Change alias" : "Set alias"}
               </button>
             )}
           </div>
@@ -250,7 +262,7 @@ export function PersonStatsPage() {
               })}
             </ul>
             <p className="mt-2 text-xs text-slate-500">
-              Link or unlink accounts on the <Link to="/monitor?tab=stats&view=users" className={linkClass}>Users</Link> view.
+              Link or unlink accounts on <Link to="/users/link" className={linkClass}>Link accounts</Link>.
             </p>
           </ChartCard>
           <div className="grid gap-4 xl:grid-cols-2">
@@ -266,7 +278,7 @@ export function PersonStatsPage() {
               <BarChart labels={stats.byHour.map((_, hour) => String(hour).padStart(2, "0"))} values={stats.byHour} color={colors.plays} label="Plays by hour" tick={(hour) => hour % 6 === 0} />
             </ChartCard>
             <ChartCard title="When they watch">
-              <Heatmap values={stats.heatmap} color={colors.plays} />
+              <Heatmap values={stats.heatmap} />
             </ChartCard>
             <ChartCard title="Stream quality">
               <Quality counts={stats.quality} />

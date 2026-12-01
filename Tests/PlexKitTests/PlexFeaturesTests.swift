@@ -38,16 +38,4 @@ import StarkCore
         #expect(items[0].show == "Severance" && items[0].season == 1 && items[0].posterPath == "p:/show" && items[0].backdropPath == "p:/showart")
         #expect(items[1].kind == "movie" && items[1].year == 2021 && items[1].backdropPath == "p:/mart")
     }
-
-    @Test func historyGroupsEpisodesByShow() throws {
-        let envelope = try JSONDecoder().decode(PlexHistoryEnvelope.self, from: Data("""
-        {"MediaContainer":{"Metadata":[
-          {"ratingKey":"5","type":"episode","grandparentKey":"/library/metadata/77","grandparentTitle":"Severance","viewedAt":1000,"accountID":1},
-          {"ratingKey":"8","type":"track","title":"Song","viewedAt":900,"accountID":1}]}}
-        """.utf8))
-        let entries = envelope.MediaContainer.Metadata ?? []
-        let play = try #require(PlexMediaServerClient.play(entries[0], names: ["1": "ian"]))
-        #expect(play.groupKey == "77" && play.title == "Severance" && !play.isMovie && play.userName == "ian" && play.seconds == nil)
-        #expect(PlexMediaServerClient.play(entries[1], names: [:]) == nil)
-    }
 }

@@ -97,7 +97,7 @@ extension SiloClient {
         var page: SiloHistoryPage.Page?
     }
 
-    private func adminRequest(_ method: String, _ path: String, query: [URLQueryItem] = [], json: Any? = nil, headers extra: [(name: String, value: String)] = []) async throws -> HTTPResponseData {
+    func adminRequest(_ method: String, _ path: String, query: [URLQueryItem] = [], json: Any? = nil, headers extra: [(name: String, value: String)] = []) async throws -> HTTPResponseData {
         var components = URLComponents(url: baseURL.appending(path: path), resolvingAgainstBaseURL: false)!
         if !query.isEmpty { components.queryItems = query }
         var headers = authHeaders() + extra
@@ -124,7 +124,7 @@ extension SiloClient {
         try ServerClientError.check(response)
     }
 
-    private func all<Item: Decodable>(_ path: String, as: Item.Type) async throws -> [Item] {
+    func all<Item: Decodable>(_ path: String, as: Item.Type) async throws -> [Item] {
         var items: [Item] = []
         var cursor: String?
         repeat {

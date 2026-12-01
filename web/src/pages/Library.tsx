@@ -1,89 +1,24 @@
+// Insights > Library: Libraries and Recently Added for the server in the header. Each asks
+// that server only while it shows.
+
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Link, useSearchParams } from "react-router";
+import { Link } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowDown, ArrowLeft, ArrowUp, BarChart3, Clock3, Eye, EyeOff, Library, Search, SlidersHorizontal, Trophy, X } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowUp, Eye, EyeOff, MoreHorizontal, RefreshCw, Search, SlidersHorizontal, X } from "lucide-react";
 import {
   api,
   type AddedItem,
   type CastMember,
-  type FeaturePeriod,
-  type GraphBucket,
   type LibraryCard,
+  type LibraryAction,
   type LibraryLayout,
   type ServerStatus,
-  type TopUsers,
 } from "../lib/api";
 import { useActiveServer, useServers } from "../lib/hooks";
-import { Button, Card, ErrorText, PageTitle } from "../components/Form";
+import { ErrorText, PageTitle } from "../components/Form";
 import { MediaDetailsView, PersonView } from "../components/MediaPanels";
 import { KindMark } from "../components/ServerBits";
-import { ChartCard, StackedBarChart, StackedRows } from "../components/StatsCharts";
-import { Poster, Segmented, duration } from "./WatchStats";
-
-// Features: Graphs, Libraries, Recently Added and Top Played for the server in the header.
-// Each asks that server only while its tab is open.
-
-const tabs = [
-  { id: "graphs", label: "Graphs", icon: BarChart3 },
-  { id: "libraries", label: "Libraries", icon: Library },
-  { id: "recent", label: "Recently Added", icon: Clock3 },
-  { id: "top", label: "Top Played", icon: Trophy },
-] as const;
-type Tab = (typeof tabs)[number]["id"];
-
-const parts = [
-  { key: "movies", label: "Movies", color: "var(--media-movies)" },
-  { key: "tv", label: "TV", color: "var(--media-tv)" },
-];
-
-export function FeaturesPage() {
-  const servers = useServers();
-  const active = useActiveServer(servers.data?.servers);
-  const [params, setParams] = useSearchParams();
-  const tab: Tab = tabs.some((t) => t.id === params.get("tab")) ? (params.get("tab") as Tab) : "graphs";
-  return (
-    <div className="space-y-4">
-      <PageTitle>Features</PageTitle>
-      <div role="tablist" aria-label="Features" className="-mx-4 flex gap-1 overflow-x-auto border-b border-slate-200 px-4 lg:mx-0 lg:px-0 dark:border-slate-800">
-        {tabs.map(({ id, label, icon: Icon }) => (
-          <button
-            key={id}
-            role="tab"
-            id={`features-tab-${id}`}
-            aria-selected={tab === id}
-            aria-controls={`features-panel-${id}`}
-            onClick={() => setParams(id === "graphs" ? {} : { tab: id }, { replace: true })}
-            className={`-mb-px inline-flex min-h-11 shrink-0 items-center gap-2 border-b-2 px-3 text-sm font-medium ${
-              tab === id
-                ? "border-sky-600 text-slate-950 dark:border-sky-400 dark:text-white"
-                : "border-transparent text-slate-600 hover:text-slate-950 dark:text-slate-400 dark:hover:text-white"
-            }`}
-          >
-            <Icon className="size-4" aria-hidden="true" /> {label}
-          </button>
-        ))}
-      </div>
-      <div role="tabpanel" id={`features-panel-${tab}`} aria-labelledby={`features-tab-${tab}`}>
-        {servers.isSuccess && !active && (
-          <Card>
-            <p className="text-sm">No servers yet. <Link to="/servers" className="font-medium text-sky-600 dark:text-sky-400">Add a Plex or Silo server</Link> first.</p>
-          </Card>
-        )}
-        {active && active.health === "offline" && (
-          <Card><p className="text-sm">{active.name} is offline, so Stark can't read it right now.</p></Card>
-        )}
-        {active && active.health !== "offline" && (
-          <>
-            {tab === "graphs" && <GraphsView key={active.id} server={active} />}
-            {tab === "libraries" && <LibrariesView key={active.id} server={active} />}
-            {tab === "recent" && <RecentlyAddedView key={active.id} server={active} />}
-            {tab === "top" && <TopPlayedView key={active.id} server={active} />}
-          </>
-        )}
-      </div>
-    </div>
-  );
-}
+import { Poster, Segmented } from "./WatchStats";
 
 function ServerNote({ server, children }: { server: ServerStatus; children: ReactNode }) {
   return (
@@ -92,76 +27,6 @@ function ServerNote({ server, children }: { server: ServerStatus; children: Reac
       <span>{children}</span>
     </p>
   );
-}
-
-function clock(iso?: string) {
-  return iso ? new Date(iso).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "";
-}
-
-// MARK: Graphs
-
-type Metric = "plays" | "time";
-
-function GraphsView({ server }: { server: ServerStatus }) {
-  const [period, setPeriod] = useState<FeaturePeriod>("30d");
-  const [metric, setMetric] = useState<Metric>("plays");
-  const query = useQuery({ queryKey: ["features", "graphs", server.id, period], queryFn: () => api.graphs(server.id, period), staleTime: 5 * 60_000 });
-  const data = query.data;
-  const values = (buckets: GraphBucket[]) =>
-    parts.map((part) => ({
-      ...part,
-      values: buckets.map((bucket) => (metric === "plays" ? (part.key === "movies" ? bucket.movies : bucket.tv) : part.key === "movies" ? bucket.movieSeconds : bucket.tvSeconds)),
-    }));
-  const format = metric === "plays" ? (value: number) => Math.round(value).toLocaleString() : (value: number) => hoursLabel(value);
-  const dayLabels = (data?.days ?? []).map((bucket) => new Date(`${bucket.label}T12:00:00`).toLocaleDateString([], { day: "numeric", month: "short" }));
-  const dayStep = Math.max(1, Math.ceil(dayLabels.length / 6));
-  const monthLabels = (data?.months ?? []).map((bucket) => new Date(`${bucket.label}-15T12:00:00`).toLocaleDateString([], { month: "short", year: "numeric" }));
-  const monthStep = Math.max(1, Math.ceil(monthLabels.length / 6));
-  return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <Segmented label="Period" value={period} onChange={setPeriod} options={[{ value: "30d", label: "30 days" }, { value: "90d", label: "90 days" }, { value: "year", label: "Year" }]} />
-        <Segmented label="Measure" value={metric} onChange={setMetric} options={[{ value: "plays", label: "Plays" }, { value: "time", label: "Duration" }]} />
-      </div>
-      <ErrorText error={query.error} />
-      {query.isPending && <p className="text-sm text-slate-500">Reading {server.name}'s history…</p>}
-      {data && (
-        <>
-          <div className="grid gap-4 lg:grid-cols-2">
-            <ChartCard title="By date">
-              <StackedBarChart labels={dayLabels} parts={values(data.days)} format={format} label="Movies and TV by date" tick={(index) => index % dayStep === 0} />
-            </ChartCard>
-            <ChartCard title="By month">
-              <StackedBarChart labels={monthLabels} parts={values(data.months)} format={format} label="Movies and TV by month" tick={(index) => index % monthStep === 0} />
-            </ChartCard>
-            <ChartCard title="By day of week">
-              <StackedBarChart labels={data.weekdays.map((bucket) => bucket.label)} parts={values(data.weekdays)} format={format} label="Movies and TV by day of the week" />
-            </ChartCard>
-            <ChartCard title="Top users">
-              <StackedRows
-                rows={data.users
-                  .map((bucket) => ({ name: bucket.label, values: metric === "plays" ? [bucket.movies, bucket.tv] : [bucket.movieSeconds, bucket.tvSeconds] }))
-                  .sort((a, b) => b.values[0] + b.values[1] - (a.values[0] + a.values[1]))}
-                parts={parts}
-                format={format}
-                empty="Nobody watched anything in this period."
-              />
-            </ChartCard>
-          </div>
-          <ServerNote server={server}>
-            From {server.name}'s own history, read at {clock(data.readAt)}. Stark keeps it for 10 minutes.
-            {data.durationsEstimated && metric === "time" && " Plex keeps no watch time, so each play counts as the full length of what was watched."}
-          </ServerNote>
-        </>
-      )}
-    </div>
-  );
-}
-
-function hoursLabel(seconds: number) {
-  if (seconds <= 0) return "0";
-  const hours = seconds / 3600;
-  return hours >= 10 ? `${Math.round(hours).toLocaleString()}h` : hours >= 1 ? `${hours.toFixed(1)}h` : duration(seconds);
 }
 
 // MARK: Libraries
@@ -177,6 +42,11 @@ function plural(count: number, one: string, many: string) {
   return `${count.toLocaleString()} ${count === 1 ? one : many}`;
 }
 
+/// A library's own pages: its titles, collections and statistics.
+export function libraryHref(serverId: string, library: LibraryCard) {
+  return `/insights/library/${encodeURIComponent(serverId)}/${encodeURIComponent(library.id)}?kind=${library.kind}`;
+}
+
 export function libraryCounts(library: LibraryCard) {
   const shows = library.shows !== undefined ? `${plural(library.shows, "show", "shows")}${library.episodes !== undefined ? ` (${plural(library.episodes, "episode", "episodes")})` : ""}` : undefined;
   const movies = library.movies !== undefined ? plural(library.movies, "movie", "movies") : undefined;
@@ -188,8 +58,17 @@ export function libraryCounts(library: LibraryCard) {
 function age(iso?: string) {
   if (!iso) return undefined;
   const since = new Date(iso);
-  const days = (Date.now() - since.getTime()) / 86_400_000;
-  const span = days >= 365 ? plural(Math.floor(days / 365), "year", "years") : days >= 30 ? plural(Math.floor(days / 30), "month", "months") : plural(Math.max(0, Math.floor(days)), "day", "days");
+  const now = new Date();
+  // Whole calendar months since, then years and months: "1 year 6 months".
+  let months = (now.getFullYear() - since.getFullYear()) * 12 + now.getMonth() - since.getMonth();
+  if (now.getDate() < since.getDate()) months -= 1;
+  const days = Math.max(0, Math.floor((now.getTime() - since.getTime()) / 86_400_000));
+  const years = Math.floor(months / 12);
+  const rest = months % 12;
+  const span =
+    months < 1
+      ? plural(days, "day", "days")
+      : [years > 0 ? plural(years, "year", "years") : undefined, rest > 0 ? plural(rest, "month", "months") : undefined].filter(Boolean).join(" ");
   return `${span} old (since ${since.toLocaleDateString([], { month: "short", year: "numeric" })})`;
 }
 
@@ -202,7 +81,7 @@ function useLibraries(server: ServerStatus) {
   });
 }
 
-function LibrariesView({ server }: { server: ServerStatus }) {
+export function LibrariesView({ server }: { server: ServerStatus }) {
   const query = useLibraries(server);
   const queryClient = useQueryClient();
   const [search, setSearch] = useState("");
@@ -212,6 +91,8 @@ function LibrariesView({ server }: { server: ServerStatus }) {
   });
   const shown = (query.data?.libraries ?? []).filter((library) => !library.hidden && library.name.toLowerCase().includes(search.trim().toLowerCase()));
   const hiddenCount = (query.data?.libraries ?? []).filter((library) => library.hidden).length;
+  const sized = shown.filter((library) => library.sizeBytes !== undefined);
+  const totalBytes = sized.reduce((sum, library) => sum + (library.sizeBytes ?? 0), 0);
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
@@ -227,11 +108,22 @@ function LibrariesView({ server }: { server: ServerStatus }) {
           />
         </label>
         <Link
-          to="/features/libraries/edit"
+          to="/insights/libraries/edit"
           className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-slate-300 px-3 text-sm font-medium hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800"
         >
           <SlidersHorizontal className="size-4" aria-hidden="true" /> Order and hide
         </Link>
+        {/* Counts every library again now (titles, sizes, resolutions), instead of waiting for 4 AM. */}
+        <button
+          type="button"
+          onClick={() => count.mutate()}
+          disabled={count.isPending || query.data?.counting}
+          aria-label={query.data?.counting ? "Counting libraries" : "Count libraries now"}
+          title={query.data?.counting ? "Counting libraries…" : "Count libraries now"}
+          className="ml-auto inline-flex size-11 items-center justify-center rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50 disabled:opacity-60 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+        >
+          <RefreshCw className={`size-4 ${count.isPending || query.data?.counting ? "animate-spin" : ""}`} aria-hidden="true" />
+        </button>
       </div>
       <ErrorText error={query.error ?? count.error} />
       {query.isPending && <p className="text-sm text-slate-500">Reading {server.name}'s libraries…</p>}
@@ -240,37 +132,133 @@ function LibrariesView({ server }: { server: ServerStatus }) {
       )}
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {shown.map((library) => (
-          <LibraryTile key={library.id} library={library} counting={query.data?.counting ?? false} />
+          <LibraryTile key={library.id} server={server} library={library} counting={query.data?.counting ?? false} />
         ))}
       </div>
+      {shown.length > 0 && (
+        <section aria-label="Total space" className="flex flex-wrap items-baseline justify-between gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 dark:border-slate-800 dark:bg-slate-900">
+          <span className="text-sm text-slate-600 dark:text-slate-400">
+            Total space, {shown.length === 1 ? "1 library" : `${shown.length} libraries`}{search ? " matching the search" : " shown"}
+            {sized.length < shown.length && sized.length > 0 && ` (${sized.length} counted)`}
+          </span>
+          <span className="text-xl font-semibold tabular-nums">{sized.length > 0 ? formatBytes(totalBytes) : "Not counted yet"}</span>
+        </section>
+      )}
       {query.data && (
         <div className="space-y-2">
           <ServerNote server={server}>
             {query.data.counting
               ? `Counting ${server.name}'s libraries. This reads every title once, so it can take a few minutes.`
               : query.data.countedAt
-                ? `Counts and sizes from ${new Date(query.data.countedAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}. Stark counts again each day from 4 AM.`
+                ? `Counts and sizes from ${new Date(query.data.countedAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}. Stark counts again each day from 4 AM, or now with the refresh button at the top.`
                 : "Not counted yet."}
             {hiddenCount > 0 && ` ${plural(hiddenCount, "library", "libraries")} hidden.`}
           </ServerNote>
-          {!query.data.counting && (
-            <Button variant="secondary" onClick={() => count.mutate()} disabled={count.isPending}>Count now</Button>
-          )}
         </div>
       )}
     </div>
   );
 }
 
-function LibraryTile({ library, counting }: { library: LibraryCard; counting: boolean }) {
-  const [failed, setFailed] = useState(false);
-  const counts = libraryCounts(library);
+const libraryActions: { id: LibraryAction; label: string; confirm: string; plexOnly?: boolean }[] = [
+  { id: "scan", label: "Scan library files", confirm: "Scan {library} for new, changed and removed files?" },
+  { id: "refresh", label: "Refresh all metadata", confirm: "Download metadata again for every item in {library}? On a big library this takes a while and uses the server's CPU." },
+  { id: "analyze", label: "Analyse media", confirm: "Analyse every item's media in {library}? This reads every file and can take a long time.", plexOnly: true },
+  { id: "emptyTrash", label: "Empty trash", confirm: "Remove items in {library} whose files are gone? This can't be undone.", plexOnly: true },
+  { id: "cancel", label: "Stop scan", confirm: "Stop {library}'s scan or refresh?" },
+];
+
+/// The "…" on a library's card: open its titles, collections or statistics, or scan, refresh and
+/// clean it up.
+function LibraryMenu({
+  server,
+  library,
+  open,
+  onOpenChange,
+  onMessage,
+}: {
+  server: ServerStatus;
+  library: LibraryCard;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onMessage: (text: string, failed?: boolean) => void;
+}) {
+  const run = useMutation({
+    mutationFn: (action: LibraryAction) => api.libraryAction(server.id, library.id, action),
+    onSuccess: (result) => onMessage(result.message),
+    onError: (error) => onMessage(error instanceof Error ? error.message : String(error), true),
+  });
+  const [path, query] = libraryHref(server.id, library).split("?");
+  const views = [
+    { to: `${path}?${query}`, label: "Library" },
+    { to: `${path}/collections?${query}`, label: "Collections" },
+    { to: `${path}/stats?${query}`, label: "Statistics" },
+  ];
+  const item = "flex min-h-11 w-full items-center px-4 text-left text-sm hover:bg-slate-100 dark:hover:bg-slate-800";
   return (
-    <article className="relative isolate overflow-hidden rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-      {library.backdrop && !failed && (
-        <img src={library.backdrop} alt="" aria-hidden="true" loading="lazy" onError={() => setFailed(true)} className="absolute inset-0 -z-10 size-full object-cover opacity-15 dark:opacity-20" />
+    <div className="relative -mr-2 -mt-2 shrink-0">
+      <button
+        className="inline-flex size-10 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
+        aria-label={`Actions for ${library.name}`}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => onOpenChange(!open)}
+      >
+        <MoreHorizontal className="size-5" aria-hidden="true" />
+      </button>
+      {open && (
+        <>
+          <div className="fixed inset-0 z-10" onClick={() => onOpenChange(false)} aria-hidden="true" />
+          <ul role="menu" className="absolute right-0 z-20 mt-1 w-56 overflow-hidden rounded-lg border border-slate-200 bg-white py-1 shadow-lg dark:border-slate-700 dark:bg-slate-900">
+            {views.map((view) => (
+              <li key={view.label} role="none">
+                <Link role="menuitem" to={view.to} className={`${item} font-medium`}>
+                  {view.label}
+                </Link>
+              </li>
+            ))}
+            <li role="separator" className="my-1 border-t border-slate-200 dark:border-slate-700" />
+            {libraryActions
+              .filter((action) => !action.plexOnly || server.kind === "plex")
+              .map((action) => (
+                <li key={action.id} role="none">
+                  <button
+                    role="menuitem"
+                    className={`${item} ${action.id === "emptyTrash" ? "text-rose-700 dark:text-rose-300" : ""}`}
+                    disabled={run.isPending}
+                    onClick={() => {
+                      onOpenChange(false);
+                      if (window.confirm(action.confirm.replace("{library}", library.name))) run.mutate(action.id);
+                    }}
+                  >
+                    {action.label}
+                  </button>
+                </li>
+              ))}
+          </ul>
+        </>
       )}
-      <h3 className="text-base font-semibold">{library.name}</h3>
+    </div>
+  );
+}
+
+function LibraryTile({ server, library, counting }: { server: ServerStatus; library: LibraryCard; counting: boolean }) {
+  const [failed, setFailed] = useState(false);
+  const [message, setMessage] = useState<{ text: string; failed?: boolean }>();
+  const counts = libraryCounts(library);
+  const [menuOpen, setMenuOpen] = useState(false);
+  return (
+    // Raised while its menu is open, so the menu isn't covered by the next card.
+    <article className={`relative isolate rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900 ${menuOpen ? "z-20" : ""}`}>
+      {library.backdrop && !failed && (
+        <div className="absolute inset-0 -z-10 overflow-hidden rounded-xl" aria-hidden="true">
+          <img src={library.backdrop} alt="" loading="lazy" onError={() => setFailed(true)} className="size-full object-cover opacity-15 dark:opacity-20" />
+        </div>
+      )}
+      <div className="flex items-start gap-2">
+        <h3 className="min-w-0 flex-1 text-base font-semibold">{library.name}</h3>
+        <LibraryMenu server={server} library={library} open={menuOpen} onOpenChange={setMenuOpen} onMessage={(text, failed) => setMessage({ text, failed })} />
+      </div>
       <p className="mt-1 text-sm text-slate-700 dark:text-slate-300">{counts ?? (counting ? "Counting…" : "Not counted yet")}</p>
       <dl className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-sm">
         <div>
@@ -282,17 +270,27 @@ function LibraryTile({ library, counting }: { library: LibraryCard; counting: bo
           <dd className="font-medium">{age(library.since) ?? "–"}</dd>
         </div>
       </dl>
+      {message && (
+        <p
+          role="status"
+          className={`mt-3 rounded-lg px-3 py-2 text-xs ${
+            message.failed ? "bg-rose-50 text-rose-800 dark:bg-rose-500/10 dark:text-rose-200" : "bg-emerald-50 text-emerald-900 dark:bg-emerald-500/10 dark:text-emerald-200"
+          }`}
+        >
+          {message.text}
+        </p>
+      )}
     </article>
   );
 }
 
-/// Features > Libraries > Order and hide. Saved in Stark for this server.
+/// Insights > Library > Order and hide. Saved in Stark for this server.
 export function LibraryLayoutPage() {
   const servers = useServers();
   const active = useActiveServer(servers.data?.servers);
   return (
     <div className="mx-auto max-w-2xl space-y-4">
-      <Link to="/features?tab=libraries" className="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-sky-600 dark:text-sky-400">
+      <Link to="/insights?tab=library" className="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-sky-600 dark:text-sky-400">
         <ArrowLeft className="size-4" aria-hidden="true" /> Libraries
       </Link>
       <PageTitle>Order and hide libraries</PageTitle>
@@ -323,7 +321,7 @@ function LayoutEditor({ server }: { server: ServerStatus }) {
   return (
     <div className="space-y-3">
       <ServerNote server={server}>
-        {server.name}'s movie and TV libraries. The order and what's hidden apply to Features in Stark only, not to {server.kind === "plex" ? "Plex" : "Silo"}.
+        {server.name}'s movie and TV libraries. The order and what's hidden apply to Insights in Stark only, not to {server.kind === "plex" ? "Plex" : "Silo"}.
       </ServerNote>
       <ErrorText error={query.error ?? save.error} />
       <ol className="divide-y divide-slate-200 rounded-xl border border-slate-200 bg-white dark:divide-slate-800 dark:border-slate-800 dark:bg-slate-900">
@@ -371,7 +369,7 @@ function ago(iso?: string) {
   return format.format(-Math.round(seconds / (365 * 86_400)), "year");
 }
 
-function RecentlyAddedView({ server }: { server: ServerStatus }) {
+export function RecentlyAddedView({ server }: { server: ServerStatus }) {
   const [type, setType] = useState<"all" | "movie" | "show">("all");
   const [open, setOpen] = useState<AddedItem | null>(null);
   const query = useQuery({ queryKey: ["features", "recent", server.id, type], queryFn: () => api.recentlyAdded(server.id, type), staleTime: 60_000 });
@@ -419,71 +417,10 @@ function AddedRow({ item, onOpen }: { item: AddedItem; onOpen: () => void }) {
   );
 }
 
-// MARK: Top Played
-
-const topPeriods: { value: FeaturePeriod; label: string }[] = [
-  { value: "7d", label: "7d" },
-  { value: "30d", label: "30d" },
-  { value: "90d", label: "90d" },
-  { value: "year", label: "Year" },
-  { value: "all", label: "All" },
-];
-
-function TopPlayedView({ server }: { server: ServerStatus }) {
-  const [type, setType] = useState<"movie" | "show">("movie");
-  const [users, setUsers] = useState<TopUsers>("everyone");
-  const [period, setPeriod] = useState<FeaturePeriod>("30d");
-  const [open, setOpen] = useState<string | null>(null);
-  const query = useQuery({
-    queryKey: ["features", "top", server.id, type, users, period],
-    queryFn: () => api.topPlayed(server.id, type, users, period),
-    staleTime: 5 * 60_000,
-  });
-  return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <Segmented label="Type" value={type} onChange={setType} options={[{ value: "movie", label: "Movies" }, { value: "show", label: "TV" }]} />
-        <Segmented label="Who" value={users} onChange={setUsers} options={[{ value: "everyone", label: "Everyone" }, { value: "others", label: "Others" }, { value: "me", label: "Me" }]} />
-        <Segmented label="Period" value={period} onChange={setPeriod} options={topPeriods} />
-      </div>
-      <ErrorText error={query.error} />
-      {query.isPending && <p className="text-sm text-slate-500">Reading {server.name}'s history…</p>}
-      {query.data && query.data.items.length === 0 && <p className="text-sm text-slate-500">Nothing played in this period.</p>}
-      <ol className="grid gap-2 lg:grid-cols-2">
-        {(query.data?.items ?? []).map((item, index) => (
-          <li key={item.key}>
-            <button
-              onClick={() => setOpen(item.itemID)}
-              className="flex w-full items-center gap-3 rounded-xl border border-slate-200 bg-white p-2.5 text-left shadow-sm hover:border-sky-400 dark:border-slate-800 dark:bg-slate-900 dark:hover:border-sky-500"
-            >
-              <span className="w-7 shrink-0 text-center text-sm font-semibold tabular-nums text-slate-500">{index + 1}</span>
-              <span className="w-11 shrink-0"><Poster src={item.poster} title={item.title} /></span>
-              <span className="min-w-0 flex-1">
-                <span className="block truncate font-medium">{item.title}</span>
-                <span className="block text-sm text-slate-600 dark:text-slate-400">
-                  {plural(item.plays, "play", "plays")} · {plural(item.users, "user", "users")}
-                </span>
-              </span>
-            </button>
-          </li>
-        ))}
-      </ol>
-      {query.data && (
-        <ServerNote server={server}>
-          From {server.name}'s own history, read at {clock(query.data.readAt)}. Stark keeps it for 10 minutes.
-          {users !== "everyone" && ` Me is ${server.name}'s owner account.`}
-          {server.kind === "plex" && " Plex lists only plays watched to the end."}
-        </ServerNote>
-      )}
-      {open && <MediaDialog serverId={server.id} itemId={open} onClose={() => setOpen(null)} />}
-    </div>
-  );
-}
-
 // MARK: Media details
 
 /// Media details over the page, with the cast's other titles; Back returns.
-function MediaDialog({ serverId, itemId, onClose }: { serverId: string; itemId: string; onClose: () => void }) {
+export function MediaDialog({ serverId, itemId, onClose }: { serverId: string; itemId: string; onClose: () => void }) {
   type View = { kind: "media"; itemId: string } | { kind: "person"; member: CastMember };
   const [stack, setStack] = useState<View[]>([{ kind: "media", itemId }]);
   const closeRef = useRef<HTMLButtonElement>(null);

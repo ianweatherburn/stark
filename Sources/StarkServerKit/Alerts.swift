@@ -28,6 +28,10 @@ enum AlertKind: String, Codable, Sendable, CaseIterable {
     case plexDeviceNew = "plex.device.new"
     case plexDatabaseBackup = "plex.database.backup"
     case plexDatabaseCorrupted = "plex.database.corrupted"
+    // Server management: scans, refreshes and scheduled tasks.
+    case taskFinished = "server.task.finished"
+    case taskOtherFinished = "server.task.other_finished"
+    case taskFailed = "server.task.failed"
 
     enum Source: String, Codable, Sendable {
         /// Plex and Silo, from Now Playing.
@@ -38,6 +42,8 @@ enum AlertKind: String, Codable, Sendable, CaseIterable {
         case resources
         /// Plex only, from webhooks, which need Plex Pass.
         case plexWebhook
+        /// Plex and Silo: background work and scheduled tasks.
+        case maintenance
     }
 
     var source: Source {
@@ -45,6 +51,7 @@ enum AlertKind: String, Codable, Sendable, CaseIterable {
         case .streamStarted, .streamPaused, .streamResumed, .streamStopped: .streams
         case .serverOffline, .serverOnline, .serverUpdate: .health
         case .resourceCPU, .resourceMemory, .resourceDisk: .resources
+        case .taskFinished, .taskOtherFinished, .taskFailed: .maintenance
         default: .plexWebhook
         }
     }
@@ -68,6 +75,9 @@ enum AlertKind: String, Codable, Sendable, CaseIterable {
         case .plexDeviceNew: "New device"
         case .plexDatabaseBackup: "Database backed up"
         case .plexDatabaseCorrupted: "Database corrupted"
+        case .taskFinished: "Library scan finished"
+        case .taskOtherFinished: "Other task finished"
+        case .taskFailed: "Task failed"
         }
     }
 
@@ -90,6 +100,9 @@ enum AlertKind: String, Codable, Sendable, CaseIterable {
         case .plexDeviceNew: "A device Plex hasn't seen connects. Plex's own connection tests can trigger it too."
         case .plexDatabaseBackup: "Plex's scheduled database backup finishes."
         case .plexDatabaseCorrupted: "Plex finds corruption in its database."
+        case .taskFinished: "A library scan or refresh finishes. Plex reports these the moment they end; for Silo, Stark checks its task list once a minute while this alert is on."
+        case .taskOtherFinished: "Any other background task finishes, such as Plex processing subscriptions or Silo cleaning images. These run often, so this is noisy."
+        case .taskFailed: "A Silo task ends with an error or is cancelled. Plex doesn't report failures, so this is Silo only."
         }
     }
 }
@@ -111,7 +124,13 @@ struct StarkAlert: Sendable {
     var account: String?
     var player: String?
     var media: String?
+    /// The server's image path for the title's poster, attached to Apprise messages when the
+    /// owner switches that on.
+    var posterImage: String?
 }
+
+/// Fetches a poster from a server: (server id, image path) to image bytes and type.
+typealias PosterLoader = @Sendable (String, String) async -> NotificationAttachment?
 
 /// An alert as stored for the Events page.
 struct EventRecord: Codable, Sendable, Hashable, Identifiable {
@@ -147,6 +166,10 @@ final class EventFeed {
         recent = []
     }
 
+    func clear(serverID: String) {
+        recent.removeAll { $0.serverID == serverID }
+    }
+
     func updates() -> Observations<[EventRecord], Never> {
         Observations { self.recent }
     }
@@ -169,6 +192,11 @@ actor AlertCenter {
 
     private var recentSends: [AlertKind: [Date]] = [:]
     private var cachedRoutes: [AlertKind: AlertRoute]?
+    private var posterLoader: PosterLoader?
+
+    func setPosterLoader(_ loader: @escaping PosterLoader) {
+        posterLoader = loader
+    }
 
     init(database: Database, notifier: Notifier, feed: EventFeed, logger: Logger) {
         self.database = database
@@ -228,7 +256,14 @@ actor AlertCenter {
             } else if !allowSend(alert.kind, now: now) {
                 apprise = "throttled"
             } else {
-                apprise = await notifier.send(StarkNotification(title: alert.title, body: alert.body, severity: alert.severity)).recordValue
+                var attachment: NotificationAttachment?
+                if let image = alert.posterImage, let serverID = alert.serverID, let posterLoader,
+                   await notifier.settings().attachPosters == true {
+                    attachment = await posterLoader(serverID, image)
+                }
+                apprise = await notifier.send(
+                    StarkNotification(title: alert.title, body: alert.body, severity: alert.severity), attachment: attachment
+                ).recordValue
             }
         }
         guard route.events else { return nil }
@@ -277,11 +312,23 @@ actor AlertCenter {
 
     // MARK: Reading
 
-    func recentEvents(limit: Int = EventFeed.limit) async throws -> [EventRecord] {
-        try await database.query(
-            "SELECT id, at, kind, server_id, server_name, title, body, severity, apprise FROM events ORDER BY id DESC LIMIT ?",
-            [.integer(limit)]
-        ).compactMap { row in
+    /// The newest events; with a server, only that server's and Stark's own (no server).
+    func recentEvents(limit: Int = EventFeed.limit, serverID: String? = nil) async throws -> [EventRecord] {
+        let rows = if let serverID {
+            try await database.query(
+                """
+                SELECT id, at, kind, server_id, server_name, title, body, severity, apprise FROM events
+                WHERE server_id = ? OR server_id IS NULL ORDER BY id DESC LIMIT ?
+                """,
+                [.text(serverID), .integer(limit)]
+            )
+        } else {
+            try await database.query(
+                "SELECT id, at, kind, server_id, server_name, title, body, severity, apprise FROM events ORDER BY id DESC LIMIT ?",
+                [.integer(limit)]
+            )
+        }
+        return rows.compactMap { row in
             guard let id = row.column("id")?.integer, let at = row.column("at")?.double,
                   let kind = row.column("kind")?.string, let title = row.column("title")?.string,
                   let body = row.column("body")?.string, let severity = row.column("severity")?.string,
@@ -295,8 +342,14 @@ actor AlertCenter {
         }
     }
 
-    func clearEvents() async throws {
-        try await database.query("DELETE FROM events")
-        await feed.clear()
+    /// Deletes every event, or only one server's.
+    func clearEvents(serverID: String? = nil) async throws {
+        if let serverID {
+            try await database.query("DELETE FROM events WHERE server_id = ?", [.text(serverID)])
+            await feed.clear(serverID: serverID)
+        } else {
+            try await database.query("DELETE FROM events")
+            await feed.clear()
+        }
     }
 }

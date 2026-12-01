@@ -8,6 +8,9 @@ struct NotificationSettings: Codable, Sendable, Equatable {
     var appriseKey: String = "apprise"
     /// Optional Apprise tag, so only some of the services in that configuration are notified.
     var appriseTag: String?
+    /// Attach the media poster to Apprise alerts about a title. Off unless switched on (nil = off,
+    /// so settings saved before this existed still decode).
+    var attachPosters: Bool?
 
     static let settingsKey = "notification_settings"
 
@@ -30,6 +33,13 @@ struct StarkNotification: Sendable, Equatable {
     var title: String
     var body: String
     var severity: Severity = .info
+}
+
+/// An image sent with a notification.
+struct NotificationAttachment: Sendable, Equatable {
+    var data: Data
+    var contentType: String
+    var filename: String
 }
 
 enum NotifyOutcome: Sendable, Equatable {
@@ -84,7 +94,7 @@ actor Notifier {
         )
     }
 
-    func send(_ notification: StarkNotification) async -> NotifyOutcome {
+    func send(_ notification: StarkNotification, attachment: NotificationAttachment? = nil) async -> NotifyOutcome {
         guard let appriseURL else { return .notConfigured }
         let settings = await settings()
         var payload: [String: String] = [
@@ -94,24 +104,75 @@ actor Notifier {
             "format": "text",
         ]
         if let tag = settings.appriseTag, !tag.isEmpty { payload["tag"] = tag }
-        let request = HTTPRequestData(
-            method: "POST",
-            url: appriseURL.appending(path: "notify").appending(path: settings.appriseKey),
-            headers: [("Content-Type", "application/json"), ("Accept", "application/json")],
-            body: try? JSONSerialization.data(withJSONObject: payload),
-            timeout: .seconds(15)
-        )
+        let url = appriseURL.appending(path: "notify").appending(path: settings.appriseKey)
+        let request: HTTPRequestData
+        if let attachment {
+            // Apprise API takes files as a multipart form, with the message in plain fields.
+            let boundary = "stark-" + UUID().uuidString
+            request = HTTPRequestData(
+                method: "POST", url: url,
+                headers: [("Content-Type", "multipart/form-data; boundary=\(boundary)"), ("Accept", "application/json")],
+                body: Self.multipart(payload, attachment: attachment, boundary: boundary),
+                timeout: .seconds(30)
+            )
+        } else {
+            request = HTTPRequestData(
+                method: "POST", url: url,
+                headers: [("Content-Type", "application/json"), ("Accept", "application/json")],
+                body: try? JSONSerialization.data(withJSONObject: payload),
+                timeout: .seconds(15)
+            )
+        }
         do {
             let response = try await transport.send(request)
             // Apprise answers 204 when the key has no configuration, so only other 2xx mean sent.
             if response.isSuccess, response.status != 204 { return .sent }
+            let reason = Self.reason(response)
+            if attachment != nil, response.status == 400 {
+                // Apprise refuses a whole message over its attachment (attachments switched off with
+                // APPRISE_ATTACH_SIZE=0, too large, or no writable attachment folder). Send it
+                // without the poster rather than lose the alert.
+                logger.warning("Apprise refused the poster for \"\(notification.title)\"\(reason.map { ": \($0)" } ?? ""). Sending it without the poster.")
+                return await send(notification, attachment: nil)
+            }
             let detail = Self.explain(status: response.status, key: settings.appriseKey)
-            logger.warning("Apprise did not send \"\(notification.title)\": \(detail)")
+            logger.warning("Apprise did not send \"\(notification.title)\": \(detail)\(reason.map { " Apprise said: \($0)" } ?? "")")
             return .failed(detail)
         } catch {
             logger.warning("Apprise did not send \"\(notification.title)\": \(error)")
             return .failed("Stark couldn't reach Apprise at \(appriseURL.absoluteString).")
         }
+    }
+
+    /// Apprise's own words for a refusal: its JSON `error`, or a short plain-text body.
+    static func reason(_ response: HTTPResponseData) -> String? {
+        if let object = try? JSONSerialization.jsonObject(with: response.body) as? [String: Any],
+           let error = (object["error"] ?? object["detail"]) as? String, !error.isEmpty {
+            return String(error.prefix(300))
+        }
+        guard let text = String(data: response.body, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !text.isEmpty, text.count <= 300, !text.contains("<") else { return nil }
+        return text
+    }
+
+    /// A multipart form with each field and the attachment as the `attach` file.
+    static func multipart(_ fields: [String: String], attachment: NotificationAttachment, boundary: String) -> Data {
+        var data = Data()
+        func line(_ text: String) { data.append(Data((text + "\r\n").utf8)) }
+        for (name, value) in fields.sorted(by: { $0.key < $1.key }) {
+            line("--\(boundary)")
+            line("Content-Disposition: form-data; name=\"\(name)\"")
+            line("")
+            line(value)
+        }
+        line("--\(boundary)")
+        line("Content-Disposition: form-data; name=\"attach\"; filename=\"\(attachment.filename)\"")
+        line("Content-Type: \(attachment.contentType)")
+        line("")
+        data.append(attachment.data)
+        line("")
+        line("--\(boundary)--")
+        return data
     }
 
     /// Apprise API status codes, in words.

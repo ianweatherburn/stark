@@ -139,7 +139,9 @@ marks each of these.
 ### Silo
 
 Stark needs an **unscoped admin API key** from Silo. Without admin access, Silo won't share its
-logs or CPU and memory statistics, or let Stark stop and pause streams.
+logs or CPU and memory statistics, or let Stark stop and pause streams. The same key lets Stark
+run and cancel Silo's scheduled tasks, scan libraries, restart Silo, and sign any account's device
+out of Silo from Servers > Devices.
 
 1. Sign in to Silo with an administrator account.
 2. Find API keys in Silo's settings and create a key named "Stark".
@@ -196,14 +198,21 @@ test**.
 
 ## Alerts
 
-Every alert is off until you turn it on in **Settings**, **Alerts settings**. Each one has two
+Every alert is off until you turn it on in **Settings**, **Notifications**. Each one has two
 switches: **Apprise** sends it through Apprise, and **Events** lists it on the Events tab of the Logs page.
+
+To include a title's poster with Apprise messages about it (streams, and Plex's new in library,
+On Deck, watched and rated), switch on **Attach posters** under **Apprise**. It is off by default.
+Stark fetches the poster from your Plex or Silo server, one image per message, and uploads it to
+Apprise as a file, so Apprise needs no access to your servers. Services that can't show images get
+the text only.
 
 | Alerts | Servers | Needs |
 |---|---|---|
 | Stream started, paused, resumed, stopped | Plex and Silo | Nothing extra |
 | Server offline (two failed checks in a row), back online | Plex and Silo | Nothing extra |
 | New in library, New On Deck, Watched, Rated, New device, Database backed up, Database corrupted | Plex | Plex Pass and the Plex webhook |
+| Library scan finished, Other task finished, Task failed (Silo only) | Plex and Silo | Nothing extra |
 
 Stark sends at most 10 Apprise messages per alert in 10 minutes, so a large library scan doesn't
 flood your phone. The Events page still lists every one.
@@ -212,7 +221,7 @@ flood your phone. The Events page still lists every one.
 
 Plex Pass lets Plex send events to a URL. Stark gives you a URL with a long secret in it:
 
-1. In Stark, open **Settings**, **Alerts settings**, and copy the **Webhook URL**. Open Stark at its
+1. In Stark, open **Settings**, **Notifications**, and copy the **Webhook URL**. Open Stark at its
    network address (for example `http://192.168.1.50:8080`) when you copy it, because the URL starts
    with the address in your browser, and your Plex server must be able to reach it.
 2. In Plex Web, signed in as the server owner, open the user menu at the top right, choose
@@ -261,17 +270,19 @@ Stark is built to stay out of your servers' way:
   moves on its own in between) and every 60 seconds when nothing plays. Without a live connection
   it asks every 5 seconds while something plays and every 15 seconds otherwise. With nobody looking
   and no stream alerts, it asks once a minute. Any number of open browsers share one check.
-- **Watch statistics** come from Stark's own history, so opening Monitor > Watch stats asks no
+- **Watch statistics** (Insights > Stats) come from Stark's own history, so opening them asks no
   server for anything. Stark records each play from the Now Playing checks above. From Silo it also
   imports the whole playback history once (in pages of 200), then reads only plays that ended since
   the last read: about 90 seconds after a stream ends, and every 30 minutes. From Plex it imports
-  the finished views in Plex's own history once. Account names and emails are read every 6 hours,
+  the finished views in Plex's own history once. Plex keeps no watch time for those, so Stark looks
+  up each title's length once, at most 500 titles (10 requests of 50) every 30 minutes, until every
+  imported play has one; after that it asks nothing more. Account names and emails are read every 6 hours,
   to link a person's Plex and Silo accounts. Silo posters on the statistics page ask Silo for a
   fresh poster link at most once per title every 30 minutes.
-- **Monitor (CPU, memory, network, GPU, disk)** reads a server every 5 seconds (Silo) or 6 seconds
-  (Plex) while the Monitor page is open and visible. Silo samples on its own schedule, so this read
+- **Server health (Insights; CPU, memory, network, GPU, disk)** reads a server every 5 seconds
+  (Silo) or 6 seconds (Plex) while that tab is open and visible. Silo samples on its own schedule, so this read
   never probes hardware; Plex returns its own recent history, the same data the Plex dashboard
-  draws. With nobody looking, Stark reads each server **once a minute**, so Monitor can show the last
+  draws. With nobody looking, Stark reads each server **once a minute**, so Server health can show the last
   12 hours, 24 hours or 7 days. Each minute is averaged and stored in Stark's database for 7 days
   (about 10,000 small rows per server). Viewing 12 hours, 24 hours or 7 days reads only that
   database, not the server.
@@ -280,15 +291,19 @@ Stark is built to stay out of your servers' way:
   branch, so Stark needs outbound HTTPS to those two hosts for it to work.
 - **Conversions** on the Servers overview: Stark asks each Plex server for its transcode sessions
   (`/transcode/sessions`) every 30 seconds, only while the Servers page is open. Silo is not asked.
-- **Features** asks the server shown in the header, only while that tab is open:
-  - **Graphs and Top Played** page through the server's own play history (Plex
-    `/status/sessions/history/all`, Silo `/admin/playback-history`) and keep it for 10 minutes, so
-    switching filters asks again only after that. On Plex, Graphs' watch time also reads the
-    length of each title played, 50 titles a request, once per title while Stark runs.
-  - **Recently Added** reads the newest 40 movies and episodes each time you open it.
+- **Insights > Library** asks the server shown in the header, only while that tab is open:
+  - **Recently added** reads the newest 40 movies and episodes each time you open it.
   - **Libraries** reads the list of libraries when opened. Counts and sizes need every movie and
     episode read once (Plex 500 a request, Silo 200), so Stark does it the first time you open
     Libraries, then once a day from 4 AM in Stark's time zone (`TZ`), and when you press Count now.
+  - **Browsing a library** (Library, Collections, a show's seasons and episodes) reads 100 titles
+    at a time, the next 100 only as you scroll near the end. Filter lists are read when you open
+    Filter, and a filter's values when you pick it. Refresh reads the first page again. Nothing
+    is read while you aren't on these pages.
+  - **Silo's catalog** (browsing, Media Details, posters) needs a household profile, so Stark asks
+    Silo for the account's profiles once while it runs and remembers the primary one.
+  - **Statistics** (resolutions) asks the server nothing: the counts come from the daily library
+    count above, which now also notes each title's resolution.
 - **Resource alerts** (high CPU, high memory, nearly full Silo disk) are the one exception: while
   one is switched on, Stark reads Silo every 30 seconds and Plex every 60 seconds, even with nobody
   looking. They are all off until you turn them on.
@@ -298,15 +313,31 @@ Stark is built to stay out of your servers' way:
 - **Transcoding streams** need the file's own details from the library. Stark reads them once per
   stream, not on every check.
 - **Health checks** send one small identity request per connection address every 60 seconds.
-- **History and Users** come from Stark's own history, like Watch stats, so opening them asks no
+- **History and Users** come from Stark's own history, like Insights > Stats, so opening them asks no
   server for anything. History Details' "i" (Media details) reads the server only when tapped.
 - **Manage Users** asks only while that page is open: on Plex it reads plex.tv (your friends, their
   shares and pending invitations), not your Plex server; on Silo it reads the account list, the
   libraries and the invite codes once when opened, and one account when you tap it.
 - **Posters, Media Details and cast** are fetched only when you open them. Browsers keep posters
   for an hour.
+- **Activity, Tasks and Devices** on the Servers page:
+  - **Plex activity** (scans, metadata refreshes, media analysis) arrives on the live connection
+    that is already open, so nothing is polled. When Stark starts or reconnects it reads
+    `/activities` once.
+  - **Silo activity** reads Silo's task list and job list every 5 seconds, only while a Silo
+    server's Activity tab is open.
+  - **Tasks** reads Plex's Scheduled Tasks (Butler) or Silo's task list when the tab opens and
+    every 30 seconds while it stays open.
+  - **Devices** reads the list once when the tab opens and when you press Refresh. On Plex this is
+    plex.tv's list of devices on your account, not your server. On Silo it is one request for each
+    account's sign-ins, 4 at a time. Devices that played on a server come from Stark's own history.
+  - **Task alerts** (library scan finished, other task finished, task failed; off by default): Plex reports these on the live
+    connection, so nothing is polled. For Silo, while one of them is switched on, Stark reads Silo's
+    task list every 60 seconds, even with nobody looking.
+  - **Library actions** (scan, refresh metadata, analyze, empty trash) and maintenance buttons
+    (clean bundles, optimize database, restart Silo) send one request when you press them.
 - A browser tab that is hidden or in the background closes its live connection and stops the
-  Monitor and Logs pages asking, so it doesn't keep Stark checking often.
+  Server health and Logs asking, so it doesn't keep Stark checking often.
 
 ## Manage Users
 

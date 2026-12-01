@@ -40,6 +40,25 @@ both Plex and Silo. Jellyfin follows later.
 - Manage Users for Plex and Silo: libraries, restrictions, removing access, pending invitations,
   and invitations by Plex email, Silo invite code or a new Silo account.
 
+## 0.5.0: Server management
+
+- Activity on each server card: what Plex and Silo are doing in the background, with progress and
+  Cancel where the server allows it.
+- Scan, refresh metadata, analyze and empty trash for each library (Insights > Library).
+- Scheduled tasks for Plex (Butler) and Silo with Run and Stop, and maintenance: clean bundles and
+  optimize the database on Plex, restart Silo.
+- Devices for each server: Plex account devices and Silo sign-ins, with Remove where the server
+  allows it, plus every device that played on the server.
+- An alias for each person, shown everywhere instead of the Plex or Silo username.
+- Opt-in alerts when a task or scan finishes or fails.
+- One Insights menu in place of Monitor and Features: Stats, Library and Server health.
+- Stats merges Watch stats, Graphs and Top Played into Overview, Activity, Titles, People and
+  Playback, all from Stark's own history, with Movies or TV, Everyone, Others or Me, and plays or
+  duration, over the last 24 hours to all time.
+- Plays imported from Plex's history count as the full length of what was watched.
+- Library browsing: each library's titles A to Z with filters, its collections, and a resolution
+  breakdown.
+
 ## Next
 
 - Web Push notifications, with the reverse-proxy and HTTPS release: iPhone and iPad allow Web Push
@@ -47,9 +66,6 @@ both Plex and Silo. Jellyfin follows later.
 
 ## Later
 
-- Library browsing, refresh and scan.
-- Users and devices, tasks, server update monitoring. Users get an optional alias,
-  shown everywhere instead of the Plex or Silo username when set.
 - Sign in to Stark with a linked Plex or Silo account.
 - TOTP and passkeys, more Stark users and roles.
 - Reverse proxy deployment guide; Tailscale.

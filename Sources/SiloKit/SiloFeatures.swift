@@ -19,10 +19,12 @@ struct SiloAdminItems: Decodable {
         struct Version: Decodable {
             var file_size: Int64?
             var library_id: String?
+            var resolution: String?
         }
         var content_id: String?
         var type: String?
         var added_at: String?
+        var poster_url: String?
         var versions: [Version]?
     }
     var items: [Item]
@@ -49,6 +51,18 @@ struct SiloCatalogCards: Decodable {
 }
 
 extension SiloClient {
+    /// A title's poster path (an episode's is its series poster), from the admin catalog, which an
+    /// admin key reads without naming a household profile. Silo signs these links and they expire,
+    /// so callers keep them only briefly.
+    public func posterImage(contentID: String) async throws -> String? {
+        let page = try await get("api/v2/admin/catalog/items", query: [("content_ids", contentID), ("limit", "1")], as: SiloAdminItems.self)
+        return Self.posterImage(page)
+    }
+
+    static func posterImage(_ page: SiloAdminItems) -> String? {
+        page.items.first?.poster_url.flatMap { isImagePath($0) ? $0 : nil }
+    }
+
     /// The server's movie and TV libraries, in Silo's own order. Books, podcasts and manga are left out.
     public func libraries() async throws -> [LibraryInfo] {
         Self.libraries(try await get("api/v2/libraries", as: SiloLibraryList.self).items)
@@ -77,6 +91,7 @@ extension SiloClient {
         var facts = LibraryFacts()
         var movies = 0, shows = 0, episodes = 0
         var size: Int64 = 0
+        var resolutions: [String: Int] = [:]
         var newest: (id: String, at: Date)?
         var cursor: String?
         var pages = 0
@@ -91,7 +106,9 @@ extension SiloClient {
                 case "episode": episodes += 1
                 default: continue
                 }
-                size += (item.versions ?? []).filter { $0.library_id == nil || $0.library_id == library.id }.reduce(0) { $0 + ($1.file_size ?? 0) }
+                let versions = (item.versions ?? []).filter { $0.library_id == nil || $0.library_id == library.id }
+                size += versions.reduce(0) { $0 + ($1.file_size ?? 0) }
+                if item.type != "series", let label = Resolution.label(versions.first?.resolution) { resolutions[label, default: 0] += 1 }
                 guard let added = item.added_at.flatMap(Self.parseDate) else { continue }
                 if facts.oldestAddedAt.map({ added < $0 }) ?? true { facts.oldestAddedAt = added }
                 if item.type != "episode", let id = item.content_id, newest.map({ added > $0.at }) ?? true { newest = (id, added) }
@@ -105,6 +122,7 @@ extension SiloClient {
             facts.episodes = episodes
         }
         facts.sizeBytes = size
+        facts.resolutions = resolutions
         facts.backdropItem = newest?.id
         return facts
     }
@@ -138,37 +156,5 @@ extension SiloClient {
                     addedAt: added
                 )
             }
-    }
-
-    /// Movies and episodes played since `since` (all of them when nil), from Silo's playback
-    /// history. Plays under two minutes that didn't finish are left out.
-    public func historyPlays(since: Date?) async throws -> [HistoryPlay] {
-        var plays: [HistoryPlay] = []
-        var cursor: String?
-        var pages = 0
-        repeat {
-            let page = try await playbackHistory(endedAfter: since, cursor: cursor)
-            plays += page.items.compactMap(Self.play)
-            cursor = page.page?.has_more == true ? page.page?.next_cursor : nil
-            pages += 1
-        } while cursor != nil && pages < 5000
-        return plays
-    }
-
-    static func play(_ entry: SiloHistoryEntry) -> HistoryPlay? {
-        guard let at = entry.startedAt ?? entry.endedAt, let item = entry.media_item_id else { return nil }
-        let seconds = entry.played_seconds
-        guard entry.completed == true || (seconds ?? 0) >= 120 else { return nil }
-        let user = entry.user_id ?? entry.username ?? "unknown"
-        switch entry.media_type {
-        case "movie":
-            return HistoryPlay(at: at, isMovie: true, itemID: item, groupKey: item, title: entry.media_title ?? "Untitled",
-                               userID: user, userName: entry.username, seconds: seconds)
-        case "episode":
-            let show = entry.series_title ?? entry.media_title ?? "Untitled"
-            return HistoryPlay(at: at, isMovie: false, itemID: item, groupKey: show, title: show, userID: user, userName: entry.username, seconds: seconds)
-        default:
-            return nil
-        }
     }
 }

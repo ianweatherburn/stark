@@ -9,6 +9,111 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-01
+
+### Added
+
+- Insights, one menu in place of Monitor and Features, with three tabs: Stats, Library and
+  Server health. On a phone the tabs are Now Playing, History, Insights, Users and More.
+- Insights > Stats brings Watch stats, Graphs and Top Played together in five sections, with a
+  bar to jump between them and a fold on each: Overview (totals, plays or watch time over time,
+  concurrent streams), Activity (day of the week, peak hours, when users are active), Titles (the
+  top 10 movies and shows by plays and by viewers, plays by library, recently watched), People
+  (the 10 most active users) and Playback (stream quality, transcode reasons, direct play by
+  device, resolution changes, platforms, bandwidth).
+- Stats filters: the last 24 hours, 7, 30 or 90 days, a year or all time; all servers, Plex or
+  Silo; Movies and TV, Movies or TV; Everyone, Others or Me; and charts by plays or by duration,
+  with Movies and TV stacked. The last 24 hours shows each hour.
+- Users > Link accounts (the link icon on Users) for joining a person's Plex and Silo accounts and
+  setting aliases, which used to be Watch stats > Users.
+- Activity, Tasks and Devices tabs on each server card on the Servers page.
+- Activity: what the server is doing in the background, such as a library scan, a metadata
+  refresh, media analysis or preview thumbnails, with progress and Cancel where the server allows
+  it. Plex reports it on the live connection; Silo shows running tasks and jobs.
+- Tasks: Plex's Scheduled Tasks and Silo's tasks, with their schedule, last run and result, next
+  run, and Run and Stop. Maintenance buttons: Clean bundles and Optimize database on Plex, Restart
+  Silo with an optional message to people watching.
+- Devices: on Plex, the devices signed in to your Plex account, with Remove (Stark and servers
+  can't be removed); on Silo, every account's signed-in devices, with Sign out. Both also list
+  every device that played on that server, with who used it and when. Search covers name,
+  platform, person and address.
+- A "…" menu on each library in Insights > Library: Scan, Refresh metadata, Analyze and Empty
+  trash (Plex), and Cancel scan.
+- An alias for each person, set from their stats page or Users > Link accounts. Stark shows the alias
+  everywhere, including Now Playing, History, Users, Manage users and alerts, with the account
+  name beside it where it helps.
+- Settings > Notifications > Scans and tasks: Library scan finished, Other task finished (routine
+  housekeeping such as Plex processing subscriptions or Silo cleaning images, which runs often),
+  and Task failed. All are off until you switch them on.
+- Attach posters (Settings > Notifications > Apprise, off by default): Apprise messages about a
+  movie or show carry its poster. Stark fetches the poster from your server and uploads the image
+  to Apprise, so Apprise never needs access to Plex or Silo.
+- Insights > Library shows the total space used by the libraries shown. The refresh button at the
+  top right counts every library again now (it was the Count now button at the bottom).
+- Hide on each person in Users (the eye at the top right of their card). Hidden people leave the
+  list and its totals until you tap the hidden count to show them. Their plays still count in
+  watch statistics and History, and nothing changes on Plex or Silo.
+- Most concurrent streams in Insights > Stats > Playback: the most streams, transcodes, direct
+  streams and direct plays at the same moment in the period, each with when it first happened,
+  from Stark's own history (asks no server).
+- Library ages in Insights > Library read in years and months, such as "1 year 6 months old".
+- Now Playing shows the subtitle being streamed, as "English (SRT)", below Audio and above
+  Container, on each stream's card and in its details, for Plex and Silo, with forced, SDH,
+  external file and burned in where they apply.
+- Library browsing: the "…" on each library in Insights > Library now opens Library, Collections
+  or Statistics, above Scan library files and the other library actions.
+  - Library lists every movie or show A to Z, with the letter you're scrolling through (# for
+    titles that start with a number), Filter and Refresh at the top right. Tap a movie for its
+    details, or a show for its seasons, then episodes, then an episode's details.
+  - Filter offers every filter Plex has for the library (Actor, Director, Genre, Country, Year,
+    Decade, Resolution, Audio language and more), each with its list of values, plus yes/no
+    filters such as Unwatched. Resolution is always offered on Plex, even when Plex doesn't list it: movies by their
+    own resolution, shows by their episodes' (Episode resolution), to find low-resolution titles.
+    Silo offers Genre, Decade and Content rating, the filters its API documents.
+  - Collections lists the library's collections with poster, name and item count; tap one for its
+    titles.
+  - Statistics shows a donut of the library's video resolutions (4K, 1080p, 720p, SD and so on),
+    with counts and percentages.
+
+### Changed
+
+- Plays imported from Plex's own history count as the full length of what was watched, in Stats
+  and Users, because Plex keeps no watch time. Stark looks each title's length up once, a few
+  hundred titles every 30 minutes, and remembers it.
+- Graphs and Top Played no longer read your server's play history: they come from Stark's own
+  history, like the rest of Stats, so opening them asks Plex and Silo for nothing.
+- Old Monitor and Features links and bookmarks open the matching Insights tab.
+- Each server card on the Servers page opens and closes from the arrow at its top right. Closed,
+  it shows only the name, version and Online line (and any warning). Stark remembers it per server
+  in this browser, and a closed card stops its Activity, Tasks and Devices tabs asking the server.
+- "What Stark can do here" on each server card opens and closes, and starts closed.
+- Settings > Notifications now holds the alerts, Apprise and Plex webhook settings itself, instead
+  of a button to a separate Alerts page. Old links to the Alerts page open it there.
+  Each alert group, Apprise and the Plex webhook open and close on their own, with a summary such
+  as "2 of 4 on" while closed.
+- Logs > Events shows the server chosen at the top, plus Stark's own events. The chip at the top
+  left switches to All servers and back, and Clear clears only the events shown.
+- Settings lists Account above System.
+- The "When users are active" heatmap uses GitHub's contribution greens, in four steps up to the
+  busiest hour, with GitHub's dark-theme greens in dark mode.
+
+### Fixed
+
+- Count now in Insights > Library showed "The string did not match the expected pattern" in Safari,
+  though the count still ran. Requests the server answers with no body no longer show an error.
+- Silo titles had no posters in Insights > Stats (Titles, Recently watched) and History. Stark now
+  finds a Silo title's poster in Silo's admin catalog, which its admin key can read, and remembers
+  each one (or that there is none) for 30 minutes so a long list doesn't ask Silo again.
+- The Statistics donut was clipped at its edges.
+- Browsing a Silo library failed with HTTP 422. Silo's catalog acts for a household profile, so
+  Stark now names the account's primary profile (looked up once per server while Stark runs).
+  Silo's Media Details and posters use the same fix. When Silo refuses a request and says why,
+  Stark now shows Silo's reason instead of only the status code.
+- An Apprise message with a poster that Apprise refuses (HTTP 400) is sent again without the
+  poster, so the alert still arrives, and the log records Apprise's reason.
+- Library scan finished alerts no longer end with the last folder Plex looked at (such as
+  "Godzilla (1998) {tmdb-929}"), which read as if only that title had been scanned.
+
 ## [0.4.0] - 2026-11-30
 
 ### Added

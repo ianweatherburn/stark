@@ -42,6 +42,7 @@ public enum StarkApplication {
                 WatchHistoryService(history: services.watchHistory),
                 UpdateService(checker: services.updates),
                 LibraryCountService(features: services.features),
+                MaintenanceService(center: services.maintenance),
             ],
             logger: logger
         )
@@ -97,6 +98,15 @@ public enum StarkApplication {
         let eventFeed = await EventFeed()
         let alerts = AlertCenter(database: database, notifier: notifier, feed: eventFeed, logger: logger)
         await eventFeed.load(try await alerts.recentEvents())
+        await alerts.setPosterLoader { [servers, board] serverID, image in
+            guard let connection = await board.statuses[serverID]?.activeConnection,
+                  let response = try? await servers.poster(serverID: serverID, path: image, connection: connection),
+                  response.isSuccess, !response.body.isEmpty, response.body.count <= 5_000_000 else { return nil }
+            let type = response.headers.first { $0.name.lowercased() == "content-type" }?.value.lowercased() ?? "image/jpeg"
+            guard type.hasPrefix("image/"), !type.contains("svg") else { return nil }
+            let ext = type.contains("png") ? "png" : type.contains("webp") ? "webp" : "jpg"
+            return NotificationAttachment(data: Data(response.body), contentType: type, filename: "poster.\(ext)")
+        }
         let plexWebhooks = PlexWebhookService(database: database, secrets: secrets, servers: servers, alerts: alerts, logger: logger)
         let activityBoard = await ActivityBoard()
         let watchHistory = WatchHistory(database: database, servers: servers, statusBoard: board, logger: logger)
@@ -108,7 +118,8 @@ public enum StarkApplication {
         }
         let resources = ResourceMonitor(statusBoard: board, servers: servers, alerts: alerts, database: database, logger: logger)
         let logs = LogCenter(statusBoard: board, servers: servers, logger: logger)
-        let realtime = RealtimeHub(statusBoard: board, servers: servers, activity: activity, logs: logs, logger: logger)
+        let maintenance = MaintenanceCenter(servers: servers, board: board, alerts: alerts, logger: logger)
+        let realtime = RealtimeHub(statusBoard: board, servers: servers, activity: activity, logs: logs, maintenance: maintenance, logger: logger)
         return StarkServices(
             configuration: configuration,
             buildInfo: buildInfo,
@@ -140,6 +151,7 @@ public enum StarkApplication {
             watchStats: WatchStats(database: database),
             updates: UpdateChecker(database: database, transport: transport, servers: servers, statusBoard: board, alerts: alerts, logger: logger),
             features: FeatureService(database: database, servers: servers, board: board, logger: logger),
+            maintenance: maintenance,
             webhookLimiter: AttemptLimiter(maxFailures: 10),
             logger: logger
         )

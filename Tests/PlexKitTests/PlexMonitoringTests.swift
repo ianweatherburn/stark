@@ -47,7 +47,7 @@ import StarkCore
         guard case .log(let lines) = log else { Issue.record("expected log"); return }
         #expect(lines.first?.level == .warning)
         #expect(lines.first?.source == "Database")
-        #expect(PlexMediaServerClient.notification(from: #"{"NotificationContainer":{"type":"activity"}}"#) == .other)
+        #expect(PlexMediaServerClient.notification(from: #"{"NotificationContainer":{"type":"activity"}}"#) == .backgroundActivity([]))
         #expect(PlexMediaServerClient.notification(from: "garbage") == .other)
     }
 

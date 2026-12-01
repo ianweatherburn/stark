@@ -34,6 +34,9 @@ struct PlexLibraryItem: Decodable {
     var ratingKey: String?
     var type: String?
     var title: String?
+    var titleSort: String?
+    var childCount: Lenient<Int>?
+    var leafCount: Lenient<Int>?
     var grandparentTitle: String?
     var grandparentRatingKey: String?
     var parentTitle: String?

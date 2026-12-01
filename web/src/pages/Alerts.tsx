@@ -1,14 +1,50 @@
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Copy, KeyRound, Send } from "lucide-react";
+import { Check, ChevronDown, Copy, KeyRound, Send } from "lucide-react";
 import { api, type AlertSetting, type AlertSource } from "../lib/api";
-import { Button, Card, ErrorText, Field, PageTitle, Toggle } from "../components/Form";
+import { Navigate } from "react-router";
+import { Button, ErrorText, Field, Toggle } from "../components/Form";
+import { useFlag } from "../lib/preferences";
+
+/// One group in Settings > Notifications that opens and closes, remembered in this browser.
+function Fold({ id, title, summary, children }: { id: string; title: string; summary?: string; children: ReactNode }) {
+  const [open, setOpen] = useFlag(`stark.settings.notifications.${id}`, false);
+  const panel = useId();
+  return (
+    <section className="rounded-lg border border-slate-200 dark:border-slate-800">
+      <h3>
+        <button
+          type="button"
+          onClick={() => setOpen(!open)}
+          aria-expanded={open}
+          aria-controls={panel}
+          className="flex min-h-12 w-full items-center gap-3 rounded-lg px-3 py-2 text-left hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:hover:bg-slate-800/60"
+        >
+          <span className="min-w-0 flex-1">
+            <span className="block text-sm font-semibold">{title}</span>
+            {summary && <span className="block truncate text-xs text-slate-500">{summary}</span>}
+          </span>
+          <ChevronDown className={`size-4 shrink-0 text-slate-500 transition-transform ${open ? "rotate-180" : ""}`} aria-hidden="true" />
+        </button>
+      </h3>
+      {open && (
+        <div id={panel} className="border-t border-slate-200 px-3 py-3 dark:border-slate-800">
+          {children}
+        </div>
+      )}
+    </section>
+  );
+}
 
 const sourceInfo: Record<AlertSource, { title: string; help: string }> = {
   streams: { title: "Streams", help: "Plex and Silo. Stark sees these from Now Playing, so they need no Plex Pass." },
   health: { title: "Servers", help: "Plex and Silo. From Stark's own check of each server every minute." },
   resources: { title: "Server resources", help: "Plex (Plex Pass) and Silo. While one of these is on, Stark reads the server's CPU, memory and disks every 30 seconds on Silo and every minute on Plex, even with nobody looking." },
   plexWebhook: { title: "Plex webhooks", help: "Plex only. Needs Plex Pass and the webhook set up below." },
+  maintenance: {
+    title: "Scans and tasks",
+    help: "Plex and Silo. Plex reports these on the live connection Stark already has open. For Silo, Stark reads its task list once a minute while one of these is on.",
+  },
 };
 
 function AlertRow({ alert, appriseConfigured, onChange, saving }: {
@@ -51,20 +87,20 @@ function AlertChoices() {
   }
 
   return (
-    <Card>
-      <h2 className="text-base font-semibold">Alerts</h2>
-      <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
+    <div className="space-y-2">
+      <p className="text-sm text-slate-600 dark:text-slate-400">
         Every alert is off until you turn it on. Send it to Apprise, list it under Logs, Events, or both.
         {!appriseConfigured && " Apprise isn't set up, so only Events is available."}
       </p>
       <ErrorText error={settings.error ?? update.error} />
-      {(["streams", "health", "resources", "plexWebhook"] as AlertSource[]).map((source) => {
+      {(["streams", "health", "resources", "maintenance", "plexWebhook"] as AlertSource[]).map((source) => {
         const group = alerts.filter((alert) => alert.source === source);
         if (group.length === 0) return null;
+        const on = group.filter((alert) => alert.apprise || alert.events).length;
         return (
-          <section key={source} className="mt-5">
+          <Fold key={source} id={source} title={sourceInfo[source].title} summary={on === 0 ? "All off" : `${on} of ${group.length} on`}>
             <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <h3 className="text-sm font-semibold uppercase tracking-wide text-slate-500">{sourceInfo[source].title}</h3>
+              <p className="min-w-0 flex-1 text-xs text-slate-500">{sourceInfo[source].help}</p>
               <div className="flex gap-3 text-xs">
                 <button className="min-h-8 font-medium text-sky-600 dark:text-sky-400" onClick={() => setAll(source, { apprise: appriseConfigured, events: true })}>
                   All on
@@ -74,7 +110,6 @@ function AlertChoices() {
                 </button>
               </div>
             </div>
-            <p className="text-xs text-slate-500">{sourceInfo[source].help}</p>
             <div className="divide-y divide-slate-200 dark:divide-slate-800">
               {group.map((alert) => (
                 <AlertRow
@@ -86,10 +121,10 @@ function AlertChoices() {
                 />
               ))}
             </div>
-          </section>
+          </Fold>
         );
       })}
-    </Card>
+    </div>
   );
 }
 
@@ -108,6 +143,10 @@ function AppriseSettings() {
     mutationFn: () => api.updateNotifications(key.trim(), tag.trim() || null),
     onSuccess: (data) => queryClient.setQueryData(["notificationSettings"], data),
   });
+  const posters = useMutation({
+    mutationFn: (attachPosters: boolean) => api.setAttachPosters(attachPosters),
+    onSuccess: (data) => queryClient.setQueryData(["notificationSettings"], data),
+  });
   const test = useMutation({ mutationFn: api.testNotification });
 
   function submit(event: FormEvent) {
@@ -118,22 +157,24 @@ function AppriseSettings() {
 
   if (settings.data && !settings.data.appriseConfigured) {
     return (
-      <Card>
-        <h2 className="text-base font-semibold">Apprise</h2>
-        <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
+      <Fold id="apprise" title="Apprise" summary="Not set up">
+        <p className="text-sm text-slate-600 dark:text-slate-400">
           Apprise is optional. To send alerts to your phone or chat apps, run the Apprise API container, set{" "}
           <code className="rounded bg-slate-100 px-1 dark:bg-slate-800">STARK_APPRISE_URL</code> (for example{" "}
           <code className="rounded bg-slate-100 px-1 dark:bg-slate-800">http://apprise:8000</code>) and restart Stark. The deployment
           guide explains each step.
         </p>
-      </Card>
+      </Fold>
     );
   }
 
   return (
-    <Card>
-      <h2 className="text-base font-semibold">Apprise</h2>
-      <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
+    <Fold
+      id="apprise"
+      title="Apprise"
+      summary={settings.data ? `Key ${settings.data.appriseKey}${settings.data.appriseTag ? `, tag ${settings.data.appriseTag}` : ""}${settings.data.attachPosters ? ", with posters" : ""}` : undefined}
+    >
+      <p className="text-sm text-slate-600 dark:text-slate-400">
         Stark sends alerts to <span className="font-mono">{settings.data?.appriseUrl ?? "…"}</span> using the notification services saved in
         Apprise under the key below.
       </p>
@@ -168,7 +209,21 @@ function AppriseSettings() {
           </Button>
         </div>
       </form>
-    </Card>
+      <div className="mt-4 border-t border-slate-200 pt-4 dark:border-slate-800">
+        <Toggle
+          label="Attach posters"
+          checked={settings.data?.attachPosters ?? false}
+          disabled={posters.isPending || !settings.data}
+          onChange={(value) => posters.mutate(value)}
+        />
+        <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
+          Adds the title's poster to Apprise messages about a movie or show: streams starting, pausing, resuming and stopping, and Plex's
+          new in library, On Deck, watched and rated. Stark fetches the poster from your server and sends the image itself, so Apprise
+          needs no access to Plex or Silo. Services that can't show images still get the text.
+        </p>
+        <ErrorText error={posters.error} />
+      </div>
+    </Fold>
   );
 }
 
@@ -215,9 +270,12 @@ function PlexWebhookSetup() {
   const servers = settings.data?.servers ?? [];
 
   return (
-    <Card>
-      <h2 className="text-base font-semibold">Plex webhook</h2>
-      <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
+    <Fold
+      id="plexWebhook"
+      title="Plex webhook"
+      summary={servers.some((server) => server.lastReceivedAt) ? "Receiving webhooks" : "No webhook received yet"}
+    >
+      <p className="text-sm text-slate-600 dark:text-slate-400">
         Plex webhooks are a Plex Pass feature. Plex sends them from your Plex server to this address, which contains a secret. Keep it private.
       </p>
       <label htmlFor={urlId} className="mt-4 mb-1 block text-sm font-medium">Webhook URL</label>
@@ -288,17 +346,24 @@ function PlexWebhookSetup() {
         )}
         <ErrorText error={settings.error ?? regenerate.error} />
       </div>
-    </Card>
+    </Fold>
   );
 }
 
-export function AlertsPage() {
+/// Settings > Notifications: alerts, Apprise and the Plex webhook in one place.
+export function NotificationSettings() {
   return (
-    <div className="mx-auto max-w-3xl space-y-4">
-      <PageTitle>Alerts</PageTitle>
+    <div className="space-y-4">
       <AlertChoices />
       <AppriseSettings />
       <PlexWebhookSetup />
     </div>
   );
+}
+
+/// The old Alerts page now lives in Settings > Notifications; old links open it there.
+export function AlertsPage() {
+  const [, setOpen] = useFlag("stark.settings.notifications", false);
+  useEffect(() => setOpen(true), []); // eslint-disable-line react-hooks/exhaustive-deps
+  return <Navigate to="/settings" replace />;
 }

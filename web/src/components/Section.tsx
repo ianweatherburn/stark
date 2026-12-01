@@ -23,7 +23,7 @@ export function Section({ id, title, summary, defaultOpen = false, children }: {
         </button>
       </h2>
       <div id={panel} hidden={!open} className="space-y-4 border-t border-slate-200 px-4 py-4 dark:border-slate-800">
-        {children}
+        {open && children}
       </div>
     </section>
   );

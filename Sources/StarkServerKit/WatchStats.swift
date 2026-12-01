@@ -8,6 +8,10 @@ struct StatsFilter: Sendable {
     enum Period: String, Sendable { case day, week, month, quarter, year, all }
     /// Whose plays: everyone's, only the owner's (the people behind each server's owner account), or everyone else's.
     enum Who: String, Sendable { case everyone, me, others }
+    /// Movies, TV (episodes and anything else that isn't a movie), or both.
+    enum Media: String, Sendable { case all, movie, tv }
+    /// How the charts over time are cut: hours for a day, days up to 90 days, months beyond.
+    enum Granularity: String, Sendable { case hour, day, month }
     enum Servers: Sendable, Equatable {
         case all
         case kind(ServerKind)
@@ -26,12 +30,15 @@ struct StatsFilter: Sendable {
     var servers: Servers
     var scope: Scope = .none
     var who: Who = .everyone
+    var media: Media = .all
     /// The browser's offset from UTC in seconds, so days and hours are the viewer's own.
     var offset: Int
     var now: Date = Date()
 
-    init(period: String?, server: String?, offsetMinutes: Int?, now: Date = Date()) {
+    init(period: String?, server: String?, offsetMinutes: Int?, who: String? = nil, media: String? = nil, now: Date = Date()) {
         self.period = period.flatMap(Period.init(rawValue:)) ?? .week
+        self.who = who.flatMap(Who.init(rawValue:)) ?? .everyone
+        self.media = media.flatMap(Media.init(rawValue:)) ?? .all
         switch server {
         case nil, "", "all": servers = .all
         case "plex": servers = .kind(.plex)
@@ -84,6 +91,11 @@ struct StatsFilter: Sendable {
             parts.append("p.media_type = 'episode' AND LOWER(p.series_title) = LOWER(?)")
             binds.append(.text(title))
         }
+        switch media {
+        case .all: break
+        case .movie: parts.append("p.media_type = 'movie'")
+        case .tv: parts.append("COALESCE(p.media_type, '') != 'movie'")
+        }
         switch who {
         case .everyone: break
         case .me: parts.append("p.account_id IN (SELECT id FROM watch_accounts WHERE person_id IN \(Self.ownerPeople))")
@@ -118,8 +130,38 @@ struct StatsFilter: Sendable {
         return (parts.isEmpty ? "1 = 1" : parts.joined(separator: " AND "), binds)
     }
 
+    var granularity: Granularity {
+        switch period {
+        case .day: .hour
+        case .week, .month, .quarter: .day
+        case .year, .all: .month
+        }
+    }
+
     /// Days for a week or month, months for a year or all time.
-    var monthly: Bool { period == .year || period == .all }
+    var monthly: Bool { granularity == .month }
+
+    /// Seconds watched in a play. Plex's own history records none, so a play imported from it
+    /// counts as the full length of what was watched, once Stark has looked that length up.
+    static let watched = "COALESCE(p.watched_seconds, CASE WHEN p.origin = 'import' THEN NULLIF(p.duration_seconds, 0) END)"
+}
+
+/// Movies and TV apart, as plays and as seconds watched.
+struct StatsSplit: Codable, Sendable {
+    var movies = 0
+    var tv = 0
+    var movieSeconds = 0.0
+    var tvSeconds = 0.0
+
+    mutating func add(movie: Bool, plays: Int, seconds: Double) {
+        if movie {
+            movies += plays
+            movieSeconds += seconds
+        } else {
+            tv += plays
+            tvSeconds += seconds
+        }
+    }
 }
 
 struct StatsTotals: Codable, Sendable {
@@ -127,15 +169,18 @@ struct StatsTotals: Codable, Sendable {
     var watchSeconds: Double
     var users: Int
     var titles: Int
-    /// Plays imported from Plex's history, which has no watch time.
+    /// Plays imported from Plex's history, which has no watch time, whose length Stark hasn't looked up yet.
     var untimedPlays: Int
+    /// Plays imported from Plex's history that count as the full length of what was watched.
+    var estimatedPlays: Int
 }
 
 struct StatsBucket: Codable, Sendable {
-    /// Start of the day or month, milliseconds.
+    /// Start of the hour, day or month, milliseconds.
     var start: Double
     var plays: Int
     var watchSeconds: Double
+    var split: StatsSplit
     var streams: Int
     var transcodes: Int
     /// Busiest minute, and average to players on the network and outside it, bits per second.
@@ -148,6 +193,15 @@ struct StatsPeak: Codable, Sendable {
     var at: Double
     var value: Double
     var transcodes: Int?
+}
+
+/// The most streams at once in the period, overall and for each way of playing, each with when it
+/// first happened (milliseconds). Worked out from each play's start and end.
+struct StatsConcurrency: Codable, Sendable {
+    var streams: StatsPeak?
+    var transcodes: StatsPeak?
+    var directStreams: StatsPeak?
+    var directPlays: StatsPeak?
 }
 
 struct StatsCount: Codable, Sendable {
@@ -174,6 +228,7 @@ struct StatsUser: Codable, Sendable {
     var name: String
     var plays: Int
     var watchSeconds: Double
+    var split: StatsSplit
 }
 
 struct StatsPlay: Codable, Sendable {
@@ -197,12 +252,17 @@ struct StatsPlay: Codable, Sendable {
 struct StatsOverview: ResponseCodable {
     var period: String
     var monthly: Bool
+    /// "hour", "day" or "month": what each bucket covers.
+    var granularity: String
     var totals: StatsTotals
     var buckets: [StatsBucket]
     var peakStreams: StatsPeak?
     var peakBandwidth: StatsPeak?
+    var concurrency: StatsConcurrency
     /// Monday first.
     var byWeekday: [Int]
+    /// Monday first, movies and TV apart.
+    var weekdays: [StatsSplit]
     var byHour: [Int]
     /// Monday first, then 24 hours.
     var heatmap: [[Int]]
@@ -229,7 +289,11 @@ struct StatsAccount: Codable, Sendable {
 
 struct StatsPerson: Codable, Sendable {
     var id: Int
+    /// The alias when one is set, otherwise the person's name.
     var name: String
+    var alias: String?
+    /// The name from the server, shown next to an alias.
+    var accountName: String?
     var accounts: [StatsAccount]
     var plays: Int
     var watchSeconds: Double
@@ -313,38 +377,53 @@ struct WatchStats: Sendable {
         let (clause, binds) = filter.playsClause
         let off = Double(filter.offset)
         let from = "FROM plays p LEFT JOIN watch_accounts a ON a.id = p.account_id WHERE \(clause)"
+        let watched = StatsFilter.watched
+        let isMovie = "CASE WHEN p.media_type = 'movie' THEN 1 ELSE 0 END"
 
         let totalsRow = try await database.query(
             """
-            SELECT COUNT(*) AS plays, COALESCE(SUM(p.watched_seconds), 0) AS watch, COUNT(DISTINCT a.person_id) AS users,
+            SELECT COUNT(*) AS plays, COALESCE(SUM(\(watched)), 0) AS watch, COUNT(DISTINCT a.person_id) AS users,
                 COUNT(DISTINCT LOWER(COALESCE(p.series_title, p.title))) AS titles,
-                SUM(CASE WHEN p.watched_seconds IS NULL THEN 1 ELSE 0 END) AS untimed \(from)
+                SUM(CASE WHEN \(watched) IS NULL THEN 1 ELSE 0 END) AS untimed,
+                SUM(CASE WHEN p.watched_seconds IS NULL AND \(watched) IS NOT NULL THEN 1 ELSE 0 END) AS estimated \(from)
             """, binds
         ).first
         let totals = StatsTotals(
             plays: totalsRow?.column("plays")?.integer ?? 0, watchSeconds: totalsRow?.column("watch")?.double ?? 0,
             users: totalsRow?.column("users")?.integer ?? 0, titles: totalsRow?.column("titles")?.integer ?? 0,
-            untimedPlays: totalsRow?.column("untimed")?.integer ?? 0
+            untimedPlays: totalsRow?.column("untimed")?.integer ?? 0, estimatedPlays: totalsRow?.column("estimated")?.integer ?? 0
         )
 
-        // Plays and watch time per day or month, in the viewer's time.
+        // Plays and watch time per hour, day or month, in the viewer's time, movies and TV apart.
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(secondsFromGMT: filter.offset) ?? .gmt
-        let bucketSQL = filter.monthly
-            ? "strftime('%Y-%m', p.started_at + \(off), 'unixepoch')"
-            : "CAST((p.started_at + \(off)) / 86400 AS INTEGER)"
-        var playsByBucket: [String: (Int, Double)] = [:]
+        let bucketSQL = switch filter.granularity {
+        case .month: "strftime('%Y-%m', p.started_at + \(off), 'unixepoch')"
+        case .day: "CAST((p.started_at + \(off)) / 86400 AS INTEGER)"
+        case .hour: "CAST((p.started_at + \(off)) / 3600 AS INTEGER)"
+        }
+        var playsByBucket: [String: StatsSplit] = [:]
         for row in try await database.query(
-            "SELECT \(bucketSQL) AS bucket, COUNT(*) AS plays, COALESCE(SUM(p.watched_seconds), 0) AS watch \(from) GROUP BY bucket", binds
+            "SELECT \(bucketSQL) AS bucket, \(isMovie) AS movie, COUNT(*) AS plays, COALESCE(SUM(\(watched)), 0) AS watch \(from) GROUP BY bucket, movie", binds
         ) {
             let key = row.column("bucket")?.string ?? row.column("bucket")?.integer.map(String.init) ?? ""
-            playsByBucket[key] = (row.column("plays")?.integer ?? 0, row.column("watch")?.double ?? 0)
+            playsByBucket[key, default: StatsSplit()].add(
+                movie: row.column("movie")?.integer == 1, plays: row.column("plays")?.integer ?? 0, seconds: row.column("watch")?.double ?? 0
+            )
         }
 
         let firstPlay = try await database.query("SELECT MIN(p.started_at) AS first \(from)", binds).first?.column("first")?.double
         let start = filter.since ?? firstPlay.map { Date(timeIntervalSince1970: $0) } ?? filter.now
         var buckets: [(key: String, start: Date, end: Date)] = []
-        if filter.monthly {
+        if filter.granularity == .hour {
+            var hour = Int((start.timeIntervalSince1970 + off) / 3600)
+            let last = Int((filter.now.timeIntervalSince1970 + off) / 3600)
+            while hour <= last {
+                let begin = Date(timeIntervalSince1970: Double(hour) * 3600 - off)
+                buckets.append((String(hour), begin, begin.addingTimeInterval(3600)))
+                hour += 1
+            }
+        } else if filter.monthly {
             var month = calendar.date(from: calendar.dateComponents([.year, .month], from: start)) ?? start
             while month <= filter.now, buckets.count < 600 {
                 let next = calendar.date(byAdding: .month, value: 1, to: month) ?? filter.now
@@ -404,28 +483,42 @@ struct WatchStats: Sendable {
                 }
                 index += 1
             }
-            let plays = playsByBucket[bucket.key]
+            let split = playsByBucket[bucket.key] ?? StatsSplit()
             return StatsBucket(
-                start: bucket.start.timeIntervalSince1970 * 1000, plays: plays?.0 ?? 0, watchSeconds: plays?.1 ?? 0,
-                streams: streams, transcodes: transcodes, peakBps: peak,
+                start: bucket.start.timeIntervalSince1970 * 1000, plays: split.movies + split.tv, watchSeconds: split.movieSeconds + split.tvSeconds,
+                split: split, streams: streams, transcodes: transcodes, peakBps: peak,
                 lanBps: count > 0 ? lan / Double(count) : 0, wanBps: count > 0 ? wan / Double(count) : 0
             )
         }
 
         // Weekday and hour, in the viewer's time. SQLite's %w has Sunday as 0.
         var heatmap = Array(repeating: Array(repeating: 0, count: 24), count: 7)
+        var weekdays = Array(repeating: StatsSplit(), count: 7)
         for row in try await database.query(
             """
             SELECT CAST(strftime('%w', p.started_at + \(off), 'unixepoch') AS INTEGER) AS weekday,
-                CAST(strftime('%H', p.started_at + \(off), 'unixepoch') AS INTEGER) AS hour, COUNT(*) AS plays \(from) GROUP BY weekday, hour
+                CAST(strftime('%H', p.started_at + \(off), 'unixepoch') AS INTEGER) AS hour, \(isMovie) AS movie, COUNT(*) AS plays,
+                COALESCE(SUM(\(watched)), 0) AS watch \(from) GROUP BY weekday, hour, movie
             """, binds
         ) {
             guard let weekday = row.column("weekday")?.integer, let hour = row.column("hour")?.integer,
                   (0..<7).contains(weekday), (0..<24).contains(hour) else { continue }
-            heatmap[(weekday + 6) % 7][hour] += row.column("plays")?.integer ?? 0
+            let plays = row.column("plays")?.integer ?? 0
+            heatmap[(weekday + 6) % 7][hour] += plays
+            weekdays[(weekday + 6) % 7].add(movie: row.column("movie")?.integer == 1, plays: plays, seconds: row.column("watch")?.double ?? 0)
         }
         let byWeekday = heatmap.map { $0.reduce(0, +) }
         let byHour = (0..<24).map { hour in heatmap.reduce(0) { $0 + $1[hour] } }
+
+        // Plays imported from Plex's history have no length, so they can't overlap anything.
+        let spans = try await database.query(
+            "SELECT p.started_at AS start, COALESCE(p.ended_at, p.updated_at) AS stop, p.decision AS decision \(from) AND COALESCE(p.ended_at, p.updated_at) > p.started_at",
+            binds
+        ).compactMap { row -> WatchStats.Span? in
+            guard let start = row.column("start")?.double, let stop = row.column("stop")?.double else { return nil }
+            return WatchStats.Span(start: start, stop: stop, decision: row.column("decision")?.string)
+        }
+        let concurrency = Self.concurrency(spans)
 
         let quality = try await counts(
             "SELECT p.decision AS name, COUNT(*) AS count \(from) AND p.decision IS NOT NULL AND p.decision != 'unknown' GROUP BY p.decision", binds
@@ -465,7 +558,7 @@ struct WatchStats: Sendable {
                 """
                 SELECT \(title) AS title, MAX(p.year) AS year, COUNT(*) AS plays, COUNT(DISTINCT a.person_id) AS users,
                     MAX(p.server_id) AS server_id, MAX(p.server_kind) AS kind, MAX(p.poster_image) AS poster, MAX(p.item_id) AS item
-                \(from) AND \(group) ORDER BY \(order) LIMIT 5
+                \(from) AND \(group) ORDER BY \(order) LIMIT 10
                 """, binds
             ).compactMap { row in
                 guard let name = row.column("title")?.string, let server = row.column("server_id")?.string else { return nil }
@@ -485,19 +578,22 @@ struct WatchStats: Sendable {
 
         let topUsers = try await database.query(
             """
-            SELECT a.person_id AS person, w.name AS name, COUNT(*) AS plays, COALESCE(SUM(p.watched_seconds), 0) AS watch
-            \(from) AND a.person_id IS NOT NULL GROUP BY a.person_id ORDER BY plays DESC, watch DESC LIMIT 5
-            """.replacingOccurrences(of: "LEFT JOIN watch_accounts a ON a.id = p.account_id", with: "LEFT JOIN watch_accounts a ON a.id = p.account_id LEFT JOIN watch_people w ON w.id = a.person_id"),
-            binds
+            SELECT a.person_id AS person, MAX(COALESCE(NULLIF(w.alias, ''), w.name)) AS name, COUNT(*) AS plays, COALESCE(SUM(\(watched)), 0) AS watch,
+                SUM(\(isMovie)) AS movies, COALESCE(SUM(CASE WHEN p.media_type = 'movie' THEN \(watched) END), 0) AS movie_watch
+            FROM plays p JOIN watch_accounts a ON a.id = p.account_id JOIN watch_people w ON w.id = a.person_id
+            WHERE \(clause) GROUP BY a.person_id ORDER BY plays DESC, watch DESC LIMIT 10
+            """, binds
         ).compactMap { row -> StatsUser? in
             guard let id = row.column("person")?.integer else { return nil }
-            return StatsUser(personID: id, name: row.column("name")?.string ?? "Unknown user", plays: row.column("plays")?.integer ?? 0,
-                             watchSeconds: row.column("watch")?.double ?? 0)
+            let plays = row.column("plays")?.integer ?? 0, watch = row.column("watch")?.double ?? 0
+            let movies = row.column("movies")?.integer ?? 0, movieWatch = row.column("movie_watch")?.double ?? 0
+            return StatsUser(personID: id, name: row.column("name")?.string ?? "Unknown user", plays: plays, watchSeconds: watch,
+                             split: StatsSplit(movies: movies, tv: plays - movies, movieSeconds: movieWatch, tvSeconds: watch - movieWatch))
         }
 
         let recent = try await database.query(
             """
-            SELECT p.id, p.server_id, p.server_kind, p.title, p.series_title, p.season, p.episode, p.media_type, p.year, w.name AS person,
+            SELECT p.id, p.server_id, p.server_kind, p.title, p.series_title, p.season, p.episode, p.media_type, p.year, COALESCE(NULLIF(w.alias, ''), w.name) AS person,
                 p.user_name, p.player, p.product, p.platform, p.started_at, p.position_seconds, p.duration_seconds, p.completed, p.decision,
                 p.poster_image, p.item_id, p.status, a.person_id
             FROM plays p LEFT JOIN watch_accounts a ON a.id = p.account_id LEFT JOIN watch_people w ON w.id = a.person_id
@@ -512,11 +608,51 @@ struct WatchStats: Sendable {
         }
 
         return StatsOverview(
-            period: filter.period.rawValue, monthly: filter.monthly, totals: totals, buckets: series,
-            peakStreams: peakStreams, peakBandwidth: peakBandwidth, byWeekday: byWeekday, byHour: byHour, heatmap: heatmap,
+            period: filter.period.rawValue, monthly: filter.monthly, granularity: filter.granularity.rawValue, totals: totals, buckets: series,
+            peakStreams: peakStreams, peakBandwidth: peakBandwidth, concurrency: concurrency, byWeekday: byWeekday, weekdays: weekdays, byHour: byHour, heatmap: heatmap,
             quality: quality, reasons: Array(reasons), devices: devices, resolutions: resolutions, platforms: platforms,
             topMovies: topMovies, popularMovies: popularMovies, topShows: topShows, popularShows: popularShows,
             topUsers: topUsers, recent: recent, recordingSince: since
+        )
+    }
+
+    struct Span {
+        var start: Double
+        var stop: Double
+        var decision: String?
+    }
+
+    /// The most plays overlapping at any moment, for all plays and for each decision. A play that
+    /// ends exactly when another starts doesn't count as overlapping it.
+    static func concurrency(_ spans: [Span]) -> StatsConcurrency {
+        func peak(_ spans: [Span]) -> StatsPeak? {
+            var events: [(time: Double, change: Int)] = []
+            for span in spans {
+                events.append((span.start, 1))
+                events.append((span.stop, -1))
+            }
+            events.sort { (a: (time: Double, change: Int), b: (time: Double, change: Int)) -> Bool in
+                a.time != b.time ? a.time < b.time : a.change < b.change
+            }
+            var current = 0
+            var best: StatsPeak?
+            for (time, change) in events {
+                current += change
+                if current > Int(best?.value ?? 0) { best = StatsPeak(at: time * 1000, value: Double(current)) }
+            }
+            return best
+        }
+        var all = peak(spans)
+        if let found = all {
+            // Transcodes running at that moment.
+            let at = found.at / 1000
+            all?.transcodes = spans.filter { $0.decision == "transcode" && $0.start <= at && $0.stop > at }.count
+        }
+        return StatsConcurrency(
+            streams: all,
+            transcodes: peak(spans.filter { $0.decision == "transcode" }),
+            directStreams: peak(spans.filter { $0.decision == "directStream" }),
+            directPlays: peak(spans.filter { $0.decision == "directPlay" })
         )
     }
 
@@ -524,17 +660,21 @@ struct WatchStats: Sendable {
         let (clause, binds) = filter.playsClause
         var accounts: [Int: [StatsAccount]] = [:]
         var names: [Int: String] = [:]
+        var aliases: [Int: String] = [:]
+        var realNames: [Int: String] = [:]
         for row in try await database.query(
-            "SELECT a.id, a.server_id, a.name, a.person_id, w.name AS person FROM watch_accounts a JOIN watch_people w ON w.id = a.person_id ORDER BY a.id", []
+            "SELECT a.id, a.server_id, a.name, a.person_id, COALESCE(NULLIF(w.alias, ''), w.name) AS person, w.alias AS alias, w.name AS realname FROM watch_accounts a JOIN watch_people w ON w.id = a.person_id ORDER BY a.id", []
         ) {
             guard let id = row.column("id")?.integer, let person = row.column("person_id")?.integer, let server = row.column("server_id")?.string else { continue }
             accounts[person, default: []].append(StatsAccount(id: id, serverID: server, name: row.column("name")?.string))
             names[person] = row.column("person")?.string
+            if let alias = row.column("alias")?.string, !alias.isEmpty { aliases[person] = alias }
+            realNames[person] = row.column("realname")?.string
         }
         var stats: [Int: (plays: Int, watch: Double, last: Double?)] = [:]
         for row in try await database.query(
             """
-            SELECT a.person_id AS person, COUNT(*) AS plays, COALESCE(SUM(p.watched_seconds), 0) AS watch, MAX(p.started_at) AS last
+            SELECT a.person_id AS person, COUNT(*) AS plays, COALESCE(SUM(\(StatsFilter.watched)), 0) AS watch, MAX(p.started_at) AS last
             FROM plays p JOIN watch_accounts a ON a.id = p.account_id WHERE \(clause) GROUP BY a.person_id
             """, binds
         ) {
@@ -561,7 +701,7 @@ struct WatchStats: Sendable {
         }
         let people = accounts.keys.map { id in
             StatsPerson(
-                id: id, name: names[id] ?? "Unknown user", accounts: accounts[id] ?? [], plays: stats[id]?.plays ?? 0,
+                id: id, name: names[id] ?? "Unknown user", alias: aliases[id], accountName: realNames[id], accounts: accounts[id] ?? [], plays: stats[id]?.plays ?? 0,
                 watchSeconds: stats[id]?.watch ?? 0, lastPlayed: stats[id]?.last.map { $0 * 1000 }, platform: platform[id], topTitle: topTitle[id]
             )
         }
@@ -572,7 +712,7 @@ struct WatchStats: Sendable {
         let (clause, binds) = filter.playsClause
         let rows = try await database.query(
             """
-            SELECT p.server_id, p.library_id, MAX(p.library_name) AS name, COUNT(*) AS plays, COALESCE(SUM(p.watched_seconds), 0) AS watch,
+            SELECT p.server_id, p.library_id, MAX(p.library_name) AS name, COUNT(*) AS plays, COALESCE(SUM(\(StatsFilter.watched)), 0) AS watch,
                 COUNT(DISTINCT a.person_id) AS users, MAX(p.started_at) AS last
             FROM plays p LEFT JOIN watch_accounts a ON a.id = p.account_id WHERE \(clause) AND p.library_name IS NOT NULL
             GROUP BY p.server_id, LOWER(p.library_name) ORDER BY plays DESC
@@ -628,8 +768,8 @@ struct WatchStats: Sendable {
         let episodeKey = "COALESCE(p.item_id, p.season || 'x' || p.episode, LOWER(p.title))"
         let viewers = try await database.query(
             """
-            SELECT a.person_id AS person, COALESCE(MAX(w.name), MAX(p.user_name)) AS name, COUNT(*) AS plays,
-                COALESCE(SUM(p.watched_seconds), 0) AS watch, MAX(p.started_at) AS last,
+            SELECT a.person_id AS person, COALESCE(MAX(COALESCE(NULLIF(w.alias, ''), w.name)), MAX(p.user_name)) AS name, COUNT(*) AS plays,
+                COALESCE(SUM(\(StatsFilter.watched)), 0) AS watch, MAX(p.started_at) AS last,
                 COUNT(DISTINCT CASE WHEN p.completed = 1 THEN \(episodeKey) END) AS finished
             \(from) GROUP BY COALESCE(a.person_id, -p.id) ORDER BY plays DESC, last DESC LIMIT 50
             """, binds

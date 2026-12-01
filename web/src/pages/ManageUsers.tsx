@@ -87,7 +87,10 @@ export function ManageUsersPage() {
                     >
                       <Avatar name={user.name} thumb={user.thumb} />
                       <span className="min-w-0 flex-1 text-sm">
-                        <span className="block truncate font-semibold">{user.name}</span>
+                        <span className="block truncate font-semibold">
+                          {user.alias ?? user.name}
+                          {user.alias && <span className="ml-2 text-xs font-normal text-slate-500">{user.name}</span>}
+                        </span>
                         <span className="block truncate text-xs text-slate-500">{summaryLine(user, query.data!)}</span>
                       </span>
                       <StatusBadge user={user} />
@@ -280,8 +283,8 @@ function EditUser({ server, data, user, onClose }: { server: ServerStatus; data:
         <div className="flex items-center gap-3">
           <Avatar name={user.name} thumb={user.thumb} />
           <div className="min-w-0 text-sm">
-            <p className="truncate font-semibold">{user.name}</p>
-            {user.detail && <p className="truncate text-slate-500">{user.detail}</p>}
+            <p className="truncate font-semibold">{user.alias ?? user.name}</p>
+            {(user.alias || user.detail) && <p className="truncate text-slate-500">{[user.alias ? user.name : undefined, user.detail].filter(Boolean).join(" · ")}</p>}
           </div>
           <StatusBadge user={user} />
         </div>
