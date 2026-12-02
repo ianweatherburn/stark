@@ -4,8 +4,8 @@ import Observation
 import SQLiteNIO
 import StarkCore
 
-/// Every alert Stark can raise. Each one is off until the owner turns on Apprise, the Events
-/// page, or both for it.
+/// Every alert Stark can raise. Most are off until the owner turns on Apprise, the Events page, or
+/// both for them; the ones for changes you make in Stark (ratings, hearts, collections) start on.
 enum AlertKind: String, Codable, Sendable, CaseIterable {
     // Streams, from Now Playing on Plex and Silo.
     case streamStarted = "stream.started"
@@ -34,6 +34,10 @@ enum AlertKind: String, Codable, Sendable, CaseIterable {
     case taskFailed = "server.task.failed"
 
     case itemRated = "rating.set"
+    case favoriteAdded = "favorite.added"
+    case favoriteRemoved = "favorite.removed"
+    case collectionAdded = "collection.added"
+    case collectionRemoved = "collection.removed"
 
     enum Source: String, Codable, Sendable {
         /// Plex and Silo, from Now Playing.
@@ -46,7 +50,8 @@ enum AlertKind: String, Codable, Sendable, CaseIterable {
         case plexWebhook
         /// Plex and Silo: background work and scheduled tasks.
         case maintenance
-        /// Plex and Silo: ratings given in Stark.
+        /// Plex and Silo: ratings, hearts and collection changes made in Stark. The raw value stays
+        /// "ratings" so saved settings and the web app keep working.
         case ratings
     }
 
@@ -56,7 +61,7 @@ enum AlertKind: String, Codable, Sendable, CaseIterable {
         case .serverOffline, .serverOnline, .serverUpdate: .health
         case .resourceCPU, .resourceMemory, .resourceDisk: .resources
         case .taskFinished, .taskOtherFinished, .taskFailed: .maintenance
-        case .itemRated: .ratings
+        case .itemRated, .favoriteAdded, .favoriteRemoved, .collectionAdded, .collectionRemoved: .ratings
         default: .plexWebhook
         }
     }
@@ -84,6 +89,10 @@ enum AlertKind: String, Codable, Sendable, CaseIterable {
         case .taskOtherFinished: "Other task finished"
         case .taskFailed: "Task failed"
         case .itemRated: "Rated in Stark"
+        case .favoriteAdded: "Hearted in Stark"
+        case .favoriteRemoved: "Heart removed in Stark"
+        case .collectionAdded: "Added to a collection"
+        case .collectionRemoved: "Removed from a collection"
         }
     }
 
@@ -109,7 +118,22 @@ enum AlertKind: String, Codable, Sendable, CaseIterable {
         case .taskFinished: "A library scan or refresh finishes. Plex reports these the moment they end; for Silo, Stark checks its task list once a minute while this alert is on."
         case .taskOtherFinished: "Any other background task finishes, such as Plex processing subscriptions or Silo cleaning images. These run often, so this is noisy."
         case .taskFailed: "A Silo task ends with an error or is cancelled. Plex doesn't report failures, so this is Silo only."
-        case .itemRated: "You rate a movie or episode in Stark, on Plex or Silo. Plex's own Rated alert below covers ratings made anywhere else, by anyone."
+        case .itemRated: "You rate a movie, show, season or episode in Stark, on Plex or Silo. Plex's own Rated alert under Plex webhooks covers ratings made anywhere else, by anyone."
+        case .favoriteAdded: "You tap the heart in Stark: a title goes on your Plex Watchlist or your Silo Favorites."
+        case .favoriteRemoved: "You tap a filled heart in Stark: a title comes off your Plex Watchlist or your Silo Favorites."
+        case .collectionAdded: "You add a title to a collection in Stark, including a new collection you make for it."
+        case .collectionRemoved: "You take a title out of a collection in Stark."
+        }
+    }
+
+    /// Where the alert goes until the owner changes it. Changes you make in Stark start on, so
+    /// you get a record of them; everything else starts off to avoid noise.
+    var defaultRoute: AlertRoute {
+        switch self {
+        case .itemRated, .favoriteAdded, .favoriteRemoved, .collectionAdded, .collectionRemoved:
+            AlertRoute(apprise: true, events: true)
+        default:
+            AlertRoute()
         }
     }
 }
@@ -214,9 +238,10 @@ actor AlertCenter {
 
     // MARK: Settings
 
+    /// Every alert's route: what the owner saved, else the alert's default.
     func routes() async -> [AlertKind: AlertRoute] {
         if let cachedRoutes { return cachedRoutes }
-        var result: [AlertKind: AlertRoute] = [:]
+        var result = Dictionary(uniqueKeysWithValues: AlertKind.allCases.map { ($0, $0.defaultRoute) })
         if let raw = try? await database.query("SELECT value FROM settings WHERE key = ?", [.text(Self.settingsKey)]).first?.column("value")?.string,
            let decoded = try? JSONDecoder().decode([String: AlertRoute].self, from: Data(raw.utf8)) {
             for (key, route) in decoded {
@@ -228,7 +253,7 @@ actor AlertCenter {
     }
 
     func route(for kind: AlertKind) async -> AlertRoute {
-        await routes()[kind] ?? AlertRoute()
+        await routes()[kind] ?? kind.defaultRoute
     }
 
     func update(_ changes: [String: AlertRoute]) async throws -> [AlertKind: AlertRoute] {

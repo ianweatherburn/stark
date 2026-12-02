@@ -205,7 +205,7 @@ actor RatingsCenter {
                 title: "Rated \(shown)", body: "\(Self.starsText(rating)) on \(status.name).", severity: .info
             )
             alert.media = shown
-            if status.kind == .plex, let poster = details?.posterPath, let image = Self.plexImage(poster) { alert.posterImage = image }
+            if let poster = details?.posterPath, let image = Self.plexImage(poster) { alert.posterImage = image }
             await alerts.raise(alert, now: now)
         }
         return RatingResponse(serverID: status.id, itemID: itemID, rating: rating)

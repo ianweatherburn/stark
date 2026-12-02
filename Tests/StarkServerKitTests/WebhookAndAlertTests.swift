@@ -156,6 +156,40 @@ final class RecordingTransport: HTTPTransport, @unchecked Sendable {
         }
     }
 
+    @Test func changesMadeInStarkAlertByDefault() async throws {
+        try await withHarness { harness in
+            let routes = await harness.services.alerts.routes()
+            for kind in [AlertKind.itemRated, .favoriteAdded, .favoriteRemoved, .collectionAdded, .collectionRemoved] {
+                #expect(routes[kind] == AlertRoute(apprise: true, events: true))
+                #expect(kind.source == .ratings)
+            }
+            #expect(routes[.streamStarted] == AlertRoute())
+            #expect(routes[.plexRate] == AlertRoute())
+
+            let lists = harness.services.lists
+            let plex = ServerStatus(id: "p", kind: .plex, name: "RIVENDELL")
+            let silo = ServerStatus(id: "s", kind: .silo, name: "HOBBITON")
+            await lists.raiseFavorite(plex, itemID: "10", title: "Heat", list: "Watchlist", on: true)
+            await lists.raiseFavorite(silo, itemID: "m1", title: nil, list: "Favorites", on: false)
+            await lists.raiseCollection(plex, itemID: "19", title: "Silo · Season 1", collection: "Sci-Fi", on: true, isNew: true)
+            await lists.raiseCollection(silo, itemID: "s1", title: "Silo", collection: "Sci-Fi", on: false, isNew: false)
+            let events = try await harness.services.alerts.recentEvents()
+            #expect(events.map(\.kind) == ["collection.removed", "collection.added", "favorite.removed", "favorite.added"])
+            #expect(events.map(\.title) == [
+                "Removed Silo from Sci-Fi", "Added Silo · Season 1 to the new collection Sci-Fi",
+                "Removed a title from Favorites", "Added Heat to Watchlist",
+            ])
+            #expect(events[3].body == "Your Plex Watchlist, from RIVENDELL.")
+            #expect(events.allSatisfy { $0.apprise == "sent" })
+
+            // Switched off: nothing is sent or listed.
+            _ = try await harness.services.alerts.update(["favorite.added": AlertRoute()])
+            await lists.raiseFavorite(plex, itemID: "10", title: "Heat", list: "Watchlist", on: true)
+            #expect(try await harness.services.alerts.recentEvents().count == 4)
+            #expect(await harness.services.alerts.routes()[.favoriteRemoved] == AlertRoute(apprise: true, events: true))
+        }
+    }
+
     @Test func unknownServersAndPlaybackDontAlert() async throws {
         try await withHarness { harness in
             try await Self.addPlexServer(harness.services)
@@ -273,6 +307,13 @@ final class RecordingTransport: HTTPTransport, @unchecked Sendable {
         }
     }
 
+    static func routes(_ body: ByteBuffer) -> [String: AlertRoute] {
+        struct Row: Decodable { var kind: String; var apprise: Bool; var events: Bool }
+        struct Body: Decodable { var alerts: [Row] }
+        let rows = (try? JSONDecoder().decode(Body.self, from: Data(buffer: body)))?.alerts ?? []
+        return Dictionary(uniqueKeysWithValues: rows.map { ($0.kind, AlertRoute(apprise: $0.apprise, events: $0.events)) })
+    }
+
     @Test func settingsRoutes() async throws {
         try await withHarness { harness in try await harness.app.test(.live) { client in
             let session = try await Self.signIn(harness, client)
@@ -282,14 +323,18 @@ final class RecordingTransport: HTTPTransport, @unchecked Sendable {
                 let text = String(buffer: response.body)
                 #expect(text.contains(#""kind":"stream.started""#))
                 #expect(text.contains(#""appriseConfigured":true"#))
-                #expect(!text.contains(#""apprise":true"#))
+                let routes = Self.routes(response.body)
+                #expect(routes["stream.started"]?.apprise == false)
+                #expect(routes["rating.set"] == AlertRoute(apprise: true, events: true))
+                #expect(routes.filter { $0.value.apprise }.keys.sorted() ==
+                    ["collection.added", "collection.removed", "favorite.added", "favorite.removed", "rating.set"])
             }
             try await client.execute(
                 uri: "/api/settings/alerts", method: .put, headers: headers,
                 body: ByteBuffer(string: #"{"alerts":{"stream.started":{"apprise":true,"events":false}}}"#)
             ) { response in
                 #expect(response.status == .ok)
-                #expect(String(buffer: response.body).contains(#""apprise":true"#))
+                #expect(Self.routes(response.body)["stream.started"] == AlertRoute(apprise: true, events: false))
             }
             try await client.execute(
                 uri: "/api/settings/alerts", method: .put, headers: headers,
