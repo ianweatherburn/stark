@@ -3,7 +3,7 @@ import { Link, useSearchParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowUpDown, CalendarRange, Eye, EyeOff, Film, Search, Tv, UserCog, Link2 } from "lucide-react";
 import { api, type ServerStatus, type UserCard, type UsersPeriod } from "../lib/api";
-import { useServerChoice, useServers } from "../lib/hooks";
+import { useCan, useServerChoice, useServers } from "../lib/hooks";
 import { ServerPicker } from "../components/ServerPicker";
 import { Card, ErrorText, PageTitle } from "../components/Form";
 import { KindMark } from "../components/ServerBits";
@@ -47,6 +47,7 @@ export function UsersPage() {
   const [params, setParams] = useSearchParams();
   const period = (usersPeriods.some((p) => p.value === params.get("period")) ? params.get("period") : "month") as UsersPeriod;
   const server = useServerChoice(useServers().data?.servers);
+  const canManage = useCan("user_management");
   const [search, setSearch] = useState("");
   const servers = useServers();
   const list = servers.data?.servers ?? [];
@@ -111,12 +112,12 @@ export function UsersPage() {
                 </div>
               )}
             </MenuButton>
-            <Link to="/users/link" className={`${iconButton} border border-slate-300 dark:border-slate-700`} aria-label="Link accounts" title="Link a person's Plex and Silo accounts, and set aliases">
+            {canManage && <><Link to="/users/link" className={`${iconButton} border border-slate-300 dark:border-slate-700`} aria-label="Link accounts" title="Link a person's Plex and Silo accounts, and set aliases">
               <Link2 className="size-5" aria-hidden="true" />
             </Link>
             <Link to="/users/manage" className={`${iconButton} border border-slate-300 dark:border-slate-700`} aria-label="Manage users" title="Manage users">
               <UserCog className="size-5" aria-hidden="true" />
-            </Link>
+            </Link></>}
           </div>
         }
       >
@@ -162,7 +163,7 @@ export function UsersPage() {
       )}
       {users.length > 0 && (
         <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          {users.map((user) => <UserTile key={user.id} user={user} servers={byID} period={period} server={server} onHide={(hidden) => hide.mutate({ id: user.id, hidden })} busy={hide.isPending} />)}
+          {users.map((user) => <UserTile key={user.id} user={user} servers={byID} period={period} server={server} onHide={canManage ? (hidden) => hide.mutate({ id: user.id, hidden }) : undefined} busy={hide.isPending} />)}
         </ul>
       )}
 
@@ -199,7 +200,7 @@ function UserTile({ user, servers, period, server, onHide, busy }: {
   servers: Map<string, ServerStatus>;
   period: UsersPeriod;
   server: string;
-  onHide: (hidden: boolean) => void;
+  onHide?: (hidden: boolean) => void;
   busy: boolean;
 }) {
   const kinds = [...new Set(user.accounts.map((a) => servers.get(a.serverID)).filter((s): s is ServerStatus => Boolean(s)).map((s) => s.id))]
@@ -207,7 +208,7 @@ function UserTile({ user, servers, period, server, onHide, busy }: {
     .sort((a, b) => a.name.localeCompare(b.name));
   return (
     <li className="relative">
-      <button
+      {onHide && <button
         type="button"
         onClick={() => onHide(!user.hidden)}
         disabled={busy}
@@ -216,7 +217,7 @@ function UserTile({ user, servers, period, server, onHide, busy }: {
         className="absolute right-2 top-2 z-10 flex size-10 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700 disabled:opacity-50 dark:hover:bg-slate-800 dark:hover:text-slate-200"
       >
         {user.hidden ? <Eye className="size-4" aria-hidden="true" /> : <EyeOff className="size-4" aria-hidden="true" />}
-      </button>
+      </button>}
       <Link
         to={personHref(user.id, period, server)}
         className={`block h-full rounded-xl border border-slate-200 bg-white p-4 shadow-sm hover:border-sky-300 dark:border-slate-800 dark:bg-slate-900 dark:hover:border-sky-500/50 ${user.hidden ? "opacity-60" : ""}`}

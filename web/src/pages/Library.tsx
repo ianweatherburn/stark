@@ -14,7 +14,7 @@ import {
   type LibraryLayout,
   type ServerStatus,
 } from "../lib/api";
-import { useActiveServer, useServers } from "../lib/hooks";
+import { useActiveServer, useCan, useServers } from "../lib/hooks";
 import { ServerPicker } from "../components/ServerPicker";
 import { ErrorText, PageTitle } from "../components/Form";
 import { MediaDetailsView, PersonView } from "../components/MediaPanels";
@@ -84,6 +84,7 @@ function useLibraries(server: ServerStatus) {
 
 export function LibrariesView({ server }: { server: ServerStatus }) {
   const query = useLibraries(server);
+  const isAdmin = useCan("admin");
   const queryClient = useQueryClient();
   const [search, setSearch] = useState("");
   const count = useMutation({
@@ -108,12 +109,12 @@ export function LibrariesView({ server }: { server: ServerStatus }) {
             className="min-h-11 w-full rounded-lg border border-slate-300 bg-white pl-9 pr-3 text-sm dark:border-slate-700 dark:bg-slate-900"
           />
         </label>
-        <Link
+        {isAdmin && <Link
           to="/insights/libraries/edit"
           className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-slate-300 px-3 text-sm font-medium hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800"
         >
           <SlidersHorizontal className="size-4" aria-hidden="true" /> Order and hide
-        </Link>
+        </Link>}
         {/* Counts every library again now (titles, sizes, resolutions), instead of waiting for 4 AM. */}
         <button
           type="button"
@@ -248,6 +249,7 @@ function LibraryTile({ server, library, counting }: { server: ServerStatus; libr
   const [message, setMessage] = useState<{ text: string; failed?: boolean }>();
   const counts = libraryCounts(library);
   const [menuOpen, setMenuOpen] = useState(false);
+  const canManage = useCan("server_management");
   return (
     // Raised while its menu is open, so the menu isn't covered by the next card.
     <article className={`relative isolate rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900 ${menuOpen ? "z-20" : ""}`}>
@@ -258,7 +260,7 @@ function LibraryTile({ server, library, counting }: { server: ServerStatus; libr
       )}
       <div className="flex items-start gap-2">
         <h3 className="min-w-0 flex-1 text-base font-semibold">{library.name}</h3>
-        <LibraryMenu server={server} library={library} open={menuOpen} onOpenChange={setMenuOpen} onMessage={(text, failed) => setMessage({ text, failed })} />
+        {canManage && <LibraryMenu server={server} library={library} open={menuOpen} onOpenChange={setMenuOpen} onMessage={(text, failed) => setMessage({ text, failed })} />}
       </div>
       <p className="mt-1 text-sm text-slate-700 dark:text-slate-300">{counts ?? (counting ? "Counting…" : "Not counted yet")}</p>
       <dl className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-sm">

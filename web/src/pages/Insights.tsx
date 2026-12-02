@@ -1,7 +1,7 @@
 import { Link, useSearchParams } from "react-router";
 import { BarChart3, Gauge, Library, ScrollText } from "lucide-react";
 import type { ServerStatus } from "../lib/api";
-import { useActiveServer, useServers } from "../lib/hooks";
+import { useActiveServer, useCan, useServers } from "../lib/hooks";
 import { ServerPicker } from "../components/ServerPicker";
 import { Card, PageTitle } from "../components/Form";
 import { KindMark } from "../components/ServerBits";
@@ -24,7 +24,10 @@ export function InsightsPage() {
   const servers = useServers();
   const active = useActiveServer(servers.data?.servers);
   const [params, setParams] = useSearchParams();
-  const tab: Tab = tabs.some((t) => t.id === params.get("tab")) ? (params.get("tab") as Tab) : "stats";
+  // Server health reads the server's resources, which needs the Monitoring permission.
+  const canMonitor = useCan("monitoring");
+  const shownTabs = tabs.filter((t) => t.id !== "health" || canMonitor);
+  const tab: Tab = shownTabs.some((t) => t.id === params.get("tab")) ? (params.get("tab") as Tab) : "stats";
   return (
     <div className="space-y-4">
       <PageTitle
@@ -42,7 +45,7 @@ export function InsightsPage() {
         Insights
       </PageTitle>
       <div role="tablist" aria-label="Insights" className="-mx-4 flex gap-1 overflow-x-auto border-b border-slate-200 px-4 lg:mx-0 lg:px-0 dark:border-slate-800">
-        {tabs.map(({ id, label, icon: Icon }) => (
+        {shownTabs.map(({ id, label, icon: Icon }) => (
           <button
             key={id}
             role="tab"

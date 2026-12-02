@@ -1,6 +1,6 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, type ServerActivity, type ServerStatus } from "./api";
+import { api, type Permission, type ServerActivity, type ServerStatus } from "./api";
 
 /// All configured servers, kept live by the server's event stream.
 export function useServers() {
@@ -145,4 +145,19 @@ export function useActiveServer(servers: ServerStatus[] | undefined): ServerStat
   const id = useSyncExternalStore(subscribeChoice, readActive, () => null);
   if (!servers || servers.length === 0) return undefined;
   return servers.find((server) => server.id === id) ?? servers[0];
+}
+
+/// Whoever is using Stark. Admins can use everything; everyone else only what an admin opened.
+export function useMe() {
+  return useQuery({ queryKey: ["me"], queryFn: api.me, staleTime: 60_000 });
+}
+
+/// True when the signed-in user may use an admin-only function. While loading, false, so
+/// controls never flash for someone who can't use them.
+export function useCan(permission?: Permission | "admin"): boolean {
+  const me = useMe().data;
+  if (!me?.signedIn) return false;
+  if (me.admin) return true;
+  if (!permission || permission === "admin") return false;
+  return me.can?.includes(permission) ?? false;
 }

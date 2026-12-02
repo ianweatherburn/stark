@@ -2,7 +2,7 @@ import { Link } from "react-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { AlertOctagon, AlertTriangle, BellOff, CheckCircle2, Info, Send, SlidersHorizontal } from "lucide-react";
 import { api, type EventRecord } from "../lib/api";
-import { useEvents, useServerChoice, useServers } from "../lib/hooks";
+import { useCan, useEvents, useServerChoice, useServers } from "../lib/hooks";
 import { ServerPicker } from "../components/ServerPicker";
 import { Button, Card, ErrorText } from "../components/Form";
 
@@ -45,6 +45,7 @@ export function EventsPanel() {
   const scope = choice === "all" || list0.length < 2 ? undefined : choice;
   const active = list0.find((server) => server.id === scope);
   const events = useEvents(scope);
+  const admin = useCan("admin");
   const queryClient = useQueryClient();
   const clear = useMutation({
     mutationFn: () => api.clearEvents(scope),
@@ -64,13 +65,13 @@ export function EventsPanel() {
     <div className="max-w-3xl space-y-4">
       <div className="flex flex-wrap items-center justify-end gap-2">
         <span className="mr-auto"><ServerPicker allowAll /></span>
-        <Link
+        {admin && <Link
           to="/alerts"
           className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 text-sm font-semibold hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:hover:bg-slate-800"
         >
           <SlidersHorizontal className="size-4" aria-hidden="true" /> Choose alerts
-        </Link>
-        {list.length > 0 && (
+        </Link>}
+        {admin && list.length > 0 && (
           <Button
             variant="secondary"
             onClick={() => {
@@ -88,8 +89,10 @@ export function EventsPanel() {
           <div className="flex gap-3">
             <BellOff className="size-5 shrink-0 text-slate-400" aria-hidden="true" />
             <p className="text-sm text-slate-600 dark:text-slate-400">
-              {scope ? `No events from ${active?.name} yet. ` : "No events yet. "}Alerts appear here only when you turn on "Events" for them under{" "}
-              <Link to="/alerts" className="font-medium text-sky-600 dark:text-sky-400">Settings, Notifications</Link>.
+              {scope ? `No events from ${active?.name} yet. ` : "No events yet. "}{admin ? (
+                <>Alerts appear here only when you turn on "Events" for them under{" "}
+                  <Link to="/alerts" className="font-medium text-sky-600 dark:text-sky-400">Settings, Notifications</Link>.</>
+              ) : "Alerts about your own streams, ratings and hearts appear here."}
             </p>
           </div>
         </Card>

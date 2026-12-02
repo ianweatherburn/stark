@@ -81,11 +81,19 @@ export function Layout() {
           ))}
         </nav>
         <div className="mt-auto space-y-2 px-2">
-          {/* On a local network there is no sign-in to end. */}
+          {/* On a local network with nobody else using Stark there is no sign-in to end. */}
           {me.data?.localNetwork ? null : (
-            <button onClick={signOut} className="flex min-h-11 w-full items-center gap-3 rounded-lg px-1 text-sm text-slate-600 hover:text-slate-950 dark:text-slate-400 dark:hover:text-white">
-              <LogOut className="size-4" aria-hidden="true" /> Sign out
-            </button>
+            <>
+              {me.data?.name && (
+                <p className="truncate px-1 text-xs text-slate-500">
+                  {me.data.name}
+                  {me.data.owner ? " · owner" : me.data.admin ? " · admin" : ""}
+                </p>
+              )}
+              <button onClick={signOut} className="flex min-h-11 w-full items-center gap-3 rounded-lg px-1 text-sm text-slate-600 hover:text-slate-950 dark:text-slate-400 dark:hover:text-white">
+                <LogOut className="size-4" aria-hidden="true" /> Switch user or sign out
+              </button>
+            </>
           )}
           <NavLink to="/about" className="block text-xs text-slate-500">
             {versionText}

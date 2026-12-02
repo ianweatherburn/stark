@@ -3,7 +3,7 @@ import { useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, ChevronDown, KeyRound, MapPin, Minus, Pencil, RefreshCw, Trash2 } from "lucide-react";
 import { api, type ServerStatus } from "../lib/api";
-import { useActivity, useServers } from "../lib/hooks";
+import { useActivity, useCan, useServers } from "../lib/hooks";
 import { capabilityLabel, healthLabel, kindLabel, requirementLabel, scopeLabel } from "../lib/labels";
 import { Button, Card, ErrorText, Field, PageTitle } from "../components/Form";
 import { ConnectionBadge, HealthIcon, KindMark } from "../components/ServerBits";
@@ -168,6 +168,8 @@ function RenameForm({ server, onDone }: { server: ServerStatus; onDone: () => vo
 }
 
 function ServerCard({ server }: { server: ServerStatus }) {
+  const admin = useCan("admin");
+  const canManage = useCan("server_management");
   const [editingAddress, setEditingAddress] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const [settingKey, setSettingKey] = useState(false);
@@ -276,7 +278,7 @@ function ServerCard({ server }: { server: ServerStatus }) {
         </details>
       )}
 
-      <ServerManage server={server} />
+      {canManage && <ServerManage server={server} />}
 
       {server.probes.length > 0 && (
         <details className="mt-4 text-sm">
@@ -315,17 +317,17 @@ function ServerCard({ server }: { server: ServerStatus }) {
       <ErrorText error={refresh.error ?? remove.error} />
 
       <div className="mt-4 flex flex-wrap gap-2">
-        {server.kind === "plex" && !editingAddress && (
+        {admin && server.kind === "plex" && !editingAddress && (
           <Button variant="secondary" onClick={() => setEditingAddress(true)}>
             <MapPin className="size-4" aria-hidden="true" /> Set address
           </Button>
         )}
-        {server.kind === "silo" && !settingKey && (
+        {admin && server.kind === "silo" && !settingKey && (
           <Button variant="secondary" onClick={() => setSettingKey(true)}>
             <KeyRound className="size-4" aria-hidden="true" /> {live.data?.eventsKeySet ? "Change live events key" : "Add live events key"}
           </Button>
         )}
-        {!renaming && (
+        {admin && !renaming && (
           <Button variant="secondary" onClick={() => setRenaming(true)}>
             <Pencil className="size-4" aria-hidden="true" /> Rename
           </Button>
@@ -333,9 +335,11 @@ function ServerCard({ server }: { server: ServerStatus }) {
         <Button variant="secondary" onClick={() => refresh.mutate()} disabled={refresh.isPending}>
           <RefreshCw className={`size-4 ${refresh.isPending ? "animate-spin" : ""}`} aria-hidden="true" /> Check now
         </Button>
-        <Button variant="danger" onClick={confirmRemove} disabled={remove.isPending}>
-          <Trash2 className="size-4" aria-hidden="true" /> Remove
-        </Button>
+        {admin && (
+          <Button variant="danger" onClick={confirmRemove} disabled={remove.isPending}>
+            <Trash2 className="size-4" aria-hidden="true" /> Remove
+          </Button>
+        )}
       </div>
       </>
       )}
@@ -351,10 +355,11 @@ function bandwidth(kbps: number): string {
 /// Plex's background transcodes (Optimize, Downloads, Sync), read every 30 seconds while this
 /// page is open. Silo has none.
 function Conversions({ server }: { server: ServerStatus }) {
+  const allowed = useCan("server_management");
   const query = useQuery({
     queryKey: ["conversions", server.id],
     queryFn: () => api.conversions(server.id),
-    enabled: server.kind === "plex" && server.health !== "offline",
+    enabled: allowed && server.kind === "plex" && server.health !== "offline",
     refetchInterval: 30_000,
   });
   if (server.kind !== "plex") return <span className="text-xs text-slate-500" title="Silo has no background conversions"><Short full="Not available" short="N/A" /></span>;
@@ -420,11 +425,12 @@ function ServersOverview({ servers }: { servers: ServerStatus[] }) {
 
 export function ServersPage() {
   const servers = useServers();
+  const admin = useCan("admin");
   const list = servers.data?.servers ?? [];
 
   return (
     <div className="mx-auto max-w-5xl">
-      <PageTitle action={list.length > 0 ? <AddButtons /> : undefined}>Servers</PageTitle>
+      <PageTitle action={admin && list.length > 0 ? <AddButtons /> : undefined}>Servers</PageTitle>
       <ErrorText error={servers.error} />
       {servers.isPending && <p className="text-sm text-slate-500">Loading servers…</p>}
       {servers.isSuccess && list.length === 0 && (
@@ -434,9 +440,11 @@ export function ServersPage() {
             Stark watches Plex and Silo servers. For Plex, sign in with your Plex account; Stark then connects to your server directly on your network
             and only uses Plex's relay as a last resort. For Silo, you'll need an admin API key so Stark can read logs and CPU statistics.
           </p>
-          <div className="mt-4">
-            <AddButtons />
-          </div>
+          {admin && (
+            <div className="mt-4">
+              <AddButtons />
+            </div>
+          )}
         </Card>
       )}
       {list.length > 0 && <ServersOverview servers={list} />}

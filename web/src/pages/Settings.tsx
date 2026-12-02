@@ -5,7 +5,8 @@ import { api } from "../lib/api";
 import { Button, ErrorText, Field, PageTitle, Toggle } from "../components/Form";
 import { Section } from "../components/Section";
 import { NotificationSettings } from "./Alerts";
-import { useServers } from "../lib/hooks";
+import { useCan, useServers } from "../lib/hooks";
+import { PinForm, StarkUsersSettings } from "./StarkUsers";
 import { streamDetailsKey, suggestionsKey, useFlag } from "../lib/preferences";
 import { ThemePicker } from "../components/ThemePicker";
 import { KindMark } from "../components/ServerBits";
@@ -107,6 +108,7 @@ function UpdateMonitoring() {
 
 export function SettingsPage() {
   const me = useQuery({ queryKey: ["me"], queryFn: api.me });
+  const admin = useCan("admin");
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [current, setCurrent] = useState("");
@@ -169,32 +171,46 @@ export function SettingsPage() {
           </p>
         </div>
       </Section>
-      <Section id="links" title="Links" summary="IMDb, TMDb, TVDB, Rotten Tomatoes, Open in Plex or Silo">
-        <LinkSettingsForm />
-      </Section>
-      <Section id="notifications" title="Notifications" summary="Alerts, Apprise and the Plex webhook">
-        <NotificationSettings />
-      </Section>
-      <Section id="updates" title="Update monitoring" summary="Check for new Plex and Silo versions">
-        <UpdateMonitoring />
-      </Section>
-      <Section id="account" title="Account" summary={me.data?.localNetwork ? "Local network, no sign-in" : `Signed in as ${me.data?.username ?? "…"}`}>
+      {admin && (
+        <>
+          <Section id="links" title="Links" summary="IMDb, TMDb, TVDB, Rotten Tomatoes, Open in Plex or Silo">
+            <LinkSettingsForm />
+          </Section>
+          <Section id="notifications" title="Notifications" summary="Alerts, Apprise and the Plex webhook">
+            <NotificationSettings />
+          </Section>
+          <Section id="updates" title="Update monitoring" summary="Check for new Plex and Silo versions">
+            <UpdateMonitoring />
+          </Section>
+          <Section id="starkUsers" title="Stark users" summary="Who can use Stark, admins, admin-only functions">
+            <StarkUsersSettings />
+          </Section>
+        </>
+      )}
+      <Section
+        id="account" title="Account"
+        summary={me.data?.localNetwork ? "Local network, no sign-in" : `${me.data?.name ?? me.data?.username ?? "…"}${me.data?.owner ? " (owner)" : me.data?.admin ? " (admin)" : ""}`}
+      >
         {me.data?.localNetwork ? (
           <p className="text-sm text-slate-600 dark:text-slate-400">
             This device is on your local network, so it uses Stark as <strong>{me.data.username ?? "the owner"}</strong> without
-            signing in. Devices elsewhere still sign in. Change the networks with <code>STARK_LOCAL_NETWORKS</code>.
+            signing in. Devices elsewhere still sign in. Change the networks with <code>STARK_LOCAL_NETWORKS</code>. Once you allow
+            anyone else in Stark users, devices here pick a profile instead.
           </p>
         ) : (
           <div>
             <p className="text-sm text-slate-600 dark:text-slate-400">
-              Signed in as <strong>{me.data?.username ?? "…"}</strong> (owner).
+              Signed in as <strong>{me.data?.name ?? me.data?.username ?? "…"}</strong>
+              {me.data?.owner ? " (owner)" : me.data?.admin ? " (admin)" : ""}.
             </p>
-            <Button variant="secondary" onClick={signOut} className="mt-3">
-              Sign out
-            </Button>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <Button variant="secondary" onClick={signOut}>Switch user</Button>
+              <Button variant="secondary" onClick={signOut}>Sign out</Button>
+            </div>
           </div>
         )}
-        <form onSubmit={submit} className="space-y-4">
+        <PinForm />
+        {me.data?.owner && <form onSubmit={submit} className="space-y-4">
           <h3 className="text-sm font-semibold">Change password</h3>
           <Field label="Current password" type="password" value={current} onChange={(event) => setCurrent(event.target.value)} autoComplete="current-password" required />
           <Field label="New password" type="password" value={next} onChange={(event) => setNext(event.target.value)} autoComplete="new-password" minLength={12} required hint="At least 12 characters." />
@@ -204,7 +220,7 @@ export function SettingsPage() {
           <Button type="submit" disabled={change.isPending}>
             {change.isPending ? "Saving…" : "Change password"}
           </Button>
-        </form>
+        </form>}
       </Section>
       <Section id="system" title="System" summary={version.data ? `Stark ${version.data.version}${version.data.build ? ` build ${version.data.build}` : ""}` : "Version and servers"}>
         <dl className="space-y-1 text-sm">
