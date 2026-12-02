@@ -464,6 +464,7 @@ admin-only:
 | Metadata | Fix match, artwork, refresh and analyse |
 | Collections | Add to and remove from collections |
 | Monitoring | Each server's own log on the Logs page |
+| Everyone's history | Every play in History on the servers the person reaches, not only their own |
 
 Stark's own settings (servers, alerts, Apprise, webhooks and Stark users) always stay admin-only.
 Turning **Allowed** off signs that person out everywhere and deletes the tokens Stark kept for them.

@@ -270,8 +270,19 @@ func addHistoryRoutes(_ group: RouterGroup<StarkRequestContext>, _ services: Sta
         filter.who = query.get("who").flatMap(StatsFilter.Who.init(rawValue:)) ?? .everyone
         if let person = query.get("person").flatMap({ Int($0) }) { filter.scope = .person(person) }
         if let own = services.ownPerson(context) {
-            filter.scope = .person(own)
-            filter.who = .everyone
+            if let reach = await services.everyoneHistoryReach(context) {
+                // Everyone's history, on their servers; Me and Others are about them, not the owner.
+                filter.reach = reach
+                switch filter.who {
+                case .me: filter.scope = .person(own)
+                case .others: filter.excludePerson = own
+                case .everyone: break
+                }
+                filter.who = .everyone
+            } else {
+                filter.scope = .person(own)
+                filter.who = .everyone
+            }
         }
         let limit = query.get("limit").flatMap { Int($0) }.map { max(1, min(100, $0)) } ?? 50
         return try await queries.history(filter, before: query.get("before").map { String($0.prefix(60)) }, search: query.get("q"), limit: limit)
@@ -283,15 +294,25 @@ func addHistoryRoutes(_ group: RouterGroup<StarkRequestContext>, _ services: Sta
         let query = request.uri.queryParameters
         let server = try ServerManagement.validID(query.get("server"))
         let item = try ServerManagement.validID(query.get("item"), extra: "-_.:")
-        let own = services.ownPerson(context)
+        let reach = await services.everyoneHistoryReach(context)
+        let own = reach == nil ? services.ownPerson(context) : nil
+        if let reach, !reach.contains(server) { throw HTTPError(.notFound) }
         guard let id = try await queries.latestPlay(serverID: server, itemID: item, personID: own) else {
             throw HTTPError(.notFound, message: "Stark hasn't recorded a play of this yet.")
         }
-        return try await queries.detail(playID: id, personID: own)
+        var detail = try await queries.detail(playID: id, personID: own)
+        if let reach { detail.plays = detail.plays.filter { reach.contains($0.serverID) } }
+        return detail
     }
 
     group.get("history/{id}") { _, context -> HistoryDetail in
         guard let id = context.parameters.get("id").flatMap({ Int($0) }) else { throw HTTPError(.badRequest) }
+        if let reach = await services.everyoneHistoryReach(context) {
+            var detail = try await queries.detail(playID: id, personID: nil)
+            guard reach.contains(detail.play.serverID) else { throw HTTPError(.notFound) }
+            detail.plays = detail.plays.filter { reach.contains($0.serverID) }
+            return detail
+        }
         return try await queries.detail(playID: id, personID: services.ownPerson(context))
     }
 

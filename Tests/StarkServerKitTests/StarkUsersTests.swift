@@ -147,6 +147,20 @@ import Testing
                     #expect(response.status != .forbidden)
                 }
 
+                // Everyone's history: Gavin's History covers every play on his servers once it's open.
+                try await services.database.query(
+                    "INSERT INTO plays (server_id, server_kind, session_key, origin, status, account_id, user_name, title, media_type, started_at, updated_at) VALUES ('p', 'plex', 'k1', 'live', 'stopped', ?, 'ian', 'Heat', 'movie', 1, 1), ('s', 'silo', 'k2', 'live', 'stopped', NULL, 'x', 'Alien', 'movie', 2, 2)",
+                    [.integer(try #require(try await services.database.query("SELECT id FROM watch_accounts WHERE external_id = '1'").first?.column("id")?.integer))]
+                )
+                try await client.execute(uri: "/api/history", method: .get, headers: [.cookie: cookie]) { response in
+                    #expect(!String(buffer: response.body).contains("Heat"))
+                }
+                _ = try await services.users.setOpen(["everyone_history": true])
+                try await client.execute(uri: "/api/history", method: .get, headers: [.cookie: cookie]) { response in
+                    let text = String(buffer: response.body)
+                    #expect(text.contains("Heat") && !text.contains("Alien"))
+                }
+
                 // The owner sets a PIN (confirmed with the password) and picks with it.
                 let owner = try await client.execute(
                     uri: "/api/auth/login", method: .post, headers: RouterTests.json,

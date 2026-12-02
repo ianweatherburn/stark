@@ -252,6 +252,14 @@ extension StarkServices {
         func events(_ list: [EventRecord]) -> [EventRecord] { list.filter { $0.personID == person } }
     }
 
+    /// The servers whose plays a non-admin may see in History when an admin opened Everyone's
+    /// history; nil for admins (everything) and while it's admin-only (their own plays).
+    func everyoneHistoryReach(_ context: StarkRequestContext) async -> Set<String>? {
+        guard let principal = context.principal, !principal.admin, let person = principal.personID,
+              await users.allows(principal, .permission(.everyoneHistory)) else { return nil }
+        return await users.servers(personID: person)
+    }
+
     /// nil for admins, who see everything.
     func visibility(_ context: StarkRequestContext) async -> Visibility? {
         guard let person = ownPerson(context) else { return nil }

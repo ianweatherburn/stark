@@ -4,7 +4,7 @@
 export type ServerKind = "plex" | "silo" | "jellyfin";
 
 /** Admin-only function groups an admin can open to everyone. */
-export type Permission = "stream_control" | "user_management" | "server_management" | "metadata" | "collections" | "monitoring";
+export type Permission = "stream_control" | "user_management" | "server_management" | "metadata" | "collections" | "monitoring" | "everyone_history";
 
 export interface Me {
   signedIn: boolean;

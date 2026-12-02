@@ -32,6 +32,8 @@ struct StatsFilter: Sendable {
     /// The servers someone who isn't an admin reaches, for figures across everyone on them
     /// (Playback, Ratings); nil for every server.
     var reach: Set<String>?
+    /// Leaves one person out: "Others" for someone who isn't an admin.
+    var excludePerson: Int?
     var who: Who = .everyone
     var media: Media = .all
     /// The browser's offset from UTC in seconds, so days and hours are the viewer's own.
@@ -82,6 +84,10 @@ struct StatsFilter: Sendable {
             binds.append(.text(id))
         }
         if let reach { parts.append(Self.reachSQL("p.server_id", reach, &binds)) }
+        if let excludePerson {
+            parts.append("(p.account_id IS NULL OR p.account_id NOT IN (SELECT id FROM watch_accounts WHERE person_id = ?))")
+            binds.append(.integer(excludePerson))
+        }
         switch scope {
         case .none: break
         case .person(let id):
