@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { ArrowLeft, ChevronDown, Crosshair, CircleStop, Cpu, EllipsisVertical, Film, Gauge, Globe, History, ImagePlus, Info, Lock, LockOpen, MessageSquare, MonitorPlay, Music, Pause, Play, RefreshCw, ScanSearch, Tv, UserRound, Wifi, X } from "lucide-react";
@@ -15,19 +15,12 @@ import { HistoryDialog } from "./History";
 import type { CastMember } from "../lib/api";
 import { streamDetailsKey, useFlag } from "../lib/preferences";
 import { linkClass, personHref } from "./WatchStats";
+import { TitleRating, canRate } from "../components/StarRating";
+import { PersonAvatar } from "../components/PersonAvatar";
 
-/// Stream details open or closed by hand. One choice covers every card, so the cards stay the same
-/// shape. It lasts while Stark is open; the next visit starts from the Settings default again.
-let detailsChoice: boolean | undefined;
-const detailsListeners = new Set<() => void>();
-function subscribeDetails(listener: () => void) {
-  detailsListeners.add(listener);
-  return () => detailsListeners.delete(listener);
-}
-function setDetailsChoice(value: boolean) {
-  detailsChoice = value;
-  detailsListeners.forEach((listener) => listener());
-}
+/// Stream details opened or closed by hand, per card, so opening one card leaves the others as
+/// they were. It lasts while Stark is open; new cards start from the Settings default.
+const detailsChoices = new Map<string, boolean>();
 
 /// The person Stark knows the stream's user as, once it has seen them.
 function usePersonID(session: NowPlayingSession): number | undefined {
@@ -216,9 +209,13 @@ function SessionCard({ session: reportedSession, server, onOpen, onAction }: {
     : undefined;
   const decision = decisionStyle[session.decision];
   const [detailsDefault] = useFlag(streamDetailsKey, true);
-  const choice = useSyncExternalStore(subscribeDetails, () => detailsChoice);
+  const personID = usePersonID(reportedSession);
+  const [choice, setChoice] = useState<boolean | undefined>(() => detailsChoices.get(session.id));
   const showDetails = choice ?? detailsDefault;
-  const toggleDetails = () => setDetailsChoice(!showDetails);
+  const toggleDetails = () => {
+    detailsChoices.set(session.id, !showDetails);
+    setChoice(!showDetails);
+  };
   const location = session.player.local === true ? "On your network" : session.player.local === false ? "Remote" : undefined;
 
   return (
@@ -242,6 +239,11 @@ function SessionCard({ session: reportedSession, server, onOpen, onAction }: {
             <div className="min-w-0">
               <p className="truncate text-base font-semibold" title={session.title}>{session.title}</p>
               {session.subtitle && <p className="truncate text-sm text-slate-600 dark:text-slate-400">{session.subtitle}</p>}
+              {session.mediaID && (session.mediaType === "movie" || session.mediaType === "episode") && canRate(server.kind, session.mediaType) && (
+                <span className="mt-1 block" onKeyDown={(event) => event.stopPropagation()}>
+                  <TitleRating serverId={session.serverID} itemId={session.mediaID} size="size-5" compact />
+                </span>
+              )}
             </div>
             <span
               className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium ${
@@ -257,7 +259,10 @@ function SessionCard({ session: reportedSession, server, onOpen, onAction }: {
               <CardMenu session={session} server={server} onAction={onAction} />
             </span>
           </div>
-          <p className="mt-1 text-sm font-medium">{session.user}</p>
+          <p className="mt-1 flex items-center gap-1.5 text-sm font-medium">
+            <PersonAvatar personId={personID} name={session.user} size="size-5" text="text-[10px]" hasAvatar={personID !== undefined} />
+            <span className="min-w-0 truncate">{session.user}</span>
+          </p>
           <p className="flex items-start gap-1 text-sm text-slate-600 dark:text-slate-400">
             <MonitorPlay className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
             <span className="min-w-0">

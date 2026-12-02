@@ -287,8 +287,11 @@ Stark is built to stay out of your servers' way:
   (about 10,000 small rows per server). Viewing 12 hours, 24 hours or 7 days reads only that
   database, not the server.
 - **Update monitoring** (Settings, off by default) never asks your servers. Once a day it asks
-  plex.tv for its list of Plex releases and api.github.com to compare Silo's build with Silo's main
-  branch, so Stark needs outbound HTTPS to those two hosts for it to work.
+  plex.tv for its list of Plex releases, ghcr.io (GitHub's container registry, four small reads)
+  for the build number and commit of Silo's newest `latest` image, and api.github.com for how far
+  your build is behind it (at most two requests, well inside GitHub's limit of 60 an hour without
+  a sign-in). Stark needs outbound HTTPS to those hosts, and to pkg-containers.githubusercontent.com,
+  where ghcr.io keeps image details, for it to work.
 - **The "…" menu on a Now Playing card** asks a server only when you pick something. Refresh
   metadata and Analyse start that one job on the server. Edit artwork reads the title's list of
   posters or backgrounds once when opened (Silo: at most 200), and each preview once as it scrolls
@@ -326,8 +329,18 @@ Stark is built to stay out of your servers' way:
   one is switched on, Stark reads Silo every 30 seconds and Plex every 60 seconds, even with nobody
   looking. They are all off until you turn them on.
 - **Logs.** Silo: Stark asks for new lines only, every 5 seconds, and only while the Logs page is
-  open. Plex: lines arrive on the live connection; nothing is polled. Downloading Plex's log files
-  is a one-off request when you press the button.
+  open. Plex: while a Plex server's Logs page is open, Stark reconnects its one Plex websocket
+  asking for every notification, log lines included (`filters=`), and reconnects it without them
+  a minute after the page closes; nothing is polled. Downloading Plex's log files is a one-off request when you press the button.
+- **Ratings.** Setting a rating is one request to the server. Your own ratings set elsewhere are
+  read once a day: Plex lists each movie and TV library best rated first, 200 titles a page, and
+  Stark stops at the first unrated title, so only the rated part is read; Silo lists the profile's
+  ratings, and Stark looks up at most 100 titles a day it hasn't seen. Opening Media details
+  updates Stark's copy of your rating from the answer it already reads. Insights > Ratings reads
+  only Stark's database.
+- **Pictures** of people are read with the account names (every 6 hours: Silo asks for each
+  account's profiles), and each picture is downloaded at most once a week, the first time a page
+  shows it. Plex pictures come from plex.tv, not your server.
 - **Transcoding streams** need the file's own details from the library. Stark reads them once per
   stream, not on every check.
 - **Health checks** send one small identity request per connection address every 60 seconds.

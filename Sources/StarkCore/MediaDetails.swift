@@ -123,6 +123,11 @@ public struct MediaDetails: Codable, Sendable, Hashable {
     public var externalIDs: ExternalIDs?
     /// The title in Plex Web or Silo's web app, when Stark knows the address.
     public var openURL: String?
+    /// Your own rating of the title, 1 to 10 (five stars with halves), nil when unrated: the rating
+    /// of the Plex account or Silo profile Stark signs in with.
+    public var userRating: Int?
+    /// For an episode, its season and show, which can be rated too.
+    public var parents: [RatingParent]?
 
     public init(
         id: String, title: String, subtitle: String? = nil, mediaType: String? = nil, summary: String? = nil, tagline: String? = nil,
@@ -224,5 +229,28 @@ public enum MediaFormat {
         guard let index = path.lastIndex(where: { $0 == "/" || $0 == "\\" }) else { return (path, nil) }
         let folder = String(path[..<index])
         return (String(path[path.index(after: index)...]), folder.isEmpty ? nil : folder)
+    }
+}
+
+/// A season or show above an episode, which can be rated on its own.
+public struct RatingParent: Codable, Sendable, Hashable {
+    public var id: String
+    /// "season" or "show".
+    public var kind: String
+    /// "Season 2", or the show's name.
+    public var title: String
+    /// The show's name, for a season.
+    public var showTitle: String?
+    public var season: Int?
+    /// Your rating, when the server reported it with the title; otherwise Stark's copy is used.
+    public var userRating: Int?
+
+    public init(id: String, kind: String, title: String, showTitle: String? = nil, season: Int? = nil, userRating: Int? = nil) {
+        self.id = id
+        self.kind = kind
+        self.title = title
+        self.showTitle = showTitle
+        self.season = season
+        self.userRating = userRating
     }
 }

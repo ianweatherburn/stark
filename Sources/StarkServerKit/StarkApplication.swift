@@ -43,6 +43,7 @@ public enum StarkApplication {
                 UpdateService(checker: services.updates),
                 LibraryCountService(features: services.features),
                 MaintenanceService(center: services.maintenance),
+                RatingsService(center: services.ratings),
             ],
             logger: logger
         )
@@ -116,6 +117,10 @@ public enum StarkApplication {
             try? await Task.sleep(for: .milliseconds(500))
             await activity.pollNow(serverID: serverID)
         }
+        let ratings = RatingsCenter(database: database, servers: servers, statusBoard: board, watch: watchHistory, alerts: alerts, logger: logger)
+        await plexWebhooks.onRating { serverID, payload in
+            await ratings.plexWebhook(serverID: serverID, payload: payload)
+        }
         let resources = ResourceMonitor(statusBoard: board, servers: servers, alerts: alerts, database: database, logger: logger)
         let logs = LogCenter(statusBoard: board, servers: servers, logger: logger)
         let maintenance = MaintenanceCenter(servers: servers, board: board, alerts: alerts, logger: logger)
@@ -152,6 +157,8 @@ public enum StarkApplication {
             updates: UpdateChecker(database: database, transport: transport, servers: servers, statusBoard: board, alerts: alerts, logger: logger),
             features: FeatureService(database: database, servers: servers, board: board, logger: logger),
             maintenance: maintenance,
+            ratings: ratings,
+            avatars: AvatarStore(database: database, servers: servers, statusBoard: board, logger: logger),
             webhookLimiter: AttemptLimiter(maxFailures: 10),
             logger: logger
         )

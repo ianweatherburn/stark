@@ -57,6 +57,9 @@ struct PlexLibraryItem: Decodable {
     var year: Lenient<Int>?
     var contentRating: String?
     var studio: String?
+    /// The token owner's rating, 0 to 10.
+    var userRating: Lenient<Double>?
+    var lastRatedAt: Lenient<Int>?
     struct GuidTag: Decodable { var id: String? }
     var guid: String?
     var Guid: [GuidTag]?
@@ -106,7 +109,9 @@ extension PlexMediaServerClient {
         let item = try await libraryItem(ratingKey: ratingKey)
         var roles = item.Role ?? []
         var ids = Self.externalIDs(item)
+        var showRating: Int?
         if item.type == "episode", let show = item.grandparentRatingKey, let showItem = try? await libraryItem(ratingKey: show) {
+            showRating = PlexRatings.stars(showItem.userRating?.value)
             let showRoles = showItem.Role ?? []
             let known = Set(showRoles.compactMap { $0.id?.value })
             roles = showRoles + roles.filter { $0.id?.value.map { !known.contains($0) } ?? true }
@@ -114,7 +119,33 @@ extension PlexMediaServerClient {
         }
         var details = Self.details(from: item, roles: roles, posterPath: posterPath)
         details.externalIDs = ids.isEmpty ? nil : ids
+        details.parents = Self.ratingParents(item)
+        if let index = details.parents?.firstIndex(where: { $0.kind == "show" }) {
+            details.parents?[index].userRating = showRating
+        }
         return details
+    }
+
+    /// An episode's season and show, from what the episode itself says. Nothing else is asked.
+    static func ratingParents(_ item: PlexLibraryItem) -> [RatingParent]? {
+        guard item.type == "episode" else { return nil }
+        var parents: [RatingParent] = []
+        let show = item.grandparentTitle
+        if let season = item.parentRatingKey, isRatingKey(season) {
+            let number = item.parentIndex?.value
+            parents.append(RatingParent(id: season, kind: "season", title: item.parentTitle ?? number.map { "Season \($0)" } ?? "Season",
+                                        showTitle: show, season: number))
+        }
+        if let key = item.grandparentRatingKey, isRatingKey(key) {
+            parents.append(RatingParent(id: key, kind: "show", title: show ?? "Show"))
+        }
+        return parents.isEmpty ? nil : parents
+    }
+
+    /// The season and show above an episode, for rating them. One read of the episode.
+    public func ratingParents(ratingKey: String) async throws -> [RatingParent] {
+        guard Self.isRatingKey(ratingKey) else { throw ServerClientError.notFound }
+        return Self.ratingParents(try await libraryItem(ratingKey: ratingKey)) ?? []
     }
 
     /// The movies and shows in this server's libraries that an actor appears in.
@@ -223,7 +254,7 @@ extension PlexMediaServerClient {
                 audio: audio, subtitles: subtitles
             )
         }
-        return MediaDetails(
+        var details = MediaDetails(
             id: item.ratingKey ?? "",
             title: (isEpisode ? item.grandparentTitle : nil) ?? item.title ?? "Untitled",
             subtitle: subtitle?.isEmpty == true ? nil : subtitle,
@@ -246,6 +277,8 @@ extension PlexMediaServerClient {
             },
             files: files
         )
+        details.userRating = PlexRatings.stars(item.userRating?.value)
+        return details
     }
 
     static func dynamicRange(colorTrc: String?, dolbyVision: Bool?) -> String? {

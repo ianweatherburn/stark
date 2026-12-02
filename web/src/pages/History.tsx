@@ -9,6 +9,7 @@ import { Button, Card, ErrorText, PageTitle } from "../components/Form";
 import { MediaDetailsView, PersonView } from "../components/MediaPanels";
 import { KindMark } from "../components/ServerBits";
 import { MenuButton, MenuChoice, MenuHeading, Sheet, iconButton } from "../components/Sheet";
+import { EpisodeRatings, TitleRating, canRate } from "../components/StarRating";
 import { DecisionBadge, Poster, duration, linkClass, personHref } from "./WatchStats";
 
 // History: every play Stark has recorded, newest first. Reads Stark's own history, never a server.
@@ -237,6 +238,8 @@ export function HistoryDialog({ play, servers, onClose }: { play: StatsPlay; ser
             <div className="min-w-0 space-y-1">
               <p className="text-lg font-semibold leading-tight">{play.title}</p>
               {play.subtitle && <p className="text-sm">{play.subtitle}</p>}
+              {itemID && server && detail.data?.mediaType === "movie" && <TitleRating serverId={server.id} itemId={itemID} size="size-5" />}
+              {itemID && server && detail.data?.mediaType === "episode" && <HistoryEpisodeRatings serverId={server.id} serverKind={server.kind} itemId={itemID} online={server.health !== "offline"} />}
               {detail.data && (
                 <p className="text-sm text-slate-500">
                   {detail.data.plays.length === 1 ? "Played once" : `Played ${detail.data.plays.length} times`}
@@ -260,6 +263,20 @@ export function HistoryDialog({ play, servers, onClose }: { play: StatsPlay; ser
       {view.kind === "person" && server && <PersonView serverId={server.id} member={view.member} onItem={(id) => push({ kind: "media", itemId: id })} />}
     </Sheet>
   );
+}
+
+/// An episode's stars, with its season's and show's once Stark knows them (asked of the server
+/// once per episode, then remembered).
+function HistoryEpisodeRatings({ serverId, serverKind, itemId, online }: { serverId: string; serverKind: string; itemId: string; online: boolean }) {
+  const parents = useQuery({
+    queryKey: ["rating-parents", serverId, itemId],
+    queryFn: () => api.ratingParents(serverId, itemId).then((r) => r.parents),
+    enabled: online,
+    staleTime: Infinity,
+    retry: false,
+  });
+  if (!parents.data?.length) return canRate(serverKind, "episode") ? <TitleRating serverId={serverId} itemId={itemId} size="size-5" /> : null;
+  return <EpisodeRatings serverId={serverId} serverKind={serverKind} itemId={itemId} parents={parents.data} />;
 }
 
 const locationLabel = { lan: "On your network", wan: "Outside your network" } as const;

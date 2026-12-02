@@ -19,8 +19,10 @@ struct ServerUpdate: Codable, Sendable, Equatable {
     var latest: String?
     /// nil when Stark couldn't tell.
     var upToDate: Bool?
-    /// Silo: commits on Silo's main branch since this build.
+    /// Silo: commits between this build and the newest published image.
     var behindBy: Int?
+    /// Silo: commits on main that no published image has yet.
+    var pendingCommits: Int?
     var releasedAt: Date?
     var checkedAt: Date
     var problem: String?
@@ -46,8 +48,9 @@ struct UpdateReport: ResponseCodable {
 ///
 /// - Plex: plex.tv's list of releases for Linux (public, or beta with the owner's Plex Pass
 ///   token). This asks plex.tv, not your Plex server.
-/// - Silo: Silo publishes no releases or tags, so Stark compares the server's build revision with
-///   the newest commit on github.com/Silo-Server/silo-server's main branch.
+/// - Silo: Silo publishes a Docker image (latest, build-N) from main only after its tests pass.
+///   Stark reads the newest successful image build from github.com/Silo-Server/silo-server's
+///   Actions and compares its build number and commit with the server's.
 actor UpdateChecker {
     static let settingsKey = "updates.settings"
     static let statusKey = "updates.status"
@@ -60,6 +63,7 @@ actor UpdateChecker {
     let alerts: AlertCenter
     let logger: Logger
     private var checking = false
+    private var checkedSinceStart = false
 
     init(database: Database, transport: any HTTPTransport, servers: ServerManager, statusBoard: StatusBoard, alerts: AlertCenter, logger: Logger) {
         self.database = database
@@ -87,16 +91,27 @@ actor UpdateChecker {
         )
     }
 
-    /// Background pass: checks when monitoring is on and the last check is a day old.
+    /// Background pass: checks when monitoring is on and the last check is a day old, or at once
+    /// when a server now reports a different version than the one last checked (you updated it),
+    /// and once after Stark itself starts.
     func tick(now: Date = Date()) async {
         guard await settings().enabled else { return }
-        let last = await report().lastCheck
-        if last == nil || now.timeIntervalSince(last!) >= Self.interval { await checkAll(now: now) }
+        let report = await report()
+        let current = Dictionary(await statusBoard.snapshot.compactMap { status in status.version.map { (status.id, $0) } }, uniquingKeysWith: { a, _ in a })
+        let changed = report.servers.contains { update in current[update.serverID].map { $0 != update.current } ?? false }
+        let due = report.lastCheck.map { now.timeIntervalSince($0) >= Self.interval } ?? true
+        let snapshot = await statusBoard.snapshot.filter { $0.kind == .plex || $0.kind == .silo }
+        let allKnown = !snapshot.isEmpty && snapshot.allSatisfy { $0.version != nil }
+        if due || changed || (!checkedSinceStart && allKnown) {
+            checkedSinceStart = true
+            await checkAll(now: now)
+        }
     }
 
     /// Checks every server now, and raises an alert for each newly found update.
     func checkAll(now: Date = Date()) async {
         guard !checking else { return }
+        checkedSinceStart = true
         checking = true
         defer { checking = false }
         let settings = await settings()
@@ -115,7 +130,7 @@ actor UpdateChecker {
                     kind: .serverUpdate, serverID: status.id, serverName: status.name,
                     title: "\(status.name): update available",
                     body: status.kind == .silo
-                        ? "Silo's main branch is \(result.behindBy.map { "\($0) \($0 == 1 ? "commit" : "commits")" } ?? "ahead") ahead of this build (\(result.current ?? "unknown"))."
+                        ? "Silo \(result.latest ?? "has a newer image") is out, \(result.behindBy.map { "\($0) \($0 == 1 ? "commit" : "commits")" } ?? "newer") ahead of this server's \(result.current ?? "build")."
                         : "Plex Media Server \(result.latest ?? "") is out. This server runs \(result.current ?? "an older version").",
                     severity: .info
                 ))
@@ -204,23 +219,133 @@ actor UpdateChecker {
             update.problem = "Silo didn't report which revision it was built from."
             return update
         }
-        let url = URL(string: "https://api.github.com/repos/Silo-Server/silo-server/compare/\(revision)...main")!
+        let build = status.version.flatMap(Self.buildNumber)
         do {
-            let response = try await transport.send(HTTPRequestData(
-                url: url, headers: [("Accept", "application/vnd.github+json"), ("User-Agent", "Stark")], timeout: .seconds(20)
-            ))
-            guard response.status == 200 else { throw ServerClientError.httpStatus(response.status) }
-            let compare = try Self.siloCompare(response.body)
-            update.behindBy = compare.aheadBy
-            update.upToDate = compare.aheadBy == 0
-            update.latest = compare.latest.map { String($0.prefix(8)) }
-            update.releasedAt = compare.latestDate
-            update.notes = compare.changes.isEmpty ? nil : [UpdateNotes(title: "Changes", items: compare.changes)]
-            update.notesURL = "https://github.com/Silo-Server/silo-server/compare/\(revision)...main"
+            // Silo publishes an image (latest, build-N) only after its tests pass, so main is often
+            // ahead of anything you can pull. Compare with the newest published image instead.
+            let image = try await newestSiloImage()
+            update.latest = "build \(image.build)"
+            update.releasedAt = image.date
+            let sameCommit = image.sha.lowercased().hasPrefix(revision.lowercased())
+            if sameCommit || (build.map { $0 >= image.build } ?? false) {
+                update.upToDate = true
+                update.behindBy = 0
+            } else {
+                let compare = try Self.siloCompare(try await github("compare/\(revision)...\(image.sha)"))
+                update.upToDate = compare.aheadBy == 0
+                update.behindBy = compare.aheadBy
+                if compare.aheadBy > 0 {
+                    update.notes = compare.changes.isEmpty ? nil : [UpdateNotes(title: "Changes", items: compare.changes)]
+                    update.notesURL = "https://github.com/Silo-Server/silo-server/compare/\(revision)...\(image.sha)"
+                }
+            }
+            // Commits on main that no published image has yet. Informational only.
+            if let pending = try? Self.siloCompare(try await github("compare/\(image.sha)...main")) {
+                update.pendingCommits = pending.aheadBy
+            }
         } catch {
-            update.problem = "Stark couldn't compare this build with Silo's GitHub repository (\(Self.short(error)))."
+            update.problem = "Stark couldn't compare this build with Silo's published images (\(Self.short(error)))."
         }
         return update
+    }
+
+    /// The newest Silo image you can pull: `latest` on GitHub's container registry, read from the
+    /// labels Silo's build gives it (its build-N version and the commit it was built from). Four
+    /// small requests, once a day; the registry lets anyone read a public image.
+    func newestSiloImage() async throws -> (build: Int, sha: String, date: Date?) {
+        let registry = "https://ghcr.io/v2/silo-server/silo-server"
+        let token = try Self.registryToken(try await fetch("https://ghcr.io/token?scope=repository:silo-server/silo-server:pull", headers: []))
+        let auth = ("Authorization", "Bearer \(token)")
+        let accept = ("Accept", [
+            "application/vnd.oci.image.index.v1+json", "application/vnd.docker.distribution.manifest.list.v2+json",
+            "application/vnd.oci.image.manifest.v1+json", "application/vnd.docker.distribution.manifest.v2+json",
+        ].joined(separator: ", "))
+        var manifest = try await fetch("\(registry)/manifests/latest", headers: [auth, accept])
+        if let platform = try Self.platformManifest(manifest) {
+            manifest = try await fetch("\(registry)/manifests/\(platform)", headers: [auth, accept])
+        }
+        let config = try Self.configDigest(manifest)
+        // The registry answers with a redirect to its storage; the token isn't passed on there.
+        return try Self.siloImageLabels(try await fetch("\(registry)/blobs/\(config)", headers: [auth]))
+    }
+
+    private func github(_ path: String) async throws -> Data {
+        try await fetch("https://api.github.com/repos/Silo-Server/silo-server/\(path)", headers: [("Accept", "application/vnd.github+json")])
+    }
+
+    private func fetch(_ address: String, headers: [(String, String)]) async throws -> Data {
+        guard let url = URL(string: address) else { throw ServerClientError.invalidResponse("bad address") }
+        let response = try await transport.send(HTTPRequestData(
+            url: url, headers: headers.map { (name: $0.0, value: $0.1) } + [("User-Agent", "Stark")], timeout: .seconds(20)
+        ))
+        guard response.status == 200 else { throw ServerClientError.httpStatus(response.status) }
+        return response.body
+    }
+
+    static func registryToken(_ data: Data) throws -> String {
+        struct Token: Decodable { var token: String }
+        return try JSONDecoder().decode(Token.self, from: data).token
+    }
+
+    /// For a multi-platform image, the digest of its linux/amd64 image (else the first real one).
+    static func platformManifest(_ data: Data) throws -> String? {
+        struct Index: Decodable {
+            struct Entry: Decodable {
+                struct Platform: Decodable { var os: String?; var architecture: String? }
+                var digest: String
+                var platform: Platform?
+            }
+            var manifests: [Entry]?
+        }
+        guard let entries = try JSONDecoder().decode(Index.self, from: data).manifests else { return nil }
+        let real = entries.filter { $0.platform?.os == "linux" }
+        guard let chosen = real.first(where: { $0.platform?.architecture == "amd64" }) ?? real.first else {
+            throw ServerClientError.invalidResponse("no Linux image")
+        }
+        guard chosen.digest.hasPrefix("sha256:"), chosen.digest.allSatisfy({ $0.isLetter || $0.isNumber || $0 == ":" }) else {
+            throw ServerClientError.invalidResponse("odd digest")
+        }
+        return chosen.digest
+    }
+
+    static func configDigest(_ data: Data) throws -> String {
+        struct Manifest: Decodable {
+            struct Config: Decodable { var digest: String }
+            var config: Config
+        }
+        let digest = try JSONDecoder().decode(Manifest.self, from: data).config.digest
+        guard digest.hasPrefix("sha256:"), digest.allSatisfy({ $0.isLetter || $0.isNumber || $0 == ":" }) else {
+            throw ServerClientError.invalidResponse("odd digest")
+        }
+        return digest
+    }
+
+    /// The build number (`org.opencontainers.image.version`, "build-N") and commit
+    /// (`org.opencontainers.image.revision`) Silo's build labels its image with.
+    static func siloImageLabels(_ data: Data) throws -> (build: Int, sha: String, date: Date?) {
+        struct Blob: Decodable {
+            struct Config: Decodable { var Labels: [String: String]? }
+            var config: Config?
+            var created: String?
+        }
+        let blob = try JSONDecoder().decode(Blob.self, from: data)
+        let labels = blob.config?.Labels ?? [:]
+        guard let build = labels["org.opencontainers.image.version"].flatMap(buildNumber),
+              let sha = labels["org.opencontainers.image.revision"], sha.count >= 7, sha.allSatisfy(\.isHexDigit) else {
+            throw ServerClientError.invalidResponse("the newest Silo image has no build number")
+        }
+        let created = labels["org.opencontainers.image.created"] ?? blob.created
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime]
+        let plain = created.flatMap { formatter.date(from: $0) }
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return (build, sha, plain ?? created.flatMap { formatter.date(from: $0) })
+    }
+
+    /// The build number in Silo's build text, such as "build 3105 (0a631fb9)".
+    static func buildNumber(_ version: String) -> Int? {
+        guard let range = version.range(of: "build[ -]?[0-9]+", options: [.regularExpression, .caseInsensitive]) else { return nil }
+        return Int(version[range].filter(\.isNumber))
     }
 
     /// The hex revision in Silo's build text, such as "build 3105 (0a631fb9)".

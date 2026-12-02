@@ -8,6 +8,7 @@ import { ErrorText } from "../components/Form";
 import { Sheet, iconButton } from "../components/Sheet";
 import { MediaDialog, libraryHref } from "./Library";
 import { Poster } from "./WatchStats";
+import { TitleRating, canRate } from "../components/StarRating";
 
 // Insights > Library > a library: its titles (A to Z, with filters), its collections, and a
 // chart of its resolutions. Titles open shows, seasons and episodes, then Media details. Each
@@ -23,7 +24,8 @@ function useLibraryParams() {
   const card = libraries.data?.libraries.find((l) => l.id === library);
   const servers = useServers();
   const serverName = servers.data?.servers.find((s) => s.id === server)?.name;
-  return { server, library, kind, card, libraries, serverName };
+  const serverKind = servers.data?.servers.find((s) => s.id === server)?.kind;
+  return { server, library, kind, card, libraries, serverName, serverKind };
 }
 
 /// Back to where the person came from, or to Insights > Library when opened directly.
@@ -190,19 +192,19 @@ function ItemList({ pages, letters, libraryKind, onOpen, fetchNext, hasNext, loa
   );
 }
 
-function childrenHref(server: string, library: string, libraryKind: LibraryKind, item: BrowseItem) {
-  const query = `kind=${libraryKind}&of=${item.kind}&title=${encodeURIComponent(item.title)}`;
+function childrenHref(server: string, library: string, libraryKind: LibraryKind, item: BrowseItem, show?: string) {
+  const query = `kind=${libraryKind}&of=${item.kind}&title=${encodeURIComponent(item.title)}${item.kind === "season" && show ? `&show=${encodeURIComponent(show)}` : ""}${item.kind === "season" && item.index !== undefined ? `&season=${item.index}` : ""}`;
   return `/insights/library/${encodeURIComponent(server)}/${encodeURIComponent(library)}/children/${encodeURIComponent(item.id)}?${query}`;
 }
 
 /// Opens a title: shows, seasons and collections list what's in them; movies and episodes
 /// show Media details over the page.
-function useOpener(server: string, library: string, libraryKind: LibraryKind) {
+function useOpener(server: string, library: string, libraryKind: LibraryKind, show?: string) {
   const navigate = useNavigate();
   const [details, setDetails] = useState<string | null>(null);
   const open = (item: BrowseItem) => {
     if (item.kind === "movie" || item.kind === "episode") setDetails(item.id);
-    else navigate(childrenHref(server, library, libraryKind, item));
+    else navigate(childrenHref(server, library, libraryKind, item, show));
   };
   const dialog = details ? <MediaDialog serverId={server} itemId={details} onClose={() => setDetails(null)} /> : null;
   return { open, dialog };
@@ -406,7 +408,7 @@ export function LibraryCollectionsPage() {
 
 /// What's in a collection, a show's seasons, or a season's episodes.
 export function LibraryChildrenPage() {
-  const { server, library, kind, serverName } = useLibraryParams();
+  const { server, library, kind, serverName, serverKind } = useLibraryParams();
   const { id = "" } = useParams();
   const [params] = useSearchParams();
   const of = (["collection", "show", "season"].includes(params.get("of") ?? "") ? params.get("of") : "collection") as "collection" | "show" | "season";
@@ -418,12 +420,25 @@ export function LibraryChildrenPage() {
     getNextPageParam: (last) => last.next,
     staleTime: 5 * 60_000,
   });
-  const { open, dialog } = useOpener(server, library, kind);
+  const { open, dialog } = useOpener(server, library, kind, of === "show" ? title : undefined);
   const items = query.data?.pages.flatMap((page) => page.items) ?? [];
+  const show = params.get("show") ?? undefined;
+  const seasonNumber = params.get("season") ? Number(params.get("season")) : undefined;
   const what = of === "show" ? ["season", "seasons"] : of === "season" ? ["episode", "episodes"] : kind === "show" ? ["show", "shows"] : kind === "movie" ? ["movie", "movies"] : ["title", "titles"];
   return (
     <div className="space-y-3">
-      <Header title={title || "Library"} subtitle={[serverName, query.hasNextPage ? undefined : query.data ? plural(items.length, what[0], what[1]) : undefined].filter(Boolean).join(" · ")} />
+      <Header title={title || "Library"} subtitle={[of === "season" ? show : undefined, serverName, query.hasNextPage ? undefined : query.data ? plural(items.length, what[0], what[1]) : undefined].filter(Boolean).join(" · ")} />
+      {(of === "show" || of === "season") && canRate(serverKind, of) && (
+        <div className="flex flex-wrap items-center gap-x-3">
+          <span className="text-sm font-medium text-slate-600 dark:text-slate-400">{of === "show" ? "Your rating of the show" : "Your rating of this season"}</span>
+          <TitleRating
+            serverId={server}
+            itemId={id}
+            context={of === "show" ? { kind: "show", title } : { kind: "season", title, showTitle: show, season: Number.isFinite(seasonNumber) ? seasonNumber : undefined }}
+            label={of === "show" ? `Your rating of ${title}` : `Your rating of ${[show, title].filter(Boolean).join(", ")}`}
+          />
+        </div>
+      )}
       <ErrorText error={query.error} />
       {query.isPending && <p className="text-sm text-slate-500">Reading {serverName ?? "the server"}…</p>}
       {query.data && items.length === 0 && <p className="text-sm text-slate-500">Nothing here.</p>}

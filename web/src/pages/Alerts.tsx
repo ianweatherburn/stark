@@ -41,6 +41,7 @@ const sourceInfo: Record<AlertSource, { title: string; help: string }> = {
   health: { title: "Servers", help: "Plex and Silo. From Stark's own check of each server every minute." },
   resources: { title: "Server resources", help: "Plex (Plex Pass) and Silo. While one of these is on, Stark reads the server's CPU, memory and disks every 30 seconds on Silo and every minute on Plex, even with nobody looking." },
   plexWebhook: { title: "Plex webhooks", help: "Plex only. Needs Plex Pass and the webhook set up below." },
+  ratings: { title: "Ratings", help: "Plex and Silo. Sent when you rate a movie or episode in Stark. Other people's Plex ratings come from Plex webhooks below." },
   maintenance: {
     title: "Scans and tasks",
     help: "Plex and Silo. Plex reports these on the live connection Stark already has open. For Silo, Stark reads its task list once a minute while one of these is on.",
@@ -93,7 +94,7 @@ function AlertChoices() {
         {!appriseConfigured && " Apprise isn't set up, so only Events is available."}
       </p>
       <ErrorText error={settings.error ?? update.error} />
-      {(["streams", "health", "resources", "maintenance", "plexWebhook"] as AlertSource[]).map((source) => {
+      {(["streams", "health", "resources", "maintenance", "ratings", "plexWebhook"] as AlertSource[]).map((source) => {
         const group = alerts.filter((alert) => alert.source === source);
         if (group.length === 0) return null;
         const on = group.filter((alert) => alert.apprise || alert.events).length;

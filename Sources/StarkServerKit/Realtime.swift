@@ -27,9 +27,9 @@ struct LogReport: ResponseCodable {
 /// - Silo: Stark asks for lines newer than the last one it has, at most every 5 seconds, and
 ///   only while someone has the Logs page open. (Silo's own live log socket accepts only a
 ///   signed-in Silo admin, not an API key.)
-/// - Plex: lines arrive on Plex's websocket, which Stark keeps open all the time (see
-///   `RealtimeHub`). Plex sends lines from the moment Stark connects; for older lines, download
-///   Plex's log files.
+/// - Plex: lines arrive on a second Plex websocket that asks only for the log (`filters=log`),
+///   open only while someone has the Logs page open (see `RealtimeHub`). Plex sends lines from
+///   the moment Stark connects; for older lines, download Plex's log files.
 actor LogCenter {
     let statusBoard: StatusBoard
     let servers: ServerManager
@@ -74,7 +74,7 @@ actor LogCenter {
             reset = false
         }
         let note: String? = status.kind == .plex
-            ? "Plex sends its log as it happens, from when Stark connected. For older lines, download Plex's log files."
+            ? "Plex sends its log as it happens, from when you opened this page. For older lines, download Plex's log files."
             : nil
         var problem = problems[serverID]
         if status.kind == .plex, !plexLive.contains(serverID) {
@@ -93,6 +93,12 @@ actor LogCenter {
 
     func setPlexLive(_ serverID: String, _ live: Bool) {
         if live { plexLive.insert(serverID) } else { plexLive.remove(serverID) }
+        if live { problems[serverID] = nil }
+    }
+
+    /// Why Plex's live log isn't connected, shown on the Logs page.
+    func setPlexProblem(_ serverID: String, _ problem: String?) {
+        problems[serverID] = problem
     }
 
     /// Adds lines, dropping ones already kept, and trims to the newest `keep`.
@@ -150,8 +156,8 @@ actor LogCenter {
 ///
 /// Watch statistics record every play, so each connection stays open all the time; an open
 /// socket costs the server nothing while nothing changes. (With `alwaysOn` off, a connection is
-/// open only while a browser has Stark open, a stream alert is on, or (Plex) the Logs page is
-/// open.) If a server refuses or drops the connection, Stark tries again after a growing pause
+/// open only while a browser has Stark open or a stream alert is on.) Plex's log has a connection
+/// of its own, open only while that server's Logs page is open. If a server refuses or drops the connection, Stark tries again after a growing pause
 /// and keeps checking by polling meanwhile.
 actor RealtimeHub {
     let statusBoard: StatusBoard
@@ -166,6 +172,9 @@ actor RealtimeHub {
     static let refusedPause: TimeInterval = 30 * 60
 
     private var tasks: [String: Task<Void, Never>] = [:]
+    /// Plex servers whose connection also asks for log lines, while their Logs page is open.
+    private var withLog: [String: Bool] = [:]
+    private var lastLogWanted: [String: Date] = [:]
     private var lastWanted: [String: Date] = [:]
     private var pausedUntil: [String: Date] = [:]
     /// Each Plex player's last reported state, to tell a real change from a position update.
@@ -211,7 +220,7 @@ actor RealtimeHub {
             usable.insert(status.id)
             // Watch statistics record every play, so the connection stays open all the time: an
             // open socket costs the server nothing while nothing changes.
-            let wanted = alwaysOn || activityWanted || (status.kind == .plex && logViewers.contains(status.id))
+            let wanted = alwaysOn || activityWanted
             if wanted { lastWanted[status.id] = now }
             let recentlyWanted = lastWanted[status.id].map { now.timeIntervalSince($0) < Self.lingerAfterUse } ?? false
             if recentlyWanted, tasks[status.id] == nil, (pausedUntil[status.id] ?? .distantPast) <= now {
@@ -226,6 +235,23 @@ actor RealtimeHub {
             task.cancel()
             tasks[id] = nil
         }
+        // Plex sends its log only to a connection that asks for it. A second connection from Stark
+        // went unanswered on a real server, so while someone reads a Plex log Stark's one connection
+        // is opened again asking for log lines too, and again without them a minute after they leave.
+        for status in statuses where status.kind == .plex && usable.contains(status.id) {
+            if logViewers.contains(status.id) { lastLogWanted[status.id] = now }
+            let wanted = lastLogWanted[status.id].map { now.timeIntervalSince($0) < Self.lingerAfterUse } ?? false
+            if wanted != (withLog[status.id] ?? false) {
+                withLog[status.id] = wanted
+                if let task = tasks[status.id] {
+                    task.cancel()
+                    tasks[status.id] = nil
+                    let id = status.id
+                    tasks[id] = Task { await self.run(serverID: id) }
+                }
+                if !wanted { await logs.setPlexLive(status.id, false) }
+            }
+        }
     }
 
     /// Connects, and reconnects after a growing pause, until cancelled.
@@ -235,7 +261,6 @@ actor RealtimeHub {
             let started = Date()
             let outcome = await connectOnce(serverID: serverID)
             await activity.setLive(serverID, false)
-            await logs.setPlexLive(serverID, false)
             await maintenance.setPlexLive(serverID, false)
             if Task.isCancelled { break }
             switch outcome {
@@ -294,8 +319,11 @@ actor RealtimeHub {
         let configuration = WebSocketClientConfiguration(
             maxFrameSize: 1 << 20, additionalHeaders: Self.fields(plex.notificationHeaders), autoPing: .enabled(timePeriod: .seconds(30))
         )
-        let close = try await WebSocketClient.connect(url: plex.notificationsURL.absoluteString, configuration: configuration, logger: logger) { inbound, _, _ in
+        let wantsLog = withLog[id] ?? false
+        let url = wantsLog ? plex.allNotificationsURL : plex.notificationsURL
+        let close = try await WebSocketClient.connect(url: url.absoluteString, configuration: configuration, logger: logger) { inbound, _, _ in
             await self.connected(id, kind: .plex)
+            if wantsLog { await self.logs.setPlexLive(id, true) }
             for try await message in inbound.messages(maxSize: 1 << 20) {
                 guard case .text(let text) = message else { continue }
                 await self.handlePlex(id, text)
@@ -338,7 +366,6 @@ actor RealtimeHub {
         plexStates[serverID] = nil
         await activity.setLive(serverID, true)
         if kind == .plex {
-            await logs.setPlexLive(serverID, true)
             // Start from what Plex is doing now; changes then arrive on the connection.
             if let status = await statusBoard.statuses[serverID], let connection = status.activeConnection,
                case .plex(let plex)? = try? await servers.client(serverID: serverID, connection: connection) {

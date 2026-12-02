@@ -19,6 +19,7 @@ import { setServerChoice, useServerChoice, useServers } from "../lib/hooks";
 import { useFlag } from "../lib/preferences";
 import { ErrorText } from "../components/Form";
 import { KindMark } from "../components/ServerBits";
+import { RatingsBody } from "./RatingsSection";
 import { BarChart, BucketChart, ChartCard, Heatmap, RankedBars, StackedBarChart, StackedRows } from "../components/StatsCharts";
 
 // Insights > Stats: every watch statistic, worked out from Stark's own history, in five
@@ -350,6 +351,7 @@ const sections = [
   { id: "titles", label: "Titles" },
   { id: "people", label: "People" },
   { id: "playback", label: "Playback" },
+  { id: "ratings", label: "Ratings" },
 ] as const;
 type SectionID = (typeof sections)[number]["id"];
 
@@ -377,7 +379,7 @@ function StatsSection({ id, title, summary, children }: { id: SectionID; title: 
   );
 }
 
-/// Insights > Stats: filters, a jump bar, and the five sections.
+/// Insights > Stats: filters, a jump bar, and the six sections.
 export function StatsView() {
   const filters = useStatsFilters();
   const { period, server, media, who, measure, set, setPeriod } = filters;
@@ -445,6 +447,9 @@ export function StatsView() {
           <TitlesSection data={data} filters={filters} libraries={libraries.data?.libraries} servers={byID} />
           <PeopleSection data={data} filters={filters} />
           <PlaybackSection data={data} filters={filters} />
+          <StatsSection id="ratings" title="Ratings" summary="How titles are rated">
+            <RatingsBody period={period} server={server} who={who} media={media} />
+          </StatsSection>
           <p className="text-xs text-slate-500">
             Stark records every play as it happens, imports each server's own history, and keeps it all. Opening Stats doesn't ask Plex or Silo for anything.
           </p>

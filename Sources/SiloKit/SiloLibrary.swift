@@ -3,6 +3,8 @@ import StarkCore
 
 /// `GET /api/v2/catalog/items/{content id}`: the fields of `CatalogItemDetail` that Media Details shows.
 struct SiloItemDetail: Decodable {
+    /// The acting profile's rating, 1 to 10.
+    var user_rating: Int?
     struct Cast: Decodable {
         var person_id: String?
         var name: String?
@@ -25,7 +27,8 @@ struct SiloItemDetail: Decodable {
             var bit_depth: Int?
             var pixel_format: String?
             var video_range_type: String?
-            var dolby_vision: Bool?
+            /// Silo sends a string (such as a Dolby Vision profile); older builds sent true or false.
+            var dolby_vision: SiloFlag?
         }
         struct Audio: Decodable {
             var codec: String?
@@ -106,13 +109,30 @@ extension SiloClient {
     public func mediaDetails(contentID: String, posterPath: (String) -> String?) async throws -> MediaDetails {
         var item = try await catalogItem(contentID)
         var ids = MediaDetails.ExternalIDs(imdb: item.imdb_id, tmdb: item.tmdb_id, tvdb: item.tvdb_id, show: item.type == "series")
+        var showItem: SiloItemDetail?
         if item.type == "episode", let series = item.series_id, let show = try? await catalogItem(series) {
+            showItem = show
             if item.cast?.isEmpty ?? true { item.cast = show.cast }
             ids = MediaDetails.ExternalIDs(imdb: show.imdb_id, tmdb: show.tmdb_id, tvdb: show.tvdb_id, show: true)
         }
         var details = Self.details(from: item, posterPath: posterPath)
         details.externalIDs = ids.isEmpty ? nil : ids
+        details.parents = try? await ratingParents(of: item, showRating: showItem?.user_rating, showTitle: showItem?.title)
         return details
+    }
+
+    /// The show above an episode, for rating it. Silo rates movies and shows only: a season or an
+    /// episode isn't a catalog item, so Silo answers "Item not found" for them.
+    public func ratingParents(contentID: String) async throws -> [RatingParent] {
+        try await ratingParents(of: try await catalogItem(contentID), showRating: nil, showTitle: nil) ?? []
+    }
+
+    func ratingParents(of item: SiloItemDetail, showRating: Int?, showTitle: String?) async throws -> [RatingParent]? {
+        guard item.type == "episode", let series = item.series_id, Self.isSafeID(series) else { return nil }
+        let show = showTitle ?? item.series_title
+        var parents: [RatingParent] = []
+        parents.append(RatingParent(id: series, kind: "show", title: show ?? "Show", userRating: showRating.flatMap { (1...10).contains($0) ? $0 : nil }))
+        return parents
     }
 
     /// The movies, shows and episodes in the catalog that a person appears in.
@@ -154,8 +174,8 @@ extension SiloClient {
         var components = URLComponents(url: baseURL.appending(path: path), resolvingAgainstBaseURL: false)!
         if !query.isEmpty { components.queryItems = query.map { URLQueryItem(name: $0.0, value: $0.1) } }
         var headers = authHeaders()
-        // Silo's viewer catalog acts for a household profile and refuses (422) without one.
-        if path.hasPrefix("api/v2/catalog"), let profile = try await profileID() {
+        // Silo's viewer catalog and ratings act for a household profile and refuse (422) without one.
+        if path.hasPrefix("api/v2/catalog") || path.hasPrefix("api/v2/ratings"), let profile = try await profileID() {
             headers.append(("X-Profile-Id", profile))
         }
         let response = try await transport.send(HTTPRequestData(url: components.url!, headers: headers, timeout: .seconds(8)))
@@ -183,7 +203,7 @@ extension SiloClient {
     }
 
     /// Ids such as `movie:heat-1995` or a UUID. Nothing that changes the path.
-    static func isSafeID(_ id: String) -> Bool {
+    public static func isSafeID(_ id: String) -> Bool {
         !id.isEmpty && id.count <= 200 && id.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || ":-_.".contains($0)) } && !id.contains("..")
     }
 
@@ -203,7 +223,7 @@ extension SiloClient {
             let resolution = video.flatMap { track in
                 track.width.flatMap { width in track.height.map { MediaFormat.list("\(width)x\($0)", track.aspect_ratio) ?? "" } }
             }
-            let range: String? = video?.dolby_vision == true ? "Dolby Vision" : video?.video_range_type.flatMap { $0.uppercased() == "SDR" ? nil : $0.uppercased() }
+            let range: String? = video?.dolby_vision?.isOn == true ? "Dolby Vision" : video?.video_range_type.flatMap { $0.uppercased() == "SDR" ? nil : $0.uppercased() }
             let videoLine = MediaFormat.list(
                 version.resolution,
                 (video?.codec ?? version.codec_video)?.uppercased(),
@@ -233,7 +253,7 @@ extension SiloClient {
             )
         }
         let crew = item.crew ?? []
-        return MediaDetails(
+        var details = MediaDetails(
             id: item.content_id ?? "",
             title: (isEpisode ? item.series_title : nil) ?? item.title ?? "Untitled",
             subtitle: subtitle?.isEmpty == true ? nil : subtitle,
@@ -256,6 +276,8 @@ extension SiloClient {
             },
             files: files
         )
+        details.userRating = item.user_rating.flatMap { (1...10).contains($0) ? $0 : nil }
+        return details
     }
 
     /// Silo reports some track bitrates in bits per second and some in kilobits.
@@ -285,4 +307,23 @@ actor SiloProfiles {
     private var ids: [String: String] = [:]
     func id(for key: String) -> String? { ids[key] }
     func store(_ id: String, for key: String) { ids[key] = id }
+}
+
+/// A yes-or-no field Silo sends as a boolean or as text: "", "false", "0" and "none" are no;
+/// any other text (such as a profile name) is yes.
+struct SiloFlag: Decodable, Sendable {
+    var isOn: Bool
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        if let value = try? container.decode(Bool.self) {
+            isOn = value
+        } else if let value = try? container.decode(String.self) {
+            isOn = !["", "false", "0", "no", "none", "off"].contains(value.trimmingCharacters(in: .whitespaces).lowercased())
+        } else if let value = try? container.decode(Int.self) {
+            isOn = value != 0
+        } else {
+            isOn = false
+        }
+    }
 }

@@ -9,6 +9,69 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-02
+
+### Added
+
+- Star ratings, half stars included, on Plex and Silo. Tap the stars on a Now Playing card, in
+  History details or in Media details (from History, Library, search and Insights). The left half
+  of a star gives half a star, and the × clears the rating. Stark rates as the account it signs in
+  with, so these are your ratings.
+- Rate a show or a season as well as an episode. Next to an episode's stars in Media details and
+  History details, the ⋮ menu rates its season and its show. In Insights > Library, a show's page
+  rates the show and a season's page rates the season. Insights counts them under TV, labelled
+  Show or Season. Silo rates only movies and shows, so for a Silo episode Stark offers the show's
+  stars instead, and Silo seasons have none.
+- Insights > Stats > Ratings: how many titles have each rating, movies and TV apart, the average,
+  and who rated. Tap a rating to list its titles; tap a title for its Media details. Your own
+  ratings come from Plex and Silo (read once a day). Other people's come only from Plex's rating
+  webhook (Plex Pass), as Silo doesn't share another account's ratings.
+- A "Rated in Stark" alert (Settings > Notifications > Ratings) for Apprise and the Events page,
+  off by default. When you rate a Plex title in Stark, Plex's own "Rated" webhook alert for it is
+  skipped, so you hear about it once.
+- People's pictures from Plex (plex.tv) and Silo (the account's main profile) in place of their
+  initials, on Users, a person's statistics and Now Playing cards. Stark fetches each picture at
+  most once a week and keeps it, so pictures don't ask the servers again on every visit.
+
+### Changed
+
+- Logs: API request lines (Plex and Silo log every request, Stark's own reads among them) are
+  hidden by default. "Hide API requests" turns them back on. A request that ends in a warning or
+  error always shows, and request lines now show the method, path and status when Silo gives them.
+- Update monitoring checks again as soon as a server reports a new version (you updated it) and
+  once after Stark starts, instead of waiting for the day to pass.
+- Update monitoring compares Silo with the newest image Silo has published (`latest`), not with
+  the newest commit on Silo's main branch. Silo publishes an image only after its tests pass, so
+  main is often many commits ahead of anything you can pull. Stark reads that image's build number
+  and commit from its labels on GitHub's container registry (ghcr.io). Commits waiting for an
+  image are mentioned separately.
+- Check now shows that it's checking, then the result ("everything is up to date" or how many
+  servers have an update).
+
+### Fixed
+
+- History missed plays from apps that reuse their session id, such as many Plex apps on Android
+  TV, and from autoplay into the next episode: the new play overwrote an old one instead of being
+  added. Each title now gets its own play. Silo's last 7 days are read again once, to bring back
+  any Silo plays this hid. Plex plays that were lost can't be brought back.
+- Logs showed nothing for Plex. Plex sends its log only to a connection that asks for it, so
+  Stark asks for it on its one Plex connection, only while a Plex server's Logs page is open (and
+  for a minute after), and reads the lines in the form Plex sends them.
+- Now Playing: showing a card's stream details opened every card. Each card opens on its own
+  again; Settings still sets how new cards start.
+- Rating a Silo title failed: Silo wants ratings to name a household profile, so Stark now acts as
+  your primary profile, as it already does for Media details. When a server refuses a rating, the
+  stars now say why.
+- Media details failed for Silo titles whose video track reports Dolby Vision as text (Silo now
+  sends a profile name where it used to send true or false).
+- A rating could show its earlier value after you changed it: Plex's rating webhook for Stark's own
+  change no longer overwrites it, a webhook without a rating no longer clears one, and what Plex
+  or Silo reports when a title opens always wins.
+- Pictures for Plex Home (managed) users, including ones the server's account list leaves out, and
+  for accounts whose plex.tv picture is from Gravatar.
+- Silo titles whose ids contain ":" were sent to Silo encoded twice, so Edit artwork, Refresh
+  metadata and Fix match could fail for them. Their posters in History and Stats show again too.
+
 ## [0.6.0] - 2026-12-01
 
 ### Added

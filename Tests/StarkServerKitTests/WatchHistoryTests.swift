@@ -84,6 +84,54 @@ import SQLiteNIO
         try await s.database.close()
     }
 
+    @Test func reusedSessionIDStartsANewPlay() async throws {
+        let s = try await setup()
+        // Yesterday's play under session id 1.
+        await s.history.observe(server: plex, sessions: [session(server: "p", position: 100)], now: start)
+        await s.history.observe(server: plex, sessions: [], now: start.addingTimeInterval(30))
+        // A day later the same app plays another title under the same id.
+        var later = session(server: "p", position: 10)
+        later.mediaID = "99"
+        later.title = "Barricades"
+        await s.history.observe(server: plex, sessions: [later], now: start.addingTimeInterval(86400))
+        let rows = try await s.database.query("SELECT title, status, started_at FROM plays ORDER BY id")
+        #expect(rows.count == 2)
+        #expect(rows.first?.column("title")?.string == "Pilot")
+        #expect(rows.first?.column("status")?.string == "stopped")
+        #expect(rows.last?.column("title")?.string == "Barricades")
+        #expect(rows.last?.column("status")?.string == "active")
+        try await s.database.close()
+    }
+
+    @Test func sameTitleAfterLongBreakIsANewPlayButADropOutIsNot() async throws {
+        let s = try await setup()
+        await s.history.observe(server: plex, sessions: [session(server: "p", position: 100)], now: start)
+        await s.history.observe(server: plex, sessions: [], now: start.addingTimeInterval(30))
+        // Back two minutes later: the same play continues.
+        await s.history.observe(server: plex, sessions: [session(server: "p", position: 110)], now: start.addingTimeInterval(150))
+        await s.history.observe(server: plex, sessions: [], now: start.addingTimeInterval(180))
+        var count = try await s.database.query("SELECT COUNT(*) AS n FROM plays").first?.column("n")?.integer
+        #expect(count == 1)
+        // The next evening: a new play of the same title.
+        await s.history.observe(server: plex, sessions: [session(server: "p", position: 0)], now: start.addingTimeInterval(86400))
+        count = try await s.database.query("SELECT COUNT(*) AS n FROM plays").first?.column("n")?.integer
+        #expect(count == 2)
+        try await s.database.close()
+    }
+
+    @Test func autoplayNextEpisodeOnTheSameSessionIsANewPlay() async throws {
+        let s = try await setup()
+        await s.history.observe(server: plex, sessions: [session(server: "p", position: 990)], now: start)
+        var next = session(server: "p", position: 5)
+        next.mediaID = "43"
+        next.title = "Second"
+        await s.history.observe(server: plex, sessions: [next], now: start.addingTimeInterval(30))
+        let rows = try await s.database.query("SELECT title, status FROM plays ORDER BY id")
+        #expect(rows.map { $0.column("title")?.string } == ["Pilot", "Second"])
+        #expect(rows.first?.column("status")?.string == "stopped")
+        try await s.database.close()
+    }
+
     @Test func linksAccountsAcrossServersByEmailThenName() async throws {
         let s = try await setup()
         let a = try await s.history.accountID(serverID: "p", externalID: "7", name: "wendyp", email: "Wendy@example.com")

@@ -215,7 +215,11 @@ func addWebhookSettingsRoutes(_ group: RouterGroup<StarkRequestContext>, _ servi
         let itemID = try context.parameters.require("itemId")
         guard itemID.count <= 200 else { throw HTTPError(.badRequest) }
         do {
-            return MediaDetailsResponse(details: try await services.servers.mediaDetails(serverID: id, itemID: itemID, connection: try await connection(id)))
+            let details = try await services.servers.mediaDetails(serverID: id, itemID: itemID, connection: try await connection(id))
+            // The server just said what your rating is: keep Stark's copy in step.
+            if let status = await services.board.statuses[id] { await services.ratings.noteFromServer(status, details: details) }
+            await services.ratings.noteParents(serverID: id, itemID: itemID, parents: details.parents)
+            return MediaDetailsResponse(details: details)
         } catch {
             throw readable(error)
         }

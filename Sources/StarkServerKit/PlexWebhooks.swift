@@ -15,6 +15,12 @@ actor PlexWebhookService {
 
     private var cachedSecret: String?
     private var playbackHandler: (@Sendable (String) async -> Void)?
+    /// Keeps a rating; answers true when Stark itself just set it, so the alert would repeat Stark's.
+    private var ratingHandler: (@Sendable (String, PlexWebhookPayload) async -> Bool)?
+
+    func onRating(_ handler: @escaping @Sendable (String, PlexWebhookPayload) async -> Bool) {
+        ratingHandler = handler
+    }
 
     static let secretSettingsKey = "plex_webhook_secret"
 
@@ -103,6 +109,9 @@ actor PlexWebhookService {
         }
         if event.isPlayback {
             if let playbackHandler { await playbackHandler(server.id) }
+            return .accepted(nil)
+        }
+        if event == .mediaRate, let ratingHandler, await ratingHandler(server.id, payload) {
             return .accepted(nil)
         }
         guard let alert = Self.alert(for: payload, event: event, serverID: server.id, serverName: server.displayName) else {

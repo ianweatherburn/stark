@@ -140,4 +140,22 @@ struct NoNetwork: HTTPTransport {
         #expect(compare.aheadBy == 3 && compare.latest == "aaaa1111bbbb" && compare.latestDate != nil)
         #expect(compare.changes == ["Fix playback", "Add a thing"])
     }
+
+    @Test func readsNewestSiloImageAndBuildNumber() throws {
+        #expect(UpdateChecker.buildNumber("build 3105 (0a631fb9)") == 3105)
+        #expect(UpdateChecker.buildNumber("Build-3180") == 3180)
+        #expect(UpdateChecker.buildNumber("0a631fb9") == nil)
+        // Read from the image's labels on GitHub's container registry.
+        let index = #"{"schemaVersion":2,"manifests":[{"digest":"sha256:aaa","platform":{"architecture":"arm64","os":"linux"}},{"digest":"sha256:bbb","platform":{"architecture":"unknown","os":"unknown"}},{"digest":"sha256:ccc","platform":{"architecture":"amd64","os":"linux"}}]}"#
+        #expect(try UpdateChecker.platformManifest(Data(index.utf8)) == "sha256:ccc")
+        #expect(try UpdateChecker.platformManifest(Data(#"{"config":{"digest":"sha256:ddd"}}"#.utf8)) == nil)
+        #expect(try UpdateChecker.configDigest(Data(#"{"config":{"digest":"sha256:ddd"}}"#.utf8)) == "sha256:ddd")
+        let blob = #"{"created":"2026-12-02T02:15:00.123Z","config":{"Labels":{"org.opencontainers.image.version":"build-3180","org.opencontainers.image.revision":"cafe1234beefcafe1234beefcafe1234beefcafe","org.opencontainers.image.created":"2026-12-02T02:10:00Z"}}}"#
+        let image = try UpdateChecker.siloImageLabels(Data(blob.utf8))
+        #expect(image.build == 3180 && image.sha == "cafe1234beefcafe1234beefcafe1234beefcafe" && image.date != nil)
+        // An apiv2 image is labelled with a short commit, not build-N.
+        #expect(throws: (any Error).self) {
+            try UpdateChecker.siloImageLabels(Data(#"{"config":{"Labels":{"org.opencontainers.image.version":"cafe123","org.opencontainers.image.revision":"cafe1234"}}}"#.utf8))
+        }
+    }
 }

@@ -40,6 +40,7 @@ struct PlexAccountsEnvelope: Decodable {
         struct Account: Decodable {
             var id: Lenient<Int>?
             var name: String?
+            var thumb: String?
         }
         var Account: [Account]?
     }
@@ -68,6 +69,17 @@ extension PlexMediaServerClient {
         return names
     }
 
+    /// Each account's avatar on plex.tv, by the server's account id, where the server lists one.
+    public func accountThumbs() async throws -> [String: String] {
+        let accounts = try await get("accounts", query: [], as: PlexAccountsEnvelope.self).MediaContainer.Account ?? []
+        var thumbs: [String: String] = [:]
+        for account in accounts {
+            guard let id = account.id?.value, let thumb = account.thumb, thumb.hasPrefix("https://") else { continue }
+            thumbs[String(id)] = thumb
+        }
+        return thumbs
+    }
+
     /// Library names by section id.
     public func librarySections() async throws -> [String: String] {
         let sections = try await get("library/sections", query: [], as: PlexSectionsEnvelope.self).MediaContainer.Directory ?? []
@@ -86,9 +98,31 @@ public struct PlexFriend: Decodable, Sendable {
     public var title: String?
     public var username: String?
     public var email: String?
+    /// The person's plex.tv avatar.
+    public var thumb: String?
+}
+
+/// A member of the account's Plex Home, from plex.tv. Managed users are only here, not among friends.
+public struct PlexHomeUser: Decodable, Sendable {
+    public var id: Int
+    public var title: String?
+    public var thumb: String?
 }
 
 extension PlexTVClient {
+    /// The members of the account's Plex Home, the owner included. Empty without a Plex Home.
+    public func homeUsers(token: String) async throws -> [PlexHomeUser] {
+        let response = try await transport.send(HTTPRequestData(
+            url: Self.plexTV.appending(path: "api/v2/home/users"),
+            headers: identity.headers(token: token)
+        ))
+        if response.status == 404 { return [] }
+        try ServerClientError.check(response)
+        struct Home: Decodable { var users: [PlexHomeUser]? }
+        if let home = try? JSONDecoder().decodeBody(Home.self, from: response), let users = home.users { return users }
+        return (try? JSONDecoder().decodeBody([PlexHomeUser].self, from: response)) ?? []
+    }
+
     /// The people this account shares its servers with. Their ids match the server's account ids.
     public func friends(token: String) async throws -> [PlexFriend] {
         let response = try await transport.send(HTTPRequestData(

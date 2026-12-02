@@ -2,6 +2,7 @@ import Foundation
 import Hummingbird
 import HTTPTypes
 import NIOCore
+import SiloKit
 import StarkCore
 
 struct LinkAccountRequest: Decodable {
@@ -173,7 +174,7 @@ func addStatsRoutes(_ group: RouterGroup<StarkRequestContext>, _ services: Stark
     group.get("stats/poster/{server}/{item}") { _, context -> Response in
         let server = try context.parameters.require("server")
         let item = try context.parameters.require("item")
-        guard item.count <= 100, item.allSatisfy({ $0.isLetter || $0.isNumber || "-_.".contains($0) }) else { throw HTTPError(.badRequest) }
+        guard item.count <= 100, SiloClient.isSafeID(item) else { throw HTTPError(.badRequest) }
         guard let connection = await services.board.statuses[server]?.activeConnection else { throw HTTPError(.notFound) }
         let key = "\(server)|\(item)"
         let image: HTTPResponseData

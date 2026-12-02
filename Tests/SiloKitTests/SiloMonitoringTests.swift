@@ -54,6 +54,23 @@ import StarkCore
         #expect(query.contains("limit=100"))
     }
 
+    @Test func marksAPIRequestLines() async throws {
+        let transport = StubTransport([
+            "/api/v2/admin/logs/app": (200, """
+            {"items":[{"id":"3","timestamp":"2026-11-30T08:00:03.000Z","level":"info","message":"apiv2 request","component":"apiv2",
+                       "attrs":{"method":"GET","path":"/api/v2/admin/logs/app","status":200,"duration_ms":4,"nested":{"a":1}}},
+                      {"id":"2","timestamp":"2026-11-30T08:00:02.000Z","level":"info","message":"apiv2 request","component":"apiv2"},
+                      {"id":"1","timestamp":"2026-11-30T08:00:01.000Z","level":"info","message":"scan finished","component":"scanner"}]}
+            """),
+        ])
+        let client = SiloClient(transport: transport, baseURL: base, apiKey: "sa_k")
+        let lines = try await client.appLog()
+        #expect(lines[0].isRequest == true)
+        #expect(lines[0].detail == "GET /api/v2/admin/logs/app 200 · 4 ms")
+        #expect(lines[1].isRequest == true && lines[1].detail == nil)
+        #expect(lines[2].isRequest == false)
+    }
+
     @Test func pauseSendsOrderedCommand() async throws {
         let transport = StubTransport(["/api/v2/admin/sessions/abc/pause": (202, #"{"outcome":"applied"}"#)])
         let client = SiloClient(transport: transport, baseURL: base, apiKey: "sa_k")
@@ -89,5 +106,62 @@ import StarkCore
     @Test func eventsSocketAddress() {
         let client = SiloClient(transport: StubTransport([:]), baseURL: URL(string: "https://silo.example.com")!, apiKey: "k")
         #expect(client.eventsSocketURL.absoluteString == "wss://silo.example.com/api/v2/events/ws?channels=sessions")
+    }
+}
+
+@Suite struct SiloRatingsTests {
+    let base = URL(string: "http://silo.lan:8096")!
+
+    @Test func ratesClearsAndLists() async throws {
+        let transport = StubTransport([
+            "/api/v2/profiles": (200, #"{"items":[{"id":"p2","is_primary":false},{"id":"p1","is_primary":true}]}"#),
+            "/api/v2/ratings/movie:heat-1995": (204, ""),
+            "/api/v2/ratings": (200, #"{"items":[{"item_id":"movie:heat-1995","rating":9,"rated_at":"2026-12-01T10:00:00.000Z"},{"item_id":"bad id","rating":3,"rated_at":"2026-12-01T10:00:00.000Z"}],"page":{"has_more":false}}"#),
+            "/api/v2/admin/users/u1/profiles": (200, #"{"items":[{"id":"p2","name":"Kid","is_primary":false,"avatar_url":"/avatars/presets/owl.png"},{"id":"p1","name":"Ian","is_primary":true,"avatar_url":"/avatars/presets/fox.png"}]}"#),
+        ])
+        let client = SiloClient(transport: transport, baseURL: base, apiKey: "sa_ratings")
+        try await client.rate(contentID: "movie:heat-1995", rating: 7)
+        try await client.rate(contentID: "movie:heat-1995", rating: nil)
+        let sent = transport.requests.filter { $0.url.path().hasPrefix("/api/v2/ratings") }
+        #expect(sent[0].method == "PUT" && sent[1].method == "DELETE")
+        // Silo refuses a rating that names no household profile.
+        #expect(sent.allSatisfy { request in request.headers.contains { $0.name == "X-Profile-Id" && $0.value == "p1" } })
+        // Encoded once: Silo must see the id it gave.
+        #expect(sent[0].url.absoluteString == "http://silo.lan:8096/api/v2/ratings/movie:heat-1995")
+        #expect(SiloClient.pathPart("../admin") == "invalid" && SiloClient.pathPart("a/b") == "invalid")
+        let body = try #require(try JSONSerialization.jsonObject(with: sent[0].body ?? Data()) as? [String: Any])
+        #expect(body["rating"] as? Int == 7)
+        let ratings = try await client.ratings()
+        #expect(ratings.map(\.itemID) == ["movie:heat-1995"])
+        #expect(ratings[0].rating == 9 && ratings[0].ratedAt != nil)
+        #expect(try await client.avatarPath(userID: "u1") == "/avatars/presets/fox.png")
+    }
+
+    @Test func passesOnSilosReasonForARefusedRating() async throws {
+        let transport = StubTransport([
+            "/api/v2/profiles": (200, #"{"items":[{"id":"p1","is_primary":true}]}"#),
+            "/api/v2/ratings/season:x-s1": (403, #"{"type":"about:blank","title":"Forbidden","status":403,"detail":"API keys can't rate."}"#),
+        ])
+        let client = SiloClient(transport: transport, baseURL: base, apiKey: "sa_refused")
+        do {
+            try await client.rate(contentID: "season:x-s1", rating: 6)
+            Issue.record("expected a refusal")
+        } catch ServerClientError.refused(let status, let text) {
+            #expect(status == 403 && text == "API keys can't rate.")
+        }
+    }
+
+    @Test func dolbyVisionAsTextOrBoolean() throws {
+        struct Holder: Decodable { var flag: SiloFlag }
+        for (json, on) in [(#"{"flag":"dvhe.08"}"#, true), (#"{"flag":""}"#, false), (#"{"flag":true}"#, true), (#"{"flag":"false"}"#, false)] {
+            #expect(try JSONDecoder().decode(Holder.self, from: Data(json.utf8)).flag.isOn == on)
+        }
+    }
+
+    @Test func avatarPathsStayOnTheServer() {
+        #expect(SiloClient.serverPath("/avatars/a.png", host: "silo.lan") == "/avatars/a.png")
+        #expect(SiloClient.serverPath("//evil.example/a.png", host: "silo.lan") == nil)
+        #expect(SiloClient.serverPath("http://silo.lan:8096/avatars/a.png?v=2", host: "silo.lan") == "/avatars/a.png?v=2")
+        #expect(SiloClient.serverPath("https://evil.example/a.png", host: "silo.lan") == nil)
     }
 }
