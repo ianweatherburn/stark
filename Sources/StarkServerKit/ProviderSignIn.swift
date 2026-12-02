@@ -10,7 +10,11 @@ import StarkCore
 // Plex: a plex.tv PIN, approved on plex.tv; the account must be one whose token Stark holds for a
 // Plex server. Silo: Silo's device pairing on one Silo server; the approving account must own that
 // server's API key. Either way Stark then starts its own session, the same as a password sign-in,
-// and keeps none of the tokens it was handed. Devices on STARK_LOCAL_NETWORKS still skip sign-in.
+// and keeps none of the tokens it was handed.
+//
+// Anyone else an admin allowed in Settings > Stark users signs in the same way, as themselves:
+// Stark keeps their plex.tv token or Silo session (sealed) to rate and favorite as them, and notes
+// which servers their account reaches.
 //
 // Load: nothing until someone signs in. Then plex.tv is asked about the PIN every 2 seconds, or the
 // Silo server about the pairing every few seconds, for at most 10 minutes, and once for the
@@ -135,13 +139,13 @@ func addProviderSignInRoutes(_ api: RouterGroup<StarkRequestContext>, _ services
 
     /// Starts a Stark session for the owner, as a password sign-in does.
     @Sendable func signIn(_ request: Request, _ context: StarkRequestContext, via: String) async throws -> Response {
-        guard let owner = try await services.owners.owner() else { throw HTTPError(.conflict, message: "Set up Stark first.") }
-        await services.loginLimiter.recordSuccess(context.clientIP)
-        await services.audit.record("login.succeeded", detail: "\(owner.account.username) via \(via)", ip: context.clientIP)
-        let (token, _) = try await services.sessions.create(userAgent: request.headers[.userAgent], ip: context.clientIP)
-        var response = try MeResponse(signedIn: true, username: owner.account.username).response(from: request, context: context)
-        response.setCookie(sessionCookie(token, secure: services.configuration.secureCookies))
-        return response
+        try await services.startSession(request, context, personID: nil, via: via)
+    }
+
+    /// The allowed Stark user behind an account, if any.
+    @Sendable func allowedPerson(_ candidates: [Int]) async throws -> Int? {
+        for person in candidates where try await services.users.principal(personID: person) != nil { return person }
+        return nil
     }
 
     @Sendable func refused(_ context: StarkRequestContext, _ detail: String, message: String) async -> HTTPError {
@@ -207,10 +211,21 @@ func addProviderSignInRoutes(_ api: RouterGroup<StarkRequestContext>, _ services
         }
         await pending.finishPlex(id)
         let account = try await plexTV.account(token: token)
-        guard await linkedPlexAccounts().contains(account.id) else {
-            throw await refused(context, "Plex \(account.displayName)", message: "\(account.displayName) isn't the Plex account linked to Stark. Sign in with the account you used to add your Plex server.")
+        if await linkedPlexAccounts().contains(account.id) {
+            return try await signIn(request, context, via: "Plex (\(account.displayName))")
         }
-        return try await signIn(request, context, via: "Plex (\(account.displayName))")
+        guard let person = try await allowedPerson(services.users.people(kind: .plex, externalID: String(account.id))) else {
+            throw await refused(context, "Plex \(account.displayName)",
+                                message: "\(account.displayName) can't use Stark yet. Ask an admin to allow you in Settings > Stark users.")
+        }
+        try await services.users.storeCredential(UserPlexCredential(token: token, accountID: account.id), personID: person, scope: "plex.tv")
+        // The Plex servers in Stark this account reaches (its own or shared with it).
+        if let resources = try? await plexTV.servers(token: token) {
+            let machines = Set(resources.map(\.clientIdentifier))
+            let reached = ((try? await services.servers.all()) ?? []).filter { $0.kind == .plex && $0.remoteID.map(machines.contains) == true }
+            try await services.users.addServers(personID: person, Set(reached.map(\.id)))
+        }
+        return try await services.startSession(request, context, personID: person, via: "Plex (\(account.displayName))")
     }
 
     // MARK: Silo
@@ -249,16 +264,29 @@ func addProviderSignInRoutes(_ api: RouterGroup<StarkRequestContext>, _ services
         case .ended(let message):
             await pending.finishSilo(id)
             throw HTTPError(.gone, message: message)
-        case .approved(let accountID, let username, let accessToken):
+        case .approved(let accountID, let username, let tokens):
             await pending.finishSilo(id)
-            // Stark only needed the session to learn who approved; sign it out again.
-            await SiloClient(transport: services.transport, baseURL: client.baseURL, apiKey: accessToken).logout()
+            let userSession = SiloClient(transport: services.transport, baseURL: client.baseURL, apiKey: tokens.accessToken)
             let credential = try services.secrets.open(json: SiloCredential.self, from: server.credentialSealed)
             let (keyed, _) = try await siloClient(waiting.serverID, apiKey: credential.apiKey)
-            guard let owner = try? await keyed.account(), owner.id == accountID else {
-                throw await refused(context, "Silo \(username)", message: "\(username) isn't the Silo account that owns Stark's API key on \(server.displayName). Sign in with that account.")
+            if let owner = try? await keyed.account(), owner.id == accountID {
+                // Stark only needed the session to learn who approved; sign it out again.
+                await userSession.logout()
+                return try await signIn(request, context, via: "Silo (\(username) on \(server.displayName))")
             }
-            return try await signIn(request, context, via: "Silo (\(username) on \(server.displayName))")
+            guard let person = try await allowedPerson(services.users.person(serverID: server.id, externalID: accountID).map { [$0] } ?? []),
+                  let refresh = tokens.refreshToken else {
+                await userSession.logout()
+                throw await refused(context, "Silo \(username)",
+                                    message: "\(username) can't use Stark yet. Ask an admin to allow you in Settings > Stark users.")
+            }
+            try await services.users.storeCredential(
+                UserSiloCredential(accessToken: tokens.accessToken, refreshToken: refresh,
+                                   expiresAt: Date().addingTimeInterval(TimeInterval(tokens.expiresIn ?? 600)), accountID: accountID, profileID: nil),
+                personID: person, scope: server.id
+            )
+            try await services.users.addServers(personID: person, [server.id])
+            return try await services.startSession(request, context, personID: person, via: "Silo (\(username) on \(server.displayName))")
         }
     }
 

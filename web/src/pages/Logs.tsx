@@ -3,7 +3,7 @@ import { Link, useSearchParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { AlertOctagon, AlertTriangle, Bell, Download, Info, Radio, Bug, ScrollText } from "lucide-react";
 import { api, type LogLevel, type LogLine, type ServerStatus } from "../lib/api";
-import { useActiveServer, useServers } from "../lib/hooks";
+import { useActiveServer, useCan, useServers } from "../lib/hooks";
 import { ServerPicker } from "../components/ServerPicker";
 import { Card, ErrorText, PageTitle, Toggle } from "../components/Form";
 import { KindMark } from "../components/ServerBits";
@@ -202,12 +202,13 @@ function ServerLogPanel() {
 /// for anything, so the server log is read only while its tab is showing.
 export function LogsPage() {
   const [params, setParams] = useSearchParams();
-  const tab: Tab = params.get("tab") === "server" ? "server" : "events";
+  const monitoring = useCan("monitoring");
+  const tab: Tab = monitoring && params.get("tab") === "server" ? "server" : "events";
   return (
     <div className="space-y-4">
       <PageTitle>Logs</PageTitle>
       <div role="tablist" aria-label="Logs" className="flex gap-1 border-b border-slate-200 dark:border-slate-800">
-        {tabs.map(({ id, label, icon: Icon }) => (
+        {tabs.filter(({ id }) => monitoring || id === "events").map(({ id, label, icon: Icon }) => (
           <button
             key={id}
             role="tab"

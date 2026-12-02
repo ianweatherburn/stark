@@ -14,6 +14,8 @@ struct StarkServices: Sendable {
     let changelog: Changelog
     let database: Database
     let owners: OwnerStore
+    let users: StarkUserStore
+    let userClients: UserClients
     let sessions: SessionStore
     let audit: AuditLog
     let setupGate: SetupGate
@@ -77,15 +79,17 @@ func buildRouter(_ services: StarkServices) -> Router<StarkRequestContext> {
     router.add(middleware: SessionMiddleware(
         sessions: services.sessions,
         owners: services.owners,
+        users: services.users,
         localAccess: LocalNetworkAccess(networks: services.configuration.localNetworks)
     ))
 
     let api = router.group("api")
     addPublicRoutes(api, services)
     addProviderSignInRoutes(api, services)
+    addProfilePickerRoutes(api, services)
     addWebhookReceiver(api, services)
 
-    let protected = api.group().add(middleware: RequireSessionMiddleware())
+    let protected = api.group().add(middleware: RequireSessionMiddleware(users: services.users))
     addAccountRoutes(protected, services)
     addServerRoutes(protected, services)
     addPlexRoutes(protected, services)
@@ -105,6 +109,7 @@ func buildRouter(_ services: StarkServices) -> Router<StarkRequestContext> {
     addAvatarRoutes(protected, services)
     addLinkSettingsRoutes(protected, services)
     addSearchRoutes(protected, services)
+    addStarkUserRoutes(protected, services)
 
     // Unknown /api paths are 404; any other GET serves the web app so client-side routes work.
     api.get("**") { _, _ -> Response in throw HTTPError(.notFound) }
@@ -187,10 +192,8 @@ private func addPublicRoutes(_ api: RouterGroup<StarkRequestContext>, _ services
         await services.setupLimiter.recordSuccess(ip)
         await services.audit.record("owner.created", detail: username, ip: ip)
         services.logger.notice("Owner account created. The setup code is no longer valid.")
-        let (token, _) = try await services.sessions.create(userAgent: request.headers[.userAgent], ip: ip)
-        var response = try MeResponse(signedIn: true, username: username).response(from: request, context: context)
+        var response = try await services.startSession(request, context, personID: nil, via: "setup")
         response.status = .created
-        response.setCookie(sessionCookie(token, secure: services.configuration.secureCookies))
         return response
     }
 
@@ -211,12 +214,8 @@ private func addPublicRoutes(_ api: RouterGroup<StarkRequestContext>, _ services
             await services.audit.record("login.failed", detail: String(body.username.prefix(64)), ip: ip)
             throw HTTPError(.unauthorized, message: "Wrong username or password.")
         }
-        await services.loginLimiter.recordSuccess(ip)
-        await services.audit.record("login.succeeded", detail: owner.account.username, ip: ip)
-        let (token, _) = try await services.sessions.create(userAgent: request.headers[.userAgent], ip: ip)
-        var response = try MeResponse(signedIn: true, username: owner.account.username).response(from: request, context: context)
-        response.setCookie(sessionCookie(token, secure: services.configuration.secureCookies))
-        return response
+        _ = owner
+        return try await services.startSession(request, context, personID: nil, via: "password")
     }
 
     api.post("auth/logout") { request, context -> Response in
@@ -230,10 +229,7 @@ private func addPublicRoutes(_ api: RouterGroup<StarkRequestContext>, _ services
     }
 
     api.get("auth/me") { _, context in
-        guard context.session != nil, let owner = try await services.owners.owner() else {
-            return MeResponse(signedIn: false, username: nil)
-        }
-        return MeResponse(signedIn: true, username: owner.account.username, localNetwork: context.localNetwork, address: context.clientIP)
+        try await services.me(context)
     }
 }
 
@@ -263,8 +259,8 @@ private func addAccountRoutes(_ group: RouterGroup<StarkRequestContext>, _ servi
 // MARK: - Servers
 
 private func addServerRoutes(_ group: RouterGroup<StarkRequestContext>, _ services: StarkServices) {
-    group.get("servers") { _, _ in
-        ServersResponse(servers: await services.board.snapshot)
+    group.get("servers") { _, context in
+        ServersResponse(servers: await services.visible(servers: services.board.snapshot, context))
     }
 
     group.post("servers/{id}/refresh") { _, context in
@@ -427,8 +423,10 @@ private func addEventRoutes(_ group: RouterGroup<StarkRequestContext>, _ service
     /// when the session is revoked or expires.
     group.get("events") { request, context -> Response in
         // A local-network viewer has no cookie; its stream lasts until the page closes it.
-        let token = context.localNetwork ? nil : request.cookies[SessionStore.cookieName]?.value
-        guard token != nil || context.localNetwork else { throw HTTPError(.unauthorized) }
+        let anonymousLocal = context.session?.idHash == SessionRecord.localNetwork.idHash
+        let token = anonymousLocal ? nil : request.cookies[SessionStore.cookieName]?.value
+        guard token != nil || anonymousLocal else { throw HTTPError(.unauthorized) }
+        let scope = await services.visibility(context)
         let board = services.board
         let sessions = services.sessions
         let encoder = JSONEncoder()
@@ -438,7 +436,7 @@ private func addEventRoutes(_ group: RouterGroup<StarkRequestContext>, _ service
             let updates = await board.updates()
             let producer = Task {
                 for await snapshot in updates {
-                    guard let data = try? encoder.encode(ServersResponse(servers: snapshot)) else { continue }
+                    guard let data = try? encoder.encode(ServersResponse(servers: scope?.servers(snapshot) ?? snapshot)) else { continue }
                     continuation.yield("event: servers\ndata: \(String(decoding: data, as: UTF8.self))\n\n")
                 }
             }
@@ -453,8 +451,8 @@ private func addEventRoutes(_ group: RouterGroup<StarkRequestContext>, _ service
                     }
                 }
             }
-            let activityProducer = forward(await services.activityBoard.updates(), event: "activity") { ActivityResponse(servers: $0) }
-            let eventsProducer = forward(await services.eventFeed.updates(), event: "alerts") { EventsResponse(events: $0) }
+            let activityProducer = forward(await services.activityBoard.updates(), event: "activity") { ActivityResponse(servers: scope?.activity($0) ?? $0) }
+            let eventsProducer = forward(await services.eventFeed.updates(), event: "alerts") { EventsResponse(events: scope?.events($0) ?? $0) }
             let heartbeat = Task {
                 while !Task.isCancelled {
                     try? await Task.sleep(for: .seconds(25))

@@ -5,6 +5,7 @@ import { Check, Heart, Plus, SquareStack } from "lucide-react";
 import { api, type CollectionsResponse, type ListLookupItem, type ListLookupResponse, type ListTarget } from "../lib/api";
 import { Button, ErrorText } from "./Form";
 import { Sheet } from "./Sheet";
+import { useCan } from "../lib/hooks";
 
 // The heart (your Plex Watchlist or Silo Favorites) and Add to Collection, on any title.
 //
@@ -80,11 +81,12 @@ export function TitleListActions({ serverId, itemId, online = true, heart = true
   className?: string;
 }) {
   const state = useTitleLists(serverId, itemId, online);
+  const canCollect = useCan("collections");
   const [choosing, setChoosing] = useState(false);
   const data = state.data;
   if (!data?.item) return null;
   const showHeart = heart && data.item.favorite;
-  const showCollect = collect && data.item.collect.length > 0;
+  const showCollect = canCollect && collect && data.item.collect.length > 0;
   if (!showHeart && !showCollect) return null;
   return (
     // Taps here never reach the row or card behind the buttons.

@@ -47,11 +47,11 @@ extension FeatureService {
 }
 
 func addSearchRoutes(_ group: RouterGroup<StarkRequestContext>, _ services: StarkServices) {
-    group.get("search") { request, _ -> SearchResponse in
+    group.get("search") { request, context -> SearchResponse in
         guard let text = SearchHit.cleanQuery(request.uri.queryParameters.get("q")) else {
             throw HTTPError(.badRequest, message: "Type at least 2 characters.")
         }
-        let statuses = await services.board.snapshot.filter { $0.kind == .plex || $0.kind == .silo }
+        let statuses = await services.visible(servers: services.board.snapshot, context).filter { $0.kind == .plex || $0.kind == .silo }
         var ids = statuses.map(\.id)
         if let only = request.uri.queryParameters.get("server"), only != "all" { ids = ids.filter { $0 == only } }
         return SearchResponse(query: text, servers: await services.features.search(text, serverIDs: ids))

@@ -9,6 +9,63 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-02
+
+### Added
+
+- Other people can use Stark. Settings > Stark users lists everyone with an account on your Plex
+  and Silo servers; turn on Allowed and they sign in with their own Plex or Silo account. Nobody
+  but the owner can use Stark until an admin allows them. Plex managed (Home) users have no
+  plex.tv sign-in, so they pick their profile on a home-network device.
+- Ratings and the heart for Plex managed users act as their own Plex account: Stark gets their
+  token through the owner's Plex Home, as Plex's profile switcher does, and keeps it. A profile with
+  a Plex PIN connects once under Settings > Account > Plex profile.
+- Several admins. Turn on Admin for an allowed person. Only admins change who is allowed or who is
+  an admin, and nobody can take their own access away. Taking someone's access away signs them
+  out everywhere and deletes the tokens Stark kept for them.
+- Admin-only functions in groups (stream control, user management, server management, metadata,
+  collections and monitoring), each of which an admin can open to everyone. Stark's own settings
+  (servers, alerts, Apprise, webhooks, links, updates and Stark users) always stay admin-only, and
+  the server refuses anything a person isn't allowed to do, whatever the page shows.
+- A profile picker on home-network devices (`STARK_LOCAL_NETWORKS`) once anyone besides the owner
+  may use Stark. Admin profiles ask for a 4 to 8 digit PIN; other people can set one too. Set it
+  under Settings > Account > Profile PIN. Switch user, from your picture at the top right, goes
+  back to the picker.
+- Your picture at the top right of every page, next to the appearance button. Tap it for who is
+  signed in, Switch user and Sign out. The owner's picture is their own Plex or Silo account's.
+- Pictures on the profile picker, with an admin badge on admin profiles.
+- Settings > Account shows who is signed in and their role.
+
+### Changed
+
+- A person who isn't an admin sees only the servers their account reaches, and only their own Now
+  Playing, History, Users, statistics and Events. Admins still see everyone's.
+- "Everyone's history" under Settings > Stark users > Admin-only functions: opened to everyone, it
+  lets people see every play in History on the servers their account reaches, not only their own,
+  so they can find something to watch and heart it. Me and Others then mean them.
+- "Everyone's statistics": Insights > Stats for everyone on a person's servers (Everyone, Others
+  and Me, where Me is them), every person's page, and everyone on the Users page.
+- "Everyone's events": every event on the Events page about a person's servers, and Stark's own.
+- "Server details": the Servers page's Activity, Tasks and Devices and Conversions, to look at.
+  Running, cancelling and signing devices out stay with Server management.
+- Settings > Stark users lists the switches under "What people can see" and "What people can do",
+  each labelled Open to everyone.
+- "Everyone's Now Playing" does the same for Now Playing: every stream on their servers. Stopping
+  or pausing someone's stream is still Stream control.
+- Insights > Stats > Playback and Ratings show everyone's streams and ratings on the servers a
+  person reaches, since they name no one. The rest of their statistics stay their own.
+- Ratings and the heart act as the signed-in person's own Plex or Silo account, admins included,
+  and their alerts name who made the change ("Gavin rated Heat", "Gavin added Heat to Watchlist").
+  Collection changes are named the same way.
+- Controls a person may not use are hidden: server settings, Stop, pause and message, Fix match,
+  artwork, refresh and analyse, collections, library actions, Manage users, Link accounts, aliases,
+  hiding people, the server log, Choose alerts and Clear events.
+- Everyone sees Insights > Server health, and every library's ⋯ menu offers Library, Collections
+  and Statistics to everyone. Scan, Refresh, Analyse, Empty trash and Stop scan need Server
+  management.
+- While only the owner may use Stark, home-network devices still act as the owner without
+  signing in, as before.
+
 ## [0.9.0] - 2026-12-02
 
 ### Added

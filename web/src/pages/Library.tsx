@@ -14,7 +14,7 @@ import {
   type LibraryLayout,
   type ServerStatus,
 } from "../lib/api";
-import { useActiveServer, useServers } from "../lib/hooks";
+import { useActiveServer, useCan, useServers } from "../lib/hooks";
 import { ServerPicker } from "../components/ServerPicker";
 import { ErrorText, PageTitle } from "../components/Form";
 import { MediaDetailsView, PersonView } from "../components/MediaPanels";
@@ -84,6 +84,7 @@ function useLibraries(server: ServerStatus) {
 
 export function LibrariesView({ server }: { server: ServerStatus }) {
   const query = useLibraries(server);
+  const isAdmin = useCan("admin");
   const queryClient = useQueryClient();
   const [search, setSearch] = useState("");
   const count = useMutation({
@@ -108,12 +109,12 @@ export function LibrariesView({ server }: { server: ServerStatus }) {
             className="min-h-11 w-full rounded-lg border border-slate-300 bg-white pl-9 pr-3 text-sm dark:border-slate-700 dark:bg-slate-900"
           />
         </label>
-        <Link
+        {isAdmin && <Link
           to="/insights/libraries/edit"
           className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-slate-300 px-3 text-sm font-medium hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800"
         >
           <SlidersHorizontal className="size-4" aria-hidden="true" /> Order and hide
-        </Link>
+        </Link>}
         {/* Counts every library again now (titles, sizes, resolutions), instead of waiting for 4 AM. */}
         <button
           type="button"
@@ -184,6 +185,8 @@ function LibraryMenu({
   onOpenChange: (open: boolean) => void;
   onMessage: (text: string, failed?: boolean) => void;
 }) {
+  // Opening a library is for everyone; scanning, refreshing and cleaning it up needs Server management.
+  const canManage = useCan("server_management");
   const run = useMutation({
     mutationFn: (action: LibraryAction) => api.libraryAction(server.id, library.id, action),
     onSuccess: (result) => onMessage(result.message),
@@ -218,9 +221,9 @@ function LibraryMenu({
                 </Link>
               </li>
             ))}
-            <li role="separator" className="my-1 border-t border-slate-200 dark:border-slate-700" />
+            {canManage && <li role="separator" className="my-1 border-t border-slate-200 dark:border-slate-700" />}
             {libraryActions
-              .filter((action) => !action.plexOnly || server.kind === "plex")
+              .filter((action) => canManage && (!action.plexOnly || server.kind === "plex"))
               .map((action) => (
                 <li key={action.id} role="none">
                   <button

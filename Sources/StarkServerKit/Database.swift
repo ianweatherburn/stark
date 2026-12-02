@@ -215,6 +215,32 @@ public actor Database {
         );
         CREATE INDEX ratings_rating ON ratings (rating)
         """,
+        // 10 (0.10.0): other people signing in to Stark. A Stark user is a person from the Users
+        // page; the owner stays the `owner` row. Sessions and events record whose they are
+        // (NULL is the owner, or Stark itself for events).
+        """
+        CREATE TABLE stark_users (
+            person_id INTEGER PRIMARY KEY REFERENCES watch_people (id) ON DELETE CASCADE,
+            allowed INTEGER NOT NULL DEFAULT 0,
+            admin INTEGER NOT NULL DEFAULT 0,
+            pin_hash TEXT,
+            updated_at REAL NOT NULL
+        );
+        CREATE TABLE user_credentials (
+            person_id INTEGER NOT NULL REFERENCES watch_people (id) ON DELETE CASCADE,
+            scope TEXT NOT NULL,
+            sealed TEXT NOT NULL,
+            updated_at REAL NOT NULL,
+            PRIMARY KEY (person_id, scope)
+        );
+        CREATE TABLE user_servers (
+            person_id INTEGER NOT NULL REFERENCES watch_people (id) ON DELETE CASCADE,
+            server_id TEXT NOT NULL,
+            PRIMARY KEY (person_id, server_id)
+        );
+        ALTER TABLE sessions ADD COLUMN person_id INTEGER;
+        ALTER TABLE events ADD COLUMN person_id INTEGER
+        """,
     ]
 
     private func migrate() async throws {

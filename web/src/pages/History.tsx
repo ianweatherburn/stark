@@ -3,7 +3,7 @@ import { Link, useSearchParams } from "react-router";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Info, ListFilter, Search, X } from "lucide-react";
 import { api, type CastMember, type HistoryPlayDetail, type HistoryWho, type ServerStatus, type StatsPlay } from "../lib/api";
-import { useServerChoice, useServers } from "../lib/hooks";
+import { useCan, useServerChoice, useServers } from "../lib/hooks";
 import { ServerPicker } from "../components/ServerPicker";
 import { Button, Card, ErrorText, PageTitle } from "../components/Form";
 import { MediaDetailsView, PersonView } from "../components/MediaPanels";
@@ -69,7 +69,10 @@ export function HistoryPage() {
     return () => observer.disconnect();
   }, [history.hasNextPage, history.isFetchingNextPage, history.fetchNextPage, plays.length]);
 
-  const filtered = who !== "everyone";
+  // Someone who isn't an admin sees only their own plays unless an admin opened Everyone's history.
+  const admin = useCan("admin");
+  const everyone = useCan("everyone_history");
+  const filtered = everyone && who !== "everyone";
   const filterLabel = whoOptions.find((o) => o.value === who)?.label ?? "Everyone";
 
   return (
@@ -78,7 +81,7 @@ export function HistoryPage() {
         action={
           <div className="flex items-center gap-2">
           <ServerPicker allowAll />
-          <MenuButton label={`Filter history: ${filterLabel}`} icon={<ListFilter className="size-5" aria-hidden="true" />} badge={filtered}>
+          {everyone && <MenuButton label={`Filter history: ${filterLabel}`} icon={<ListFilter className="size-5" aria-hidden="true" />} badge={filtered}>
             {(close) => (
               <div role="menu" aria-label="Filter history">
                 <MenuHeading>Show plays by</MenuHeading>
@@ -89,7 +92,7 @@ export function HistoryPage() {
                 ))}
               </div>
             )}
-          </MenuButton>
+          </MenuButton>}
           </div>
         }
       >
@@ -119,9 +122,10 @@ export function HistoryPage() {
         )}
         {filtered && <span className="rounded-full bg-sky-50 px-3 py-1 text-xs font-medium text-sky-800 dark:bg-sky-500/15 dark:text-sky-200">{filterLabel}</span>}
       </div>
-      {who !== "everyone" && (
+      {filtered && admin && (
         <p className="text-xs text-slate-500">Me is the owner account on each server, together with any accounts linked to it under Users, Link accounts.</p>
       )}
+      {!everyone && <p className="text-xs text-slate-500">Your own plays.</p>}
 
       <ErrorText error={history.error} />
       {history.isPending && <p className="text-sm text-slate-500">Loading history…</p>}

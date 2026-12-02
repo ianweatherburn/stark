@@ -1,7 +1,8 @@
 import type { ReactNode } from "react";
 import { Navigate, Route, Routes, useLocation, useParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
-import { api } from "./lib/api";
+import { api, type Permission } from "./lib/api";
+import { useCan } from "./lib/hooks";
 import { Layout } from "./components/Layout";
 import { PersonStatsPage, TitleStatsPage } from "./pages/StatsDetail";
 import { SetupPage } from "./pages/Setup";
@@ -40,6 +41,12 @@ function AuthGate({ children }: { children: ReactNode }) {
   if (me.isPending) return <Splash>Loading Stark…</Splash>;
   if (!me.data?.signedIn) return <Navigate to="/login" replace state={{ from: location.pathname }} />;
   return <>{children}</>;
+}
+
+/// A page only some Stark users may open: anyone else lands on Now Playing. The server refuses
+/// them anyway; this keeps them from a page that can only show errors.
+function Allowed({ to, children }: { to: Permission | "admin"; children: ReactNode }) {
+  return useCan(to) ? <>{children}</> : <Navigate to="/" replace />;
 }
 
 /// Monitor and Features became Insights in 0.6.0; old links and bookmarks land in the right place.
@@ -82,17 +89,17 @@ export function App() {
         <Route index element={<NowPlayingPage />} />
         <Route path="history" element={<HistoryPage />} />
         <Route path="users" element={<UsersPage />} />
-        <Route path="users/manage" element={<ManageUsersPage />} />
+        <Route path="users/manage" element={<Allowed to="user_management"><ManageUsersPage /></Allowed>} />
         <Route path="more" element={<MorePage />} />
         <Route path="insights" element={<InsightsPage />} />
         <Route path="insights/title" element={<TitleStatsPage />} />
         <Route path="insights/user/:id" element={<PersonStatsPage />} />
-        <Route path="insights/libraries/edit" element={<LibraryLayoutPage />} />
+        <Route path="insights/libraries/edit" element={<Allowed to="admin"><LibraryLayoutPage /></Allowed>} />
         <Route path="insights/library/:server/:library" element={<LibraryTitlesPage />} />
         <Route path="insights/library/:server/:library/collections" element={<LibraryCollectionsPage />} />
         <Route path="insights/library/:server/:library/stats" element={<LibraryStatsPage />} />
         <Route path="insights/library/:server/:library/children/:id" element={<LibraryChildrenPage />} />
-        <Route path="users/link" element={<LinkAccountsPage />} />
+        <Route path="users/link" element={<Allowed to="user_management"><LinkAccountsPage /></Allowed>} />
         <Route path="monitor" element={<MonitorRedirect />} />
         <Route path="monitor/stats/title" element={<KeepQuery to="/insights/title" />} />
         <Route path="monitor/stats/user/:id" element={<KeepQuery to="/insights/user/:id" />} />
@@ -101,9 +108,9 @@ export function App() {
         <Route path="logs" element={<LogsPage />} />
         <Route path="servers" element={<ServersPage />} />
         <Route path="events" element={<Navigate to="/logs" replace />} />
-        <Route path="alerts" element={<AlertsPage />} />
-        <Route path="servers/add/plex" element={<AddPlexPage />} />
-        <Route path="servers/add/silo" element={<AddSiloPage />} />
+        <Route path="alerts" element={<Allowed to="admin"><AlertsPage /></Allowed>} />
+        <Route path="servers/add/plex" element={<Allowed to="admin"><AddPlexPage /></Allowed>} />
+        <Route path="servers/add/silo" element={<Allowed to="admin"><AddSiloPage /></Allowed>} />
         <Route path="changelog" element={<ChangelogPage />} />
         <Route path="about" element={<AboutPage />} />
         <Route path="settings" element={<SettingsPage />} />

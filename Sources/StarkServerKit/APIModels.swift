@@ -34,6 +34,21 @@ struct MeResponse: ResponseCodable {
     var localNetwork = false
     /// The address Stark sees for this device, so the owner can check `STARK_LOCAL_NETWORKS`.
     var address: String?
+    /// The name shown for whoever is signed in: the owner's username or the person's alias or name.
+    var name: String?
+    var admin = false
+    var owner = false
+    var personId: Int?
+    /// Whose picture to show (`/api/people/{id}/avatar`): the person, or the owner's own account.
+    var avatarPersonId: Int?
+    /// The admin-only functions (`Permission` ids) this user may use.
+    var can: [String] = []
+    var hasPin = false
+    /// Has a Plex account but no plex.tv token yet (a managed user whose profile has a PIN, or
+    /// someone who hasn't signed in with Plex): Settings offers to connect it.
+    var plexPending = false
+    /// A local-network device that must pick whose Stark it is before anything else.
+    var pickProfile = false
 }
 
 struct ServersResponse: ResponseCodable {

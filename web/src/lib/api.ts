@@ -2,6 +2,54 @@
 // Plex and Silo tokens never reach the browser.
 
 export type ServerKind = "plex" | "silo" | "jellyfin";
+
+/** Admin-only function groups an admin can open to everyone. */
+export type Permission = "stream_control" | "user_management" | "server_management" | "metadata" | "collections" | "monitoring" | "everyone_history" | "everyone_streams" | "everyone_stats" | "everyone_events" | "server_details";
+
+export interface Me {
+  signedIn: boolean;
+  username?: string;
+  /** Signed in only because the device is on a local network (nobody else uses Stark). */
+  localNetwork?: boolean;
+  address?: string;
+  name?: string;
+  admin?: boolean;
+  owner?: boolean;
+  personId?: number | null;
+  /** Whose picture to show: the person, or the owner's own Plex or Silo account. */
+  avatarPersonId?: number | null;
+  can?: Permission[];
+  hasPin?: boolean;
+  /** Has a Plex account but no Plex token yet: Settings offers to connect it. */
+  plexPending?: boolean;
+  /** A local device that must pick whose Stark it is. */
+  pickProfile?: boolean;
+}
+
+export interface ProfileChoice {
+  personId: number | null;
+  name: string;
+  admin: boolean;
+  needsPin: boolean;
+  hasAvatar: boolean;
+  avatarPersonId?: number | null;
+}
+
+export interface StarkUser {
+  personID: number;
+  name: string;
+  accounts: { serverID: string; serverName: string; kind: ServerKind; name?: string }[];
+  allowed: boolean;
+  admin: boolean;
+  hasPin: boolean;
+  isOwner: boolean;
+}
+
+export interface StarkUsers {
+  users: StarkUser[];
+  permissions: { id: Permission; label: string; help: string; everyone: boolean; see: boolean }[];
+  ownerHasPin: boolean;
+}
 export type ConnectionScope = "local" | "remote" | "relay" | "overlay";
 export type ServerHealth = "unknown" | "online" | "degraded" | "offline" | "unauthorized";
 export type CapabilityRequirement = "plexPass" | "adminCredential" | "notSupported";
@@ -575,7 +623,7 @@ export interface MatchList {
 }
 
 /// A Plex or Silo sign-in: still waiting, or signed in.
-export type ProviderLoginResult = { status: "pending" } | { signedIn: boolean; username?: string };
+export type ProviderLoginResult = { status: "pending" } | Me;
 
 export interface LinkSettings {
   imdb: boolean;
@@ -960,7 +1008,7 @@ export const api = {
   setup: (setupCode: string, username: string, password: string) =>
     request<{ signedIn: boolean; username?: string }>("POST", "/api/setup", { setupCode, username, password }),
   login: (username: string, password: string) =>
-    request<{ signedIn: boolean; username?: string }>("POST", "/api/auth/login", { username, password }),
+    request<Me>("POST", "/api/auth/login", { username, password }),
   logout: () => request<void>("POST", "/api/auth/logout", {}),
   signInProviders: () => request<{ plex: boolean; silo: { id: string; name: string }[] }>("GET", "/api/auth/providers"),
   startPlexLogin: () => request<{ id: string; authUrl: string }>("POST", "/api/auth/plex/start", {}),
@@ -971,7 +1019,14 @@ export const api = {
     ),
   pollSiloLogin: (id: string) => request<ProviderLoginResult>("POST", `/api/auth/silo/${encodeURIComponent(id)}`, {}),
   cancelSiloLogin: (id: string) => request<void>("POST", `/api/auth/silo/${encodeURIComponent(id)}/cancel`, {}),
-  me: () => request<{ signedIn: boolean; username?: string; localNetwork?: boolean; address?: string }>("GET", "/api/auth/me"),
+  me: () => request<Me>("GET", "/api/auth/me"),
+  profiles: () => request<{ profiles: ProfileChoice[] }>("GET", "/api/auth/profiles"),
+  pickProfile: (personId: number | null, pin?: string) => request<Me>("POST", "/api/auth/profiles/pick", { personId, pin }),
+  setPin: (pin: string, password?: string) => request<Me>("PUT", "/api/auth/pin", { pin, password }),
+  connectPlexHome: (pin?: string) => request<Me>("PUT", "/api/auth/plex-home", { pin }),
+  starkUsers: () => request<StarkUsers>("GET", "/api/stark/users"),
+  setStarkUser: (personId: number, allowed: boolean, admin: boolean) => request<StarkUsers>("PUT", `/api/stark/users/${personId}`, { allowed, admin }),
+  setPermissions: (everyone: Record<string, boolean>) => request<StarkUsers>("PUT", "/api/stark/permissions", { everyone }),
   changePassword: (currentPassword: string, newPassword: string) =>
     request<void>("POST", "/api/auth/password", { currentPassword, newPassword }),
 

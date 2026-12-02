@@ -105,8 +105,13 @@ public struct PlexFriend: Decodable, Sendable {
 /// A member of the account's Plex Home, from plex.tv. Managed users are only here, not among friends.
 public struct PlexHomeUser: Decodable, Sendable {
     public var id: Int
+    public var uuid: String?
     public var title: String?
     public var thumb: String?
+    /// The profile has a Plex Home PIN.
+    public var `protected`: Bool?
+    /// The Home's admin (the owner).
+    public var admin: Bool?
 }
 
 extension PlexTVClient {
@@ -121,6 +126,41 @@ extension PlexTVClient {
         struct Home: Decodable { var users: [PlexHomeUser]? }
         if let home = try? JSONDecoder().decodeBody(Home.self, from: response), let users = home.users { return users }
         return (try? JSONDecoder().decodeBody([PlexHomeUser].self, from: response)) ?? []
+    }
+
+    /// Switches to a Plex Home member, as Plex's own profile switcher does, and returns that
+    /// member's plex.tv token. `pin` is their Plex Home PIN when the profile has one; a wrong or
+    /// missing PIN is refused by plex.tv (401 or 403).
+    public func switchHomeUser(_ user: PlexHomeUser, pin: String?, token: String) async throws -> String {
+        func url(_ path: String) -> URL {
+            var components = URLComponents(url: Self.plexTV.appending(path: path), resolvingAgainstBaseURL: false)!
+            if let pin, !pin.isEmpty { components.queryItems = [URLQueryItem(name: "pin", value: pin)] }
+            return components.url!
+        }
+        struct Switched: Decodable { var authToken: String?; var authenticationToken: String? }
+        if let uuid = user.uuid {
+            let response = try await transport.send(HTTPRequestData(
+                method: "POST", url: url("api/v2/home/users/\(uuid)/switch"), headers: identity.headers(token: token)
+            ))
+            if response.status != 404 {
+                try ServerClientError.check(response)
+                let body = try JSONDecoder().decodeBody(Switched.self, from: response)
+                if let found = body.authToken ?? body.authenticationToken { return found }
+            }
+        }
+        // The older endpoint, by numeric id; it answers in XML.
+        let response = try await transport.send(HTTPRequestData(
+            method: "POST", url: url("api/home/users/\(user.id)/switch"), headers: identity.headers(token: token)
+        ))
+        try ServerClientError.check(response)
+        if let body = try? JSONDecoder().decodeBody(Switched.self, from: response), let found = body.authToken ?? body.authenticationToken {
+            return found
+        }
+        let xml = try PlexXML.parse(response.body)
+        guard let found = ([xml] + xml.descendants("user")).compactMap({ $0.attributes["authenticationToken"] ?? $0.attributes["authToken"] }).first else {
+            throw ServerClientError.invalidResponse("plex.tv switched profiles but sent no token")
+        }
+        return found
     }
 
     /// The people this account shares its servers with. Their ids match the server's account ids.

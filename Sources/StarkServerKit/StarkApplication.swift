@@ -69,6 +69,7 @@ public enum StarkApplication {
         let database = try await Database.open(path: inMemoryDatabase ? nil : configuration.databasePath, logger: logger)
         let secrets = try SecretBox.load(configuration: configuration, logger: logger)
         let owners = OwnerStore(database: database)
+        let users = StarkUserStore(database: database, secrets: secrets)
         let setupGate = SetupGate()
         if try await !owners.hasOwner() {
             let code = await setupGate.issueCode()
@@ -92,6 +93,7 @@ public enum StarkApplication {
             database: database, secrets: secrets, transport: transport,
             plexIdentity: plexIdentity, board: board, logger: logger
         )
+        let userClients = UserClients(users: users, servers: servers)
         let notifier = Notifier(appriseURL: configuration.appriseURL, database: database, transport: transport, logger: logger)
         if let apprise = configuration.appriseURL {
             logger.info("Apprise is set to \(apprise). Alerts you switch on for Apprise are sent through it.")
@@ -131,6 +133,8 @@ public enum StarkApplication {
             changelog: Changelog.load(resourcesDirectory: configuration.resourcesDirectory),
             database: database,
             owners: owners,
+            users: users,
+            userClients: userClients,
             sessions: SessionStore(database: database),
             audit: AuditLog(database: database),
             setupGate: setupGate,
@@ -158,7 +162,7 @@ public enum StarkApplication {
             features: FeatureService(database: database, servers: servers, board: board, logger: logger),
             maintenance: maintenance,
             ratings: ratings,
-            lists: ListsCenter(servers: servers, board: board, alerts: alerts, logger: logger),
+            lists: ListsCenter(servers: servers, board: board, alerts: alerts, userClients: userClients, logger: logger),
             avatars: AvatarStore(database: database, servers: servers, statusBoard: board, logger: logger),
             webhookLimiter: AttemptLimiter(maxFailures: 10),
             logger: logger

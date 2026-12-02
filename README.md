@@ -84,6 +84,12 @@ your linked Plex or Silo account.
   the Events page. Plex Pass webhooks are supported too.
 - Light, dark and auto themes on every screen.
 
+**People who use Stark**
+- Let other people sign in with their own Plex or Silo account. They see only their servers and
+  their own streams, history and events; ratings and hearts act as them.
+- Several admins, admin-only groups of functions that can be opened to everyone, and a profile
+  picker with PINs on your home network.
+
 ## Screenshots
 
 The screenshots use sample data. Server names, people and posters are placeholders.
@@ -242,10 +248,15 @@ features must add their load to that section.
   own origin.
 - Plex tokens and Silo keys are encrypted at rest with your secret key (AES-GCM) and never reach
   the browser. Images from your servers are proxied through Stark.
-- Sign in with Plex or Silo accepts only the account linked to Stark, and Stark keeps no token from
-  that sign-in.
+- Only the owner can use Stark until an admin allows other people under Settings > Stark users.
+  They sign in with their own Plex or Silo account and see only their own servers and activity.
+  Destructive and server-wide functions are admin-only, in groups an admin can open to everyone,
+  and the server checks every request against those rules (anything unlisted is admin-only).
+- Stark keeps no token from the owner's Plex or Silo sign-in. For other people it keeps their
+  plex.tv token or Silo session, encrypted, so ratings and hearts act as them.
 - `STARK_LOCAL_NETWORKS` is opt-in, ignores anything wider than a `/8`, and never applies to
-  requests that came through a proxy.
+  requests that came through a proxy. Once other people may use Stark, those devices pick a
+  profile instead, and admin profiles need a PIN.
 - The container runs as a non-root user and ships with a health check.
 - Remote access through a reverse proxy with HTTPS is planned. Until then, keep Stark on your local
   network or behind a VPN.
@@ -354,8 +365,11 @@ sequenceDiagram
     S->>X: poll
   end
   S->>X: who approved? (plex.tv account / Silo account)
-  alt the account linked to Stark
+  alt the account linked to Stark (the owner)
     S-->>W: Stark session cookie
+  else a person an admin allowed
+    S->>S: keep their plex.tv token or Silo session, sealed
+    S-->>W: Stark session cookie, as that person
   else any other account
     S-->>W: 403, counted as a failed sign-in
   end

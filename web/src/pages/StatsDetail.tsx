@@ -8,6 +8,7 @@ import { ErrorText } from "../components/Form";
 import { KindMark } from "../components/ServerBits";
 import { BarChart, BucketChart, ChartCard, Heatmap, RankedBars } from "../components/StatsCharts";
 import { PersonAvatar } from "../components/PersonAvatar";
+import { useCan } from "../lib/hooks";
 import {
   PlayList,
   Poster,
@@ -166,6 +167,7 @@ export function PersonStatsPage() {
   const id = Number(useParams().id);
   const { period, server } = useStatsFilters();
   const { byID } = useServerOptions();
+  const canManage = useCan("user_management");
   const queryClient = useQueryClient();
   const query = useQuery({
     queryKey: ["stats", "person", id, period, server],
@@ -221,7 +223,7 @@ export function PersonStatsPage() {
                 <p className="truncate text-sm text-slate-500 dark:text-slate-400">Alias for {data.person.accountName}</p>
               )}
             </div>
-            {data && (
+            {data && canManage && (
               <button
                 onClick={() => {
                   setDraft(data.person.alias ?? "");
@@ -260,9 +262,9 @@ export function PersonStatsPage() {
                 );
               })}
             </ul>
-            <p className="mt-2 text-xs text-slate-500">
+            {canManage && <p className="mt-2 text-xs text-slate-500">
               Link or unlink accounts on <Link to="/users/link" className={linkClass}>Link accounts</Link>.
-            </p>
+            </p>}
           </ChartCard>
           <div className="grid gap-4 xl:grid-cols-2">
             <PlaysOverTime data={stats} />

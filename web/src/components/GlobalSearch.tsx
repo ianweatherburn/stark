@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Crosshair, Search, X } from "lucide-react";
 import { api, type CastMember, type SearchHit, type ServerStatus } from "../lib/api";
-import { useServers } from "../lib/hooks";
+import { useCan, useServers } from "../lib/hooks";
 import { ErrorText } from "./Form";
 import { KindMark } from "./ServerBits";
 import { MediaDetailsView, PersonView, PosterImage } from "./MediaPanels";
@@ -64,6 +64,7 @@ function useDebounced<T>(value: T, delay: number): T {
 function SearchSheet({ onClose }: { onClose: () => void }) {
   const [text, setText] = useState("");
   const [view, setView] = useState<View>({ kind: "results" });
+  const metadata = useCan("metadata");
   const servers = useServers().data?.servers ?? [];
   const byID = new Map(servers.map((server) => [server.id, server]));
   const query = useDebounced(text.trim(), 450);
@@ -86,7 +87,7 @@ function SearchSheet({ onClose }: { onClose: () => void }) {
   if (view.kind === "item" || view.kind === "person") {
     const server = byID.get(view.serverId);
     const hit = view.kind === "item" ? view.hit : undefined;
-    const canMatch = view.kind === "item" && server?.health !== "offline" && (server?.kind === "plex" || server?.kind === "silo");
+    const canMatch = metadata && view.kind === "item" && server?.health !== "offline" && (server?.kind === "plex" || server?.kind === "silo");
     return (
       <Sheet
         title={view.kind === "item" ? "Media details" : view.member.name}

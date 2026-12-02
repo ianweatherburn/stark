@@ -4,7 +4,7 @@ import { Link, useNavigate } from "react-router";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { ArrowLeft, ChevronDown, Crosshair, CircleStop, Cpu, EllipsisVertical, Film, Gauge, Globe, History, ImagePlus, Info, Lock, LockOpen, MessageSquare, MonitorPlay, Music, Pause, Play, RefreshCw, ScanSearch, Star, Tv, UserRound, Wifi, X } from "lucide-react";
 import { ApiError, api, type NowPlayingSession, type PlaybackDecision, type ServerStatus, type Track } from "../lib/api";
-import { setServerChoice, useActivity, useServerChoice, useServers } from "../lib/hooks";
+import { setServerChoice, useActivity, useCan, useServerChoice, useServers } from "../lib/hooks";
 import { ServerPicker } from "../components/ServerPicker";
 import { Button, Card, ErrorText, PageTitle } from "../components/Form";
 import { KindMark } from "../components/ServerBits";
@@ -365,8 +365,10 @@ function CardMenu({ session, server, onAction }: { session: NowPlayingSession; s
   const [rating, setRating] = useState<"season" | "show" | null>(null);
   const item = session.mediaID;
   const online = server.health !== "offline";
+  const metadata = useCan("metadata");
+  const control = useCan("stream_control");
   const stopCapability = server.capabilities.find((capability) => capability.capability === "terminateStream");
-  const canStop = stopCapability !== undefined && stopCapability.requirement !== "notSupported";
+  const canStop = control && stopCapability !== undefined && stopCapability.requirement !== "notSupported";
   const action = useMutation({
     mutationFn: (kind: "refresh" | "analyze") => api.itemAction(session.serverID, item!, kind),
     onSuccess: (result) => setNote({ text: result.message, failed: false }),
@@ -401,15 +403,17 @@ function CardMenu({ session, server, onAction }: { session: NowPlayingSession; s
             >
               User history
             </MenuAction>
-            <MenuAction icon={<ImagePlus />} disabled={!item || !online} hint={noItem} onSelect={() => { close(); onAction("artwork"); }}>Edit artwork</MenuAction>
-            {(session.mediaType === "movie" || session.mediaType === "episode") && (
+            {metadata && <MenuAction icon={<ImagePlus />} disabled={!item || !online} hint={noItem} onSelect={() => { close(); onAction("artwork"); }}>Edit artwork</MenuAction>}
+            {metadata && (session.mediaType === "movie" || session.mediaType === "episode") && (
               <MenuAction icon={<Crosshair />} disabled={!item || !online} hint={noItem} onSelect={() => { close(); onAction("match"); }}>Fix match</MenuAction>
             )}
             <MenuAction icon={<Info />} disabled={!item || !online} hint={noItem} onSelect={() => { close(); onAction("media"); }}>Media details</MenuAction>
-            <MenuAction icon={<RefreshCw />} disabled={!item || !online || action.isPending} hint={noItem} onSelect={() => { close(); action.mutate("refresh"); }}>
-              Refresh metadata
-            </MenuAction>
-            {server.kind === "plex" && (
+            {metadata && (
+              <MenuAction icon={<RefreshCw />} disabled={!item || !online || action.isPending} hint={noItem} onSelect={() => { close(); action.mutate("refresh"); }}>
+                Refresh metadata
+              </MenuAction>
+            )}
+            {metadata && server.kind === "plex" && (
               <MenuAction icon={<ScanSearch />} disabled={!item || !online || action.isPending} hint={noItem} onSelect={() => { close(); action.mutate("analyze"); }}>
                 Analyse
               </MenuAction>
@@ -536,12 +540,13 @@ function SessionDetails({ session: reportedSession, server, start, onClose }: {
     scrollRef.current?.scrollTo({ top: 0 });
   };
   const scrollRef = useRef<HTMLDivElement>(null);
+  const control = useCan("stream_control");
   const stopCapability = server?.capabilities.find((capability) => capability.capability === "terminateStream");
-  const canStop = stopCapability?.requirement !== "notSupported";
+  const canStop = control && stopCapability?.requirement !== "notSupported";
   const needsPlexPass = server?.kind === "plex" && stopCapability?.available === false;
   const has = (name: string) => server?.capabilities.some((capability) => capability.capability === name && capability.available) ?? false;
-  const canPause = has("pauseResumeStream");
-  const canMessage = has("messageStream");
+  const canPause = control && has("pauseResumeStream");
+  const canMessage = control && has("messageStream");
   const pause = useMutation({
     mutationFn: () => api.pauseSession(session.serverID, session.id, session.state !== "paused"),
   });
