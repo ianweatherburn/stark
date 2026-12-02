@@ -150,7 +150,7 @@ public struct LogLine: Codable, Sendable, Hashable, Identifiable {
     public var source: String?
     /// More about the line, such as an API request's method, path and status.
     public var detail: String?
-    /// An API request Silo logged. Stark's own reads are among them, so the page can hide them.
+    /// An API request the server logged. Stark's own reads are among them, so the page can hide them.
     public var isRequest: Bool?
 
     public init(id: String, at: Date, level: Level, message: String, source: String? = nil) {

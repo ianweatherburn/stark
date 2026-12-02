@@ -77,6 +77,10 @@ import StarkCore
         let rows = try await s.database.query("SELECT r.rating, a.external_id FROM ratings r JOIN watch_accounts a ON a.id = r.account_id")
         #expect(rows.count == 1)
         #expect(rows.first?.column("rating")?.integer == 6 && rows.first?.column("external_id")?.string == "55")
+        // A webhook without a rating leaves the kept one alone.
+        let bare = try JSONDecoder().decode(PlexWebhookPayload.self, from: Data(#"{"event":"media.rate","owner":false,"Account":{"id":55,"title":"Gavin"},"Metadata":{"ratingKey":"10","type":"movie","title":"Heat"}}"#.utf8))
+        _ = await s.ratings.plexWebhook(serverID: "p", payload: bare)
+        #expect(try await s.database.query("SELECT rating FROM ratings").first?.column("rating")?.integer == 6)
         try await s.database.close()
     }
 }

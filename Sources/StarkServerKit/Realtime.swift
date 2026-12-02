@@ -93,6 +93,12 @@ actor LogCenter {
 
     func setPlexLive(_ serverID: String, _ live: Bool) {
         if live { plexLive.insert(serverID) } else { plexLive.remove(serverID) }
+        if live { problems[serverID] = nil }
+    }
+
+    /// Why Plex's live log isn't connected, shown on the Logs page.
+    func setPlexProblem(_ serverID: String, _ problem: String?) {
+        problems[serverID] = problem
     }
 
     /// Adds lines, dropping ones already kept, and trims to the newest `keep`.
@@ -266,7 +272,8 @@ actor RealtimeHub {
                         }
                     }
                 } catch {
-                    logger.debug("Plex log connection to \(status.name) failed: \(error)")
+                    logger.info("Plex log connection to \(status.name) failed: \(error)")
+                    await logs.setPlexProblem(serverID, "Plex didn't open its live log (\(String(describing: error).prefix(160))). Stark tries again every 10 seconds.")
                 }
             }
             await logs.setPlexLive(serverID, false)

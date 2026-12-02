@@ -206,6 +206,10 @@ actor RatingsCenter {
         guard let item = payload.metadata?.ratingKey, let status = await statusBoard.statuses[serverID] else { return false }
         let echo = setInStark["\(serverID)|\(item)"].map { now.timeIntervalSince($0) < Self.echoWindow } ?? false
         setInStark = setInStark.filter { now.timeIntervalSince($0.value) < Self.echoWindow }
+        // Stark already kept the rating it set; Plex's echo can carry the title's earlier rating.
+        guard !echo else { return true }
+        // A webhook without a rating says nothing about it; 0 or -1 means it was cleared.
+        guard let reported = payload.rating ?? payload.metadata?.userRating else { return false }
         do {
             let external = payload.owner == true ? "1" : payload.account?.id.map(String.init)
             guard let external else { return echo }
@@ -218,7 +222,7 @@ actor RatingsCenter {
                 episode: isEpisode ? meta?.index : nil, year: meta?.year,
                 poster: meta?.posterImage.flatMap { ServerManager.posterPath(serverID: serverID, imagePath: $0) }
             )
-            try await store(serverID: serverID, kind: status.kind, itemID: item, account: account, rating: PlexRatings.stars(payload.rating),
+            try await store(serverID: serverID, kind: status.kind, itemID: item, account: account, rating: PlexRatings.stars(reported),
                             ratedAt: now, origin: "webhook", facts: facts)
         } catch {
             logger.info("Couldn't keep a Plex rating from \(status.name): \(error)")

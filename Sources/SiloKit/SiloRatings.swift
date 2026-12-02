@@ -1,8 +1,8 @@
 import Foundation
 import StarkCore
 
-// Star ratings and avatars on Silo. A rating belongs to a profile; with Stark's API key and no
-// profile header, Silo acts as the key owner's primary profile. Silo keeps 1 to 10: five stars
+// Star ratings and avatars on Silo. A rating belongs to a household profile, named in the
+// X-Profile-Id header; Stark acts as the key owner's primary profile. Silo keeps 1 to 10: five stars
 // with half stars (7 is 3.5 stars). Silo offers no way to read other people's ratings.
 
 struct SiloRatingsPage: Decodable {
@@ -47,10 +47,12 @@ extension SiloClient {
     public func rate(contentID: String, rating: Int?) async throws {
         guard Self.isSafeID(contentID) else { throw ServerClientError.notFound }
         let path = "api/v2/ratings/\(Self.pathPart(contentID))"
+        // Ratings belong to a household profile, and Silo refuses (422) a request that names none.
+        let profile: [(name: String, value: String)] = try await profileID().map { [("X-Profile-Id", $0)] } ?? []
         if let rating {
-            _ = try await adminRequest("PUT", path, json: ["rating": min(10, max(1, rating))])
+            _ = try await adminRequest("PUT", path, json: ["rating": min(10, max(1, rating))], headers: profile)
         } else {
-            _ = try await adminRequest("DELETE", path)
+            _ = try await adminRequest("DELETE", path, headers: profile)
         }
     }
 

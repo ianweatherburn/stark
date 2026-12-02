@@ -30,13 +30,14 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
 
 ### Changed
 
-- Logs: Silo's API request lines (Silo logs every request, Stark's own reads among them) are
+- Logs: API request lines (Plex and Silo log every request, Stark's own reads among them) are
   hidden by default. "Hide API requests" turns them back on. A request that ends in a warning or
   error always shows, and request lines now show the method, path and status when Silo gives them.
 - Update monitoring compares Silo with the newest image Silo has published (`latest`), not with
   the newest commit on Silo's main branch. Silo publishes an image only after its tests pass, so
-  main is often many commits ahead of anything you can pull. Commits waiting for an image are
-  mentioned separately.
+  main is often many commits ahead of anything you can pull. Stark reads that image's build number
+  and commit from its labels on GitHub's container registry (ghcr.io). Commits waiting for an
+  image are mentioned separately.
 - Check now shows that it's checking, then the result ("everything is up to date" or how many
   servers have an update).
 
@@ -47,9 +48,16 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
   added. Each title now gets its own play. Silo's last 7 days are read again once, to bring back
   any Silo plays this hid. Plex plays that were lost can't be brought back.
 - Logs showed nothing for Plex. Plex sends its log only to a connection that asks for it, so
-  Stark now opens one, only while a Plex server's Logs page is open.
+  Stark now opens one, only while a Plex server's Logs page is open, and reads the lines in the
+  form Plex sends them. If Plex won't open it, the page says why.
 - Now Playing: showing a card's stream details opened every card. Each card opens on its own
   again; Settings still sets how new cards start.
+- Rating a Silo title failed: Silo wants ratings to name a household profile, so Stark now acts as
+  your primary profile, as it already does for Media details.
+- A rating could show its earlier value after you changed it: Plex's rating webhook for Stark's own
+  change no longer overwrites it, a webhook without a rating no longer clears one, and what Plex
+  or Silo reports when a title opens always wins.
+- Pictures for Plex Home (managed) users, and for accounts whose plex.tv picture is from Gravatar.
 - Silo titles whose ids contain ":" were sent to Silo encoded twice, so Edit artwork, Refresh
   metadata and Fix match could fail for them. Their posters in History and Stats show again too.
 

@@ -1,4 +1,4 @@
-import { useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Star, StarHalf, X } from "lucide-react";
 import { api } from "../lib/api";
@@ -121,13 +121,13 @@ export function TitleRating({ serverId, itemId, initial, size, compact }: {
 }) {
   const queryClient = useQueryClient();
   const key = ["rating", serverId, itemId];
+  // Read from Stark only, so it's cheap to ask again each time a title opens.
   const query = useQuery({
     queryKey: key,
     queryFn: () => api.rating(serverId, itemId),
-    staleTime: 5 * 60_000,
+    staleTime: 0,
     enabled: initial === undefined,
   });
-  const value = initial !== undefined && query.data === undefined ? initial : query.data?.rating;
   const save = useMutation({
     mutationFn: (rating: number | null) => api.setRating(serverId, itemId, rating),
     onMutate: (rating) => queryClient.setQueryData(key, { serverID: serverId, itemID: itemId, rating: rating ?? undefined }),
@@ -137,6 +137,13 @@ export function TitleRating({ serverId, itemId, initial, size, compact }: {
     },
     onError: () => queryClient.invalidateQueries({ queryKey: key }),
   });
+  // Each new report from the server (Media details) wins over what was remembered; a rating set
+  // here afterwards wins until the server reports again.
+  useEffect(() => {
+    if (initial === undefined) return;
+    queryClient.setQueryData(["rating", serverId, itemId], { serverID: serverId, itemID: itemId, rating: initial ?? undefined });
+  }, [initial, queryClient, serverId, itemId]);
+  const value = query.data !== undefined ? query.data.rating : initial;
   return (
     <span className="inline-flex flex-wrap items-center gap-x-2">
       <StarInput value={value} onChange={(rating) => save.mutate(rating)} disabled={save.isPending} size={size} label="Your rating" />

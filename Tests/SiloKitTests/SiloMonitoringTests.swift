@@ -114,15 +114,18 @@ import StarkCore
 
     @Test func ratesClearsAndLists() async throws {
         let transport = StubTransport([
+            "/api/v2/profiles": (200, #"{"items":[{"id":"p2","is_primary":false},{"id":"p1","is_primary":true}]}"#),
             "/api/v2/ratings/movie:heat-1995": (204, ""),
             "/api/v2/ratings": (200, #"{"items":[{"item_id":"movie:heat-1995","rating":9,"rated_at":"2026-12-01T10:00:00.000Z"},{"item_id":"bad id","rating":3,"rated_at":"2026-12-01T10:00:00.000Z"}],"page":{"has_more":false}}"#),
             "/api/v2/admin/users/u1/profiles": (200, #"{"items":[{"id":"p2","name":"Kid","is_primary":false,"avatar_url":"/avatars/presets/owl.png"},{"id":"p1","name":"Ian","is_primary":true,"avatar_url":"/avatars/presets/fox.png"}]}"#),
         ])
-        let client = SiloClient(transport: transport, baseURL: base, apiKey: "sa_k")
+        let client = SiloClient(transport: transport, baseURL: base, apiKey: "sa_ratings")
         try await client.rate(contentID: "movie:heat-1995", rating: 7)
         try await client.rate(contentID: "movie:heat-1995", rating: nil)
-        let sent = transport.requests
+        let sent = transport.requests.filter { $0.url.path().hasPrefix("/api/v2/ratings") }
         #expect(sent[0].method == "PUT" && sent[1].method == "DELETE")
+        // Silo refuses a rating that names no household profile.
+        #expect(sent.allSatisfy { request in request.headers.contains { $0.name == "X-Profile-Id" && $0.value == "p1" } })
         // Encoded once: Silo must see the id it gave.
         #expect(sent[0].url.absoluteString == "http://silo.lan:8096/api/v2/ratings/movie:heat-1995")
         #expect(SiloClient.pathPart("../admin") == "invalid" && SiloClient.pathPart("a/b") == "invalid")

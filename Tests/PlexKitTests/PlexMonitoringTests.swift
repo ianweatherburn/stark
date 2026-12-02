@@ -81,4 +81,16 @@ import StarkCore
         #expect(client.logNotificationsURL.absoluteString == "ws://192.168.0.10:32400/:/websockets/notifications?filters=log")
         #expect(client.notificationsURL.query() == nil)
     }
+
+    @Test func readsLogSentNotificationLines() {
+        let text = #"{"NotificationContainer":{"type":"log","size":2,"LogSentNotification":[{"level":2,"message":"Request: [192.168.0.5:51234 (Subnet)] GET /library/sections","source":"Plex Media Server"},{"level":0,"message":"Something failed"}]}}"#
+        guard case .log(let lines) = PlexMediaServerClient.notification(from: text) else {
+            Issue.record("not a log notification")
+            return
+        }
+        #expect(lines.map(\.message) == ["Request: [192.168.0.5:51234 (Subnet)] GET /library/sections", "Something failed"])
+        #expect(lines.map(\.level) == [.info, .error])
+        #expect(Set(lines.map(\.id)).count == 2)
+        #expect(lines.map(\.isRequest) == [true, nil])
+    }
 }

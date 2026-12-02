@@ -127,11 +127,9 @@ function ServerLogs({ server }: { server: ServerStatus }) {
           aria-label="Filter log lines"
           className="min-h-11 min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-3 text-base sm:max-w-xs dark:border-slate-700 dark:bg-slate-950"
         />
-        {server.kind === "silo" && (
-          <Toggle label="Hide API requests" checked={hideRequests} onChange={setHideRequests} />
-        )}
+        <Toggle label="Hide API requests" checked={hideRequests} onChange={setHideRequests} />
       </div>
-      {server.kind === "silo" && hideRequests && hasRequests && (
+      {hideRequests && hasRequests && (
         <p className="text-xs text-slate-500">
           API requests are hidden, including Stark's own reads while this page is open. Requests that end in a warning or error still show.
         </p>

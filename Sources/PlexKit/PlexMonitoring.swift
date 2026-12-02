@@ -52,6 +52,8 @@ struct PlexNotificationEnvelope: Decodable {
             var Activity: PlexActivityPayload?
         }
         var type: String?
+        /// Plex sends log lines as `LogSentNotification`; `Log` is kept in case an older server differs.
+        var LogSentNotification: [Log]?
         var Log: [Log]?
         var PlaySessionStateNotification: [PlaySession]?
         var ActivityNotification: [ActivityEntry]?
@@ -190,12 +192,17 @@ extension PlexMediaServerClient {
                 return PlexActivityEvent(id: uuid, ended: ended, activity: entry.Activity.map { $0.activity(fallbackID: uuid) })
             })
         case "log":
-            let lines = (container.Log ?? []).enumerated().compactMap { index, entry -> LogLine? in
+            // A random part keeps lines that arrive in the same millisecond apart.
+            let batch = UUID().uuidString.prefix(8)
+            let lines = ((container.LogSentNotification ?? []) + (container.Log ?? [])).enumerated().compactMap { index, entry -> LogLine? in
                 guard let message = entry.message, !message.isEmpty else { return nil }
-                return LogLine(
-                    id: "\(Int(now.timeIntervalSince1970 * 1000))-\(index)",
+                var line = LogLine(
+                    id: "\(Int(now.timeIntervalSince1970 * 1000))-\(batch)-\(index)",
                     at: now, level: Self.level(entry.level?.value), message: message, source: entry.source
                 )
+                // Plex logs each HTTP request twice ("Request: …", "Completed: …"), Stark's own included.
+                if message.hasPrefix("Request:") || message.hasPrefix("Completed:") { line.isRequest = true }
+                return line
             }
             return .log(lines)
         default:

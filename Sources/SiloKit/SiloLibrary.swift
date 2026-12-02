@@ -156,8 +156,8 @@ extension SiloClient {
         var components = URLComponents(url: baseURL.appending(path: path), resolvingAgainstBaseURL: false)!
         if !query.isEmpty { components.queryItems = query.map { URLQueryItem(name: $0.0, value: $0.1) } }
         var headers = authHeaders()
-        // Silo's viewer catalog acts for a household profile and refuses (422) without one.
-        if path.hasPrefix("api/v2/catalog"), let profile = try await profileID() {
+        // Silo's viewer catalog and ratings act for a household profile and refuse (422) without one.
+        if path.hasPrefix("api/v2/catalog") || path.hasPrefix("api/v2/ratings"), let profile = try await profileID() {
             headers.append(("X-Profile-Id", profile))
         }
         let response = try await transport.send(HTTPRequestData(url: components.url!, headers: headers, timeout: .seconds(8)))

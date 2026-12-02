@@ -449,16 +449,25 @@ actor WatchHistory {
                         if let email = friend.email { emails[String(friend.id)] = email }
                         if let thumb = friend.thumb { thumbs[String(friend.id)] = thumb }
                     }
+                    // Managed users of a Plex Home aren't friends; their pictures are listed here.
+                    for member in (try? await plexTV.homeUsers(token: token)) ?? [] {
+                        if let thumb = member.thumb, thumbs[String(member.id)] == nil { thumbs[String(member.id)] = thumb }
+                    }
                     // The server owner is account 1 on the server.
                     if let owner = try? await plexTV.account(token: token) {
                         if let email = owner.email { emails["1"] = email }
                         if let thumb = owner.thumb { thumbs["1"] = thumb }
                     }
                 }
+                var pictured = 0
                 for (id, name) in names {
                     let account = try await accountID(serverID: status.id, externalID: id, name: name, email: emails[id])
-                    if let thumb = thumbs[id], AvatarStore.isPlexAvatar(thumb) { try await setAvatar(accountID: account, url: thumb) }
+                    if let thumb = thumbs[id], AvatarStore.isPlexAvatar(thumb) {
+                        try await setAvatar(accountID: account, url: thumb)
+                        pictured += 1
+                    }
                 }
+                logger.info("Accounts on \(status.name): \(names.count), \(pictured) with a picture from plex.tv")
             }
             try await autoLink()
         } catch {

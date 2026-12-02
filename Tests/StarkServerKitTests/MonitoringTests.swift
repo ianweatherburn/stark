@@ -145,9 +145,17 @@ struct NoNetwork: HTTPTransport {
         #expect(UpdateChecker.buildNumber("build 3105 (0a631fb9)") == 3105)
         #expect(UpdateChecker.buildNumber("Build-3180") == 3180)
         #expect(UpdateChecker.buildNumber("0a631fb9") == nil)
-        let json = #"{"total_count":2,"workflow_runs":[{"run_number":3180,"head_branch":"main","head_sha":"cafe1234beef","updated_at":"2026-12-01T20:00:00Z"}]}"#
-        let image = try UpdateChecker.siloImage(Data(json.utf8))
-        #expect(image.build == 3180 && image.sha == "cafe1234beef" && image.date != nil)
-        #expect(throws: (any Error).self) { try UpdateChecker.siloImage(Data(#"{"workflow_runs":[]}"#.utf8)) }
+        // Read from the image's labels on GitHub's container registry.
+        let index = #"{"schemaVersion":2,"manifests":[{"digest":"sha256:aaa","platform":{"architecture":"arm64","os":"linux"}},{"digest":"sha256:bbb","platform":{"architecture":"unknown","os":"unknown"}},{"digest":"sha256:ccc","platform":{"architecture":"amd64","os":"linux"}}]}"#
+        #expect(try UpdateChecker.platformManifest(Data(index.utf8)) == "sha256:ccc")
+        #expect(try UpdateChecker.platformManifest(Data(#"{"config":{"digest":"sha256:ddd"}}"#.utf8)) == nil)
+        #expect(try UpdateChecker.configDigest(Data(#"{"config":{"digest":"sha256:ddd"}}"#.utf8)) == "sha256:ddd")
+        let blob = #"{"created":"2026-12-02T02:15:00.123Z","config":{"Labels":{"org.opencontainers.image.version":"build-3180","org.opencontainers.image.revision":"cafe1234beefcafe1234beefcafe1234beefcafe","org.opencontainers.image.created":"2026-12-02T02:10:00Z"}}}"#
+        let image = try UpdateChecker.siloImageLabels(Data(blob.utf8))
+        #expect(image.build == 3180 && image.sha == "cafe1234beefcafe1234beefcafe1234beefcafe" && image.date != nil)
+        // An apiv2 image is labelled with a short commit, not build-N.
+        #expect(throws: (any Error).self) {
+            try UpdateChecker.siloImageLabels(Data(#"{"config":{"Labels":{"org.opencontainers.image.version":"cafe123","org.opencontainers.image.revision":"cafe1234"}}}"#.utf8))
+        }
     }
 }

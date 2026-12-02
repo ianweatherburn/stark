@@ -287,9 +287,11 @@ Stark is built to stay out of your servers' way:
   (about 10,000 small rows per server). Viewing 12 hours, 24 hours or 7 days reads only that
   database, not the server.
 - **Update monitoring** (Settings, off by default) never asks your servers. Once a day it asks
-  plex.tv for its list of Plex releases, and api.github.com for the newest Silo image Silo has
-  published and how far your build is behind it (three requests, well inside GitHub's limit of 60
-  an hour without a sign-in), so Stark needs outbound HTTPS to those two hosts for it to work.
+  plex.tv for its list of Plex releases, ghcr.io (GitHub's container registry, four small reads)
+  for the build number and commit of Silo's newest `latest` image, and api.github.com for how far
+  your build is behind it (at most two requests, well inside GitHub's limit of 60 an hour without
+  a sign-in). Stark needs outbound HTTPS to those hosts, and to pkg-containers.githubusercontent.com,
+  where ghcr.io keeps image details, for it to work.
 - **The "…" menu on a Now Playing card** asks a server only when you pick something. Refresh
   metadata and Analyse start that one job on the server. Edit artwork reads the title's list of
   posters or backgrounds once when opened (Silo: at most 200), and each preview once as it scrolls

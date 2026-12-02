@@ -25,10 +25,11 @@ actor AvatarStore {
         self.logger = logger
     }
 
-    /// Only plex.tv's own picture addresses are fetched for Plex accounts.
+    /// Only plex.tv's own picture addresses, and Gravatar's (which plex.tv uses for accounts that
+    /// never uploaded a picture), are fetched for Plex accounts.
     static func isPlexAvatar(_ url: String) -> Bool {
         guard let parsed = URL(string: url), parsed.scheme == "https", let host = parsed.host()?.lowercased() else { return false }
-        return host == "plex.tv" || host.hasSuffix(".plex.tv")
+        return host == "plex.tv" || host.hasSuffix(".plex.tv") || host == "gravatar.com" || host.hasSuffix(".gravatar.com")
     }
 
     /// People with a picture to show.
@@ -91,13 +92,16 @@ actor AvatarStore {
                       case .silo(let silo) = try await servers.client(serverID: serverID, connection: connection) else { return nil }
                 response = try await silo.avatarImage(path: url)
             }
-            guard response.isSuccess, !response.body.isEmpty, response.body.count <= Self.maxBytes else { return nil }
+            guard response.isSuccess, !response.body.isEmpty, response.body.count <= Self.maxBytes else {
+                logger.info("Picture for an account on \(serverID) not read: HTTP \(response.status), \(response.body.count) bytes")
+                return nil
+            }
             let type = response.headers.first { $0.name.lowercased() == "content-type" }?.value.lowercased() ?? "image/jpeg"
             // SVG can carry script; only raster images are kept.
             guard type.hasPrefix("image/"), !type.contains("svg") else { return nil }
             return (ByteBuffer(bytes: response.body), type)
         } catch {
-            logger.debug("Picture for an account on \(serverID) not read: \(error)")
+            logger.info("Picture for an account on \(serverID) not read: \(error)")
             return nil
         }
     }
