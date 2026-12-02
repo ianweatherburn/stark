@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Activity, Hammer, ListChecks, LogOut, Play, RotateCcw, Smartphone, Square, X } from "lucide-react";
 import { api, type BackgroundActivity, type ServerDevice, type ServerStatus, type ServerTask } from "../lib/api";
 import { Button, ErrorText } from "./Form";
+import { useCan } from "../lib/hooks";
 
 // Server management on the Servers page: what the server is doing now, its scheduled tasks and
 // maintenance, and the devices that use it. Each tab reads the server only while it is open.
@@ -61,6 +62,8 @@ function ActivityRow({ server, activity }: { server: ServerStatus; activity: Bac
     mutationFn: () => api.cancelActivity(server.id, activity.id),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["server-activity", server.id] }),
   });
+  // Seeing is Server details; stopping, running and signing out are Server management.
+  const canAct = useCan("server_management");
   return (
     <li className="py-3">
       <div className="flex items-start gap-3">
@@ -72,7 +75,7 @@ function ActivityRow({ server, activity }: { server: ServerStatus; activity: Bac
           {activity.progress !== undefined ? `${Math.round(activity.progress)}%` : ""}
           {activity.startedAt ? `${activity.progress !== undefined ? " · " : ""}${seconds((Date.now() - activity.startedAt) / 1000)}` : ""}
         </span>
-        {activity.cancellable && (
+        {activity.cancellable && canAct && (
           <button
             className="-my-2 inline-flex size-9 shrink-0 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-rose-600 dark:hover:bg-slate-800 dark:hover:text-rose-300"
             aria-label={`Stop ${activity.title}`}
@@ -138,6 +141,7 @@ function resultBadge(task: ServerTask) {
 }
 
 function TaskRow({ server, task, onMessage }: { server: ServerStatus; task: ServerTask; onMessage: (text: string) => void }) {
+  const canAct = useCan("server_management");
   const queryClient = useQueryClient();
   const run = useMutation({
     mutationFn: (stop: boolean) => api.runTask(server.id, task.id, stop),
@@ -170,7 +174,7 @@ function TaskRow({ server, task, onMessage }: { server: ServerStatus; task: Serv
           {task.lastResult === "failed" && task.lastError && <p className="mt-1 text-xs text-rose-700 dark:text-rose-300">{task.lastError}</p>}
         </div>
         <div className="flex shrink-0 gap-1">
-          {task.canRun && !task.running && (
+          {canAct && task.canRun && !task.running && (
             <Button
               variant="secondary"
               className="min-h-9 px-3"
@@ -180,7 +184,7 @@ function TaskRow({ server, task, onMessage }: { server: ServerStatus; task: Serv
               <Play className="size-4" aria-hidden="true" /> Run
             </Button>
           )}
-          {task.running && task.canCancel && (
+          {canAct && task.running && task.canCancel && (
             <Button variant="secondary" className="min-h-9 px-3" disabled={run.isPending} onClick={() => run.mutate(true)}>
               <Square className="size-4" aria-hidden="true" /> Stop
             </Button>
@@ -212,6 +216,7 @@ const maintenanceInfo: Record<string, { label: string; confirm: string; help: st
 };
 
 function TasksPanel({ server }: { server: ServerStatus }) {
+  const canAct = useCan("server_management");
   const queryClient = useQueryClient();
   const [message, setMessage] = useState<string>();
   const query = useQuery({
@@ -232,7 +237,7 @@ function TasksPanel({ server }: { server: ServerStatus }) {
     <div>
       <ErrorText error={query.error ?? maintenance.error} />
       {message && <Notice tone="success">{message}</Notice>}
-      {query.data && query.data.actions.length > 0 && (
+      {canAct && query.data && query.data.actions.length > 0 && (
         <div className="mt-2">
           <h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Maintenance</h4>
           <div className="flex flex-wrap gap-2">
@@ -268,6 +273,7 @@ function TasksPanel({ server }: { server: ServerStatus }) {
 }
 
 function DeviceRow({ server, device, onMessage }: { server: ServerStatus; device: ServerDevice; onMessage: (text: string) => void }) {
+  const canAct = useCan("server_management");
   const queryClient = useQueryClient();
   const remove = useMutation({
     mutationFn: () => api.removeDevice(server.id, device.id, server.kind === "silo" ? device.userID : undefined),
@@ -291,7 +297,7 @@ function DeviceRow({ server, device, onMessage }: { server: ServerStatus; device
         {device.lastSeenAt && <p className="text-xs text-slate-500">Last seen {ago(device.lastSeenAt)}</p>}
         <ErrorText error={remove.error} />
       </div>
-      {device.removable && (
+      {device.removable && canAct && (
         <Button
           variant="danger"
           className="min-h-9 shrink-0 px-3"

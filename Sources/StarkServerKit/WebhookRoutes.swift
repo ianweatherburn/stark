@@ -179,7 +179,16 @@ func addWebhookSettingsRoutes(_ group: RouterGroup<StarkRequestContext>, _ servi
     /// Events, newest first. `?server=` keeps one server's and Stark's own.
     group.get("events/alerts") { request, context in
         let server = request.uri.queryParameters.get("server").map { String($0.prefix(100)) }
-        return EventsResponse(events: try await services.alerts.recentEvents(serverID: server, personID: services.ownPerson(context)))
+        guard let principal = context.principal, let person = services.ownPerson(context) else {
+            return EventsResponse(events: try await services.alerts.recentEvents(serverID: server))
+        }
+        if await services.users.allows(principal, .permission(.everyoneEvents)) {
+            // Every event about their servers, and Stark's own.
+            let reach = await services.users.servers(personID: person)
+            let events = try await services.alerts.recentEvents(serverID: server).filter { $0.serverID.map(reach.contains) ?? true }
+            return EventsResponse(events: events)
+        }
+        return EventsResponse(events: try await services.alerts.recentEvents(serverID: server, personID: person))
     }
 
     group.delete("events/alerts") { request, context -> Response in

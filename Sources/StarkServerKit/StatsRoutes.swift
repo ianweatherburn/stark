@@ -53,17 +53,15 @@ actor PosterLinks {
 func addStatsRoutes(_ group: RouterGroup<StarkRequestContext>, _ services: StarkServices) {
     let posterLinks = PosterLinks()
 
-    /// A non-admin's statistics are their own plays only.
-    @Sendable func filter(_ request: Request, _ context: StarkRequestContext) -> StatsFilter {
+    /// A non-admin's statistics: their own plays, or everyone's on their servers when an admin
+    /// opened Everyone's statistics.
+    @Sendable func filter(_ request: Request, _ context: StarkRequestContext) async -> StatsFilter {
         let query = request.uri.queryParameters
         var filter = StatsFilter(
             period: query.get("period"), server: query.get("server"),
             offsetMinutes: query.get("tz").flatMap { Int($0) }, who: query.get("who"), media: query.get("media")
         )
-        if let own = services.ownPerson(context) {
-            filter.scope = .person(own)
-            filter.who = .everyone
-        }
+        await services.statsLimit(context)?.apply(&filter)
         return filter
     }
 
@@ -94,13 +92,11 @@ func addStatsRoutes(_ group: RouterGroup<StarkRequestContext>, _ services: Stark
     }
 
     group.get("stats/overview") { request, context -> StatsOverview in
-        var own = filter(request, context)
-        let scope = await services.visibility(context)
-        own.reach = scope?.reach
+        let own = await filter(request, context)
         var overview = try await services.watchStats.overview(own)
         // Playback (how streams play) counts everyone's streams on the servers this person
-        // reaches; it names no one. Everything else stays their own.
-        if let scope {
+        // reaches; it names no one. Without Everyone's statistics, the rest stays their own.
+        if let scope = await services.statsLimit(context), !scope.everyone {
             var wide = own
             wide.scope = .none
             wide.who = .everyone
@@ -121,7 +117,7 @@ func addStatsRoutes(_ group: RouterGroup<StarkRequestContext>, _ services: Stark
     group.get("stats/title") { request, context -> StatsTitleDetail in
         let query = request.uri.queryParameters
         guard let title = query.get("title"), (1...300).contains(title.count) else { throw HTTPError(.badRequest) }
-        var scoped = filter(request, context)
+        var scoped = await filter(request, context)
         switch query.get("type") {
         case "movie": scoped.scope = .movie(title: title, year: query.get("year").flatMap { Int($0) })
         case "show": scoped.scope = .show(title)
@@ -141,22 +137,25 @@ func addStatsRoutes(_ group: RouterGroup<StarkRequestContext>, _ services: Stark
 
     group.get("stats/people/{id}") { request, context -> StatsPersonDetail in
         guard let id = context.parameters.get("id").flatMap({ Int($0) }) else { throw HTTPError(.badRequest) }
-        if let own = services.ownPerson(context), own != id { throw HTTPError(.notFound) }
-        var scoped = filter(request, context)
+        let limit = await services.statsLimit(context)
+        if let limit, !limit.everyone, limit.own != id { throw HTTPError(.notFound) }
+        var scoped = await filter(request, context)
         scoped.scope = .person(id)
+        scoped.excludePerson = nil
         return try await services.watchStats.person(scoped)
     }
 
     group.get("stats/people") { request, context -> StatsPeople in
-        var everyone = filter(request, context)
+        var everyone = await filter(request, context)
         everyone.scope = .none
+        everyone.excludePerson = nil
         var people = try await services.watchStats.people(everyone)
-        if let own = services.ownPerson(context) { people.people = people.people.filter { $0.id == own } }
+        if let limit = await services.statsLimit(context), !limit.everyone { people.people = people.people.filter { $0.id == limit.own } }
         return people
     }
 
     group.get("stats/libraries") { request, context -> StatsLibraries in
-        try await services.watchStats.libraries(filter(request, context))
+        try await services.watchStats.libraries(await filter(request, context))
     }
 
     /// Links an account to a person, or splits it off on its own.

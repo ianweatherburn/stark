@@ -43,6 +43,13 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
 - "Everyone's history" under Settings > Stark users > Admin-only functions: opened to everyone, it
   lets people see every play in History on the servers their account reaches, not only their own,
   so they can find something to watch and heart it. Me and Others then mean them.
+- "Everyone's statistics": Insights > Stats for everyone on a person's servers (Everyone, Others
+  and Me, where Me is them), every person's page, and everyone on the Users page.
+- "Everyone's events": every event on the Events page about a person's servers, and Stark's own.
+- "Server details": the Servers page's Activity, Tasks and Devices and Conversions, to look at.
+  Running, cancelling and signing devices out stay with Server management.
+- Settings > Stark users lists the switches under "What people can see" and "What people can do",
+  each labelled Open to everyone.
 - "Everyone's Now Playing" does the same for Now Playing: every stream on their servers. Stopping
   or pausing someone's stream is still Stream control.
 - Insights > Stats > Playback and Ratings show everyone's streams and ratings on the servers a

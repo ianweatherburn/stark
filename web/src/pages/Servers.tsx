@@ -170,6 +170,7 @@ function RenameForm({ server, onDone }: { server: ServerStatus; onDone: () => vo
 function ServerCard({ server }: { server: ServerStatus }) {
   const admin = useCan("admin");
   const canManage = useCan("server_management");
+  const canSee = useCan("server_details");
   const [editingAddress, setEditingAddress] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const [settingKey, setSettingKey] = useState(false);
@@ -278,7 +279,7 @@ function ServerCard({ server }: { server: ServerStatus }) {
         </details>
       )}
 
-      {canManage && <ServerManage server={server} />}
+      {(canManage || canSee) && <ServerManage server={server} />}
 
       {server.probes.length > 0 && (
         <details className="mt-4 text-sm">
@@ -355,7 +356,9 @@ function bandwidth(kbps: number): string {
 /// Plex's background transcodes (Optimize, Downloads, Sync), read every 30 seconds while this
 /// page is open. Silo has none.
 function Conversions({ server }: { server: ServerStatus }) {
-  const allowed = useCan("server_management");
+  const canSee = useCan("server_details");
+  const canManage = useCan("server_management");
+  const allowed = canSee || canManage;
   const query = useQuery({
     queryKey: ["conversions", server.id],
     queryFn: () => api.conversions(server.id),

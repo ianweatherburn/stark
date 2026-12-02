@@ -4,7 +4,7 @@
 export type ServerKind = "plex" | "silo" | "jellyfin";
 
 /** Admin-only function groups an admin can open to everyone. */
-export type Permission = "stream_control" | "user_management" | "server_management" | "metadata" | "collections" | "monitoring" | "everyone_history" | "everyone_streams";
+export type Permission = "stream_control" | "user_management" | "server_management" | "metadata" | "collections" | "monitoring" | "everyone_history" | "everyone_streams" | "everyone_stats" | "everyone_events" | "server_details";
 
 export interface Me {
   signedIn: boolean;
@@ -47,7 +47,7 @@ export interface StarkUser {
 
 export interface StarkUsers {
   users: StarkUser[];
-  permissions: { id: Permission; label: string; help: string; everyone: boolean }[];
+  permissions: { id: Permission; label: string; help: string; everyone: boolean; see: boolean }[];
   ownerHasPin: boolean;
 }
 export type ConnectionScope = "local" | "remote" | "relay" | "overlay";

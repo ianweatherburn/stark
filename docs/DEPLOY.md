@@ -453,21 +453,33 @@ What a person who isn't an admin sees:
 - No Settings for servers, alerts, Apprise, webhooks, links, updates or Stark users. Apprise
   messages and alert settings stay with admins.
 
-**Admin-only functions** on the same screen opens groups of functions to everyone. Each starts
-admin-only:
+**Admin-only functions** on the same screen opens groups of functions to everyone with **Open to
+everyone**. Each starts admin-only. What people see is always limited to the servers their own
+account reaches.
 
-| Group | What it covers |
+What people can see:
+
+| Switch | What it covers |
+| --- | --- |
+| Server logs | Each server's own log on the Logs page |
+| Everyone's history | Every play in History and its History details, not only their own |
+| Everyone's Now Playing | Every stream on Now Playing |
+| Everyone's statistics | Insights > Stats for everyone (with Everyone, Others and Me), every person's page, and everyone on Users |
+| Everyone's events | Every event on the Events page: everyone's streams and ratings, server health, updates |
+| Server details | Background activity, scheduled tasks, signed-in devices and conversions on the Servers page |
+
+What people can do:
+
+| Switch | What it covers |
 | --- | --- |
 | Stream control | Stop, pause and message streams |
 | User management | Manage users, invitations, Link accounts, aliases and hiding people |
-| Server management | Activities, scheduled tasks, maintenance, devices, conversions and library actions |
+| Server management | Running and cancelling tasks and activities, maintenance, signing devices out, library actions |
 | Metadata | Fix match, artwork, refresh and analyse |
 | Collections | Add to and remove from collections |
-| Monitoring | Each server's own log on the Logs page |
-| Everyone's history | Every play in History on the servers the person reaches, not only their own |
-| Everyone's Now Playing | Every stream on Now Playing on the servers the person reaches |
 
-Stark's own settings (servers, alerts, Apprise, webhooks and Stark users) always stay admin-only.
+Stark's own settings (servers, alerts, Apprise, webhooks and Stark users) and Manage users' email
+addresses and invitations always stay admin-only.
 Turning **Allowed** off signs that person out everywhere and deletes the tokens Stark kept for them.
 
 ## Skip sign-in on your home network

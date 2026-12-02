@@ -381,7 +381,7 @@ function StatsSection({ id, title, summary, children }: { id: SectionID; title: 
 
 /// Insights > Stats: filters, a jump bar, and the six sections.
 export function StatsView() {
-  const admin = useCan("admin");
+  const admin = useCan("everyone_stats");
   const filters = useStatsFilters();
   const { period, server, media, who, measure, set, setPeriod } = filters;
   const { byID } = useServerOptions();
@@ -420,7 +420,7 @@ export function StatsView() {
         </button>
         <div id="stats-filters" className={`${filtersOpen ? "flex" : "hidden"} flex-wrap items-center gap-2 sm:flex`}>
           <Segmented value={media} options={mediaOptions} onChange={(value) => set("media", value, "all")} label="Movies or TV" />
-          <Segmented value={who} options={whoOptions} onChange={(value) => set("who", value, "everyone")} label="Whose plays" />
+          {admin && <Segmented value={who} options={whoOptions} onChange={(value) => set("who", value, "everyone")} label="Whose plays" />}
           <Segmented value={measure} options={measureOptions} onChange={(value) => set("measure", value, "plays")} label="Measure charts by" />
         </div>
       </div>
@@ -646,7 +646,7 @@ function PeopleSection({ data, filters }: { data: StatsOverview; filters: Filter
 }
 
 function PlaybackSection({ data, filters }: { data: StatsOverview; filters: Filters }) {
-  const admin = useCan("admin");
+  const admin = useCan("everyone_stats");
   const everyStream = filters.media !== "all" || filters.who !== "everyone";
   const labels = bucketLabels(data);
   return (

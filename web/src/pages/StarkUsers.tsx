@@ -97,12 +97,18 @@ export function StarkUsersSettings() {
       <div className="space-y-2">
         <h3 className="text-sm font-semibold">Admin-only functions</h3>
         <p className="text-sm text-slate-600 dark:text-slate-400">
-          Each of these is for admins only until you turn on Open to everyone. Stark's own settings (servers, alerts, Apprise, webhooks and Stark users) stay
-          admin-only.
+          Each of these is for admins only until you turn on Open to everyone. Everything people see stays limited to the servers their own account reaches. Stark's own
+          settings (servers, alerts, Apprise, webhooks and Stark users) and Manage users stay admin-only.
         </p>
         <ErrorText error={permissions.error} />
+        {[
+          { see: true, title: "What people can see" },
+          { see: false, title: "What people can do" },
+        ].map((group) => (
+        <div key={group.title}>
+        <h4 className="mt-4 text-xs font-semibold uppercase tracking-wide text-slate-500">{group.title}</h4>
         <div className="divide-y divide-slate-200 dark:divide-slate-800">
-          {(data.data?.permissions ?? []).map((permission) => (
+          {(data.data?.permissions ?? []).filter((permission) => permission.see === group.see).map((permission) => (
             <div key={permission.id} className="flex flex-col gap-1 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
               <div className="min-w-0">
                 <p className="font-medium">{permission.label}</p>
@@ -117,6 +123,8 @@ export function StarkUsersSettings() {
             </div>
           ))}
         </div>
+        </div>
+        ))}
       </div>
     </div>
   );

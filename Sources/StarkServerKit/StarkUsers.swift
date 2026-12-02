@@ -38,6 +38,17 @@ enum Permission: String, Codable, Sendable, CaseIterable {
     case monitoring
     case everyoneHistory = "everyone_history"
     case everyoneStreams = "everyone_streams"
+    case everyoneStats = "everyone_stats"
+    case everyoneEvents = "everyone_events"
+    case serverDetails = "server_details"
+
+    /// Information to look at, or something that changes a server or a person's access.
+    var seeOnly: Bool {
+        switch self {
+        case .monitoring, .everyoneHistory, .everyoneStreams, .everyoneStats, .everyoneEvents, .serverDetails: true
+        default: false
+        }
+    }
 
     var label: String {
         switch self {
@@ -49,6 +60,9 @@ enum Permission: String, Codable, Sendable, CaseIterable {
         case .monitoring: "Server logs"
         case .everyoneHistory: "Everyone's history"
         case .everyoneStreams: "Everyone's Now Playing"
+        case .everyoneStats: "Everyone's statistics"
+        case .everyoneEvents: "Everyone's events"
+        case .serverDetails: "Server details"
         }
     }
 
@@ -62,6 +76,9 @@ enum Permission: String, Codable, Sendable, CaseIterable {
         case .monitoring: "Each server's own log on the Logs page, and downloading Plex's log files."
         case .everyoneHistory: "See everyone's plays in History, not only your own, on the servers your account reaches."
         case .everyoneStreams: "See everyone's streams on Now Playing, not only your own, on the servers your account reaches. Stopping or pausing them is Stream control."
+        case .everyoneStats: "See everyone's statistics in Insights, every person's page, and everyone on the Users page, on the servers your account reaches."
+        case .everyoneEvents: "See every event on the Events page (everyone's streams, ratings, server health, updates), not only your own."
+        case .serverDetails: "See each server's background activity, scheduled tasks, signed-in devices and conversions on the Servers page. Running, cancelling or signing out is Server management."
         }
     }
 }
@@ -117,7 +134,8 @@ enum AccessRules {
             case "refresh", "lists", "people", "poster": return .anyone
             case "address", "name", "silo": return .admin
             case "sessions": return .permission(.streamControl)
-            case "activity", "tasks", "maintenance", "devices", "libraries", "conversions": return .permission(.serverManagement)
+            case "activity", "tasks", "devices", "conversions": return reading ? .permission(.serverDetails) : .permission(.serverManagement)
+            case "maintenance", "libraries": return .permission(.serverManagement)
             // Server health (CPU, memory, network, disks) is for everyone: one shared sampler
             // reads each server, however many people look.
             case "resources": return reading ? .anyone : .admin
@@ -184,6 +202,8 @@ struct PermissionSetting: Codable, Sendable {
     var help: String
     /// True when everyone may use it, not only admins.
     var everyone: Bool
+    /// Information to look at, listed under "What people can see".
+    var see: Bool
 }
 
 struct StarkUserAccessRequest: Decodable {

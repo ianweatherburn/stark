@@ -155,7 +155,7 @@ func addStarkUserRoutes(_ group: RouterGroup<StarkRequestContext>, _ services: S
         let open = await services.users.openPermissions()
         return StarkUsersResponse(
             users: try await services.users.list(serverNames: names),
-            permissions: Permission.allCases.map { PermissionSetting(id: $0.rawValue, label: $0.label, help: $0.help, everyone: open.contains($0)) },
+            permissions: Permission.allCases.map { PermissionSetting(id: $0.rawValue, label: $0.label, help: $0.help, everyone: open.contains($0), see: $0.seeOnly) },
             ownerHasPin: try await services.users.pinHash(personID: nil) != nil
         )
     }
@@ -261,6 +261,42 @@ extension StarkServices {
         guard let principal = context.principal, !principal.admin, let person = principal.personID,
               await users.allows(principal, .permission(.everyoneHistory)) else { return nil }
         return await users.servers(personID: person)
+    }
+
+    /// How a non-admin's statistics are limited; nil for admins.
+    struct StatsLimit: Sendable {
+        var own: Int
+        var reach: Set<String>
+        /// Everyone's statistics is open: every person on their servers, not only them.
+        var everyone: Bool
+
+        /// Keeps a filter to what this person may see. With everyone's statistics open, Me and
+        /// Others are about them, not the owner.
+        func apply(_ filter: inout StatsFilter) {
+            filter.reach = reach
+            if everyone {
+                if filter.scope == .none {
+                    switch filter.who {
+                    case .me: filter.scope = .person(own)
+                    case .others: filter.excludePerson = own
+                    case .everyone: break
+                    }
+                }
+            } else if case .person = filter.scope {
+                filter.scope = .person(own)
+            } else if filter.scope == .none {
+                filter.scope = .person(own)
+            }
+            filter.who = .everyone
+        }
+    }
+
+    func statsLimit(_ context: StarkRequestContext) async -> StatsLimit? {
+        guard let principal = context.principal, !principal.admin, let person = principal.personID else { return nil }
+        return StatsLimit(
+            own: person, reach: await users.servers(personID: person),
+            everyone: await users.allows(principal, .permission(.everyoneStats))
+        )
     }
 
     /// nil for admins, who see everything.

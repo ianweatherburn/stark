@@ -551,18 +551,24 @@ func addRatingRoutes(_ group: RouterGroup<StarkRequestContext>, _ services: Star
             offsetMinutes: query.get("tz").flatMap { Int($0) }, who: query.get("who"), media: query.get("media")
         )
         if let person = query.get("person").flatMap({ Int($0) }) { filter.scope = .person(person) }
-        if let own = services.ownPerson(context), filter.scope != .none {
-            // A person's own page: only ever their own.
-            filter.scope = .person(own)
-            filter.who = .everyone
-        }
         return filter
     }
 
-    /// Insights > Ratings shows everyone's ratings, on the servers the viewer reaches.
+    /// Insights > Ratings shows everyone's ratings on the servers the viewer reaches; a person's
+    /// page is only ever their own unless Everyone's statistics is open.
     @Sendable func wide(_ request: Request, _ context: StarkRequestContext) async -> StatsFilter {
         var filter = filter(request, context)
-        if filter.scope == .none, let scope = await services.visibility(context) { filter.reach = scope.reach }
+        guard let limit = await services.statsLimit(context) else { return filter }
+        filter.reach = limit.reach
+        if case .person = filter.scope, !limit.everyone { filter.scope = .person(limit.own) }
+        if filter.scope == .none, limit.everyone {
+            switch filter.who {
+            case .me: filter.scope = .person(limit.own)
+            case .others: filter.excludePerson = limit.own
+            case .everyone: break
+            }
+        }
+        filter.who = .everyone
         return filter
     }
 

@@ -320,11 +320,24 @@ func addHistoryRoutes(_ group: RouterGroup<StarkRequestContext>, _ services: Sta
     /// sees only themselves.
     group.get("users") { request, context -> UsersSummary in
         let query = request.uri.queryParameters
-        var summary = try await queries.users(StatsFilter(period: query.get("period") ?? "month", server: query.get("server"), offsetMinutes: nil))
-        if let own = services.ownPerson(context) {
-            summary.users = summary.users.filter { $0.id == own }
+        var filter = StatsFilter(period: query.get("period") ?? "month", server: query.get("server"), offsetMinutes: nil)
+        let limit = await services.statsLimit(context)
+        filter.reach = limit?.reach
+        var summary = try await queries.users(filter)
+        if let limit {
+            if limit.everyone {
+                // Everyone on their servers, with only the accounts on those servers.
+                summary.users = summary.users.compactMap { user in
+                    var user = user
+                    user.accounts = user.accounts.filter { limit.reach.contains($0.serverID) }
+                    return user.accounts.isEmpty ? nil : user
+                }
+            } else {
+                summary.users = summary.users.filter { $0.id == limit.own }
+            }
             summary.totalPlays = summary.users.reduce(0) { $0 + $1.plays }
             summary.totalSeconds = summary.users.reduce(0) { $0 + $1.movieSeconds + $1.tvSeconds }
+            if !limit.everyone { summary.untimedPlays = 0 }
         }
         return summary
     }

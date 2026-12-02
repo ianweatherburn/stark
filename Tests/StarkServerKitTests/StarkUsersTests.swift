@@ -30,7 +30,9 @@ import Testing
         #expect(rule(.get, "/api/manage/p") == .permission(.userManagement))
         #expect(rule(.put, "/api/stats/people/3") == .permission(.userManagement))
         #expect(rule(.post, "/api/servers/p/maintenance/clean") == .permission(.serverManagement))
-        #expect(rule(.get, "/api/servers/p/tasks") == .permission(.serverManagement))
+        #expect(rule(.get, "/api/servers/p/tasks") == .permission(.serverDetails))
+        #expect(rule(.post, "/api/servers/p/tasks/t/run") == .permission(.serverManagement))
+        #expect(rule(.get, "/api/servers/p/maintenance") == .permission(.serverManagement))
         #expect(rule(.post, "/api/servers/p/items/10/match") == .permission(.metadata))
         #expect(rule(.put, "/api/servers/p/items/10/collections/5") == .permission(.collections))
         #expect(rule(.get, "/api/servers/p/logs") == .permission(.monitoring))
@@ -166,6 +168,22 @@ import Testing
                 try await client.execute(uri: "/api/history", method: .get, headers: [.cookie: cookie]) { response in
                     let text = String(buffer: response.body)
                     #expect(text.contains("Heat") && !text.contains("Alien"))
+                }
+
+                // Everyone's statistics: another person's page opens once it's open.
+                let ian = try #require(try await services.database.query("SELECT person_id FROM watch_accounts WHERE external_id = '1'").first?.column("person_id")?.integer)
+                try await client.execute(uri: "/api/stats/people/\(ian)?period=all", method: .get, headers: [.cookie: cookie]) { response in
+                    #expect(response.status == .notFound)
+                }
+                try await client.execute(uri: "/api/users?period=all", method: .get, headers: [.cookie: cookie]) { response in
+                    #expect(!String(buffer: response.body).contains(#""name":"ian""#))
+                }
+                _ = try await services.users.setOpen(["everyone_stats": true])
+                try await client.execute(uri: "/api/stats/people/\(ian)?period=all", method: .get, headers: [.cookie: cookie]) { response in
+                    #expect(response.status == .ok)
+                }
+                try await client.execute(uri: "/api/users?period=all", method: .get, headers: [.cookie: cookie]) { response in
+                    #expect(String(buffer: response.body).contains(#""name":"ian""#))
                 }
 
                 // The owner sets a PIN (confirmed with the password) and picks with it.
