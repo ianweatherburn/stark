@@ -2,9 +2,9 @@ import Foundation
 import StarkCore
 
 // Signing in to Stark with a Silo account: Silo's device pairing (`/api/v2/auth/device/*`). Stark
-// opens a request, the person approves its code in Silo, and Stark collects the session tokens,
-// reads whose account approved it, and then signs that Silo session out again. Stark keeps none
-// of the tokens.
+// opens a request, the person approves its code in Silo, and Stark collects the session tokens and
+// reads whose account approved it. For the owner Stark signs that Silo session out again; for
+// anyone else it keeps the tokens (sealed) to rate and favorite as them.
 
 public struct SiloDeviceLogin: Sendable, Hashable {
     public var deviceCode: String
@@ -17,9 +17,22 @@ public struct SiloDeviceLogin: Sendable, Hashable {
 
 public enum SiloDeviceLoginState: Sendable, Hashable {
     case pending
-    /// Approved: the approving account, and the session's access token to sign out with.
-    case approved(accountID: String, username: String, accessToken: String)
+    /// Approved: the approving account and the session's tokens.
+    case approved(accountID: String, username: String, tokens: SiloTokens)
     case ended(String)
+}
+
+/// A Silo login session's tokens. The access token is short-lived; the refresh token renews it.
+public struct SiloTokens: Codable, Sendable, Hashable {
+    public var accessToken: String
+    public var refreshToken: String?
+    public var expiresIn: Int?
+
+    public init(accessToken: String, refreshToken: String? = nil, expiresIn: Int? = nil) {
+        self.accessToken = accessToken
+        self.refreshToken = refreshToken
+        self.expiresIn = expiresIn
+    }
 }
 
 public struct SiloAccount: Codable, Sendable, Hashable {
@@ -40,6 +53,8 @@ struct SiloDeviceStartResponse: Decodable {
 struct SiloDevicePollResponse: Decodable {
     struct Tokens: Decodable {
         var access_token: String
+        var refresh_token: String?
+        var expires_in: Int?
         var user: SiloAccount?
     }
     var status: String
@@ -73,7 +88,8 @@ extension SiloClient {
         case "pending": return .pending
         case "approved":
             guard let tokens = poll.tokens, let user = tokens.user else { throw ServerClientError.invalidResponse("Silo approved the sign-in without an account.") }
-            return .approved(accountID: user.id, username: user.username, accessToken: tokens.access_token)
+            return .approved(accountID: user.id, username: user.username,
+                             tokens: SiloTokens(accessToken: tokens.access_token, refreshToken: tokens.refresh_token, expiresIn: tokens.expires_in))
         case "denied": return .ended("The sign-in was denied in Silo.")
         case "expired": return .ended("The code expired. Start again.")
         case "canceled": return .ended("The sign-in was cancelled.")
@@ -89,6 +105,18 @@ extension SiloClient {
     /// The account this client's credential (API key or session token) belongs to.
     public func account() async throws -> SiloAccount {
         try JSONDecoder().decodeBody(SiloAccount.self, from: try await adminRequest("GET", "api/v2/account/me"))
+    }
+
+    /// Exchanges a refresh token for a new pair (`POST /api/v2/auth/refresh`).
+    public func refresh(_ refreshToken: String) async throws -> SiloTokens {
+        struct Refreshed: Decodable {
+            var access_token: String
+            var refresh_token: String
+            var expires_in: Int
+        }
+        let response = try await publicPost("api/v2/auth/refresh", ["refresh_token": refreshToken])
+        let fresh = try JSONDecoder().decodeBody(Refreshed.self, from: response)
+        return SiloTokens(accessToken: fresh.access_token, refreshToken: fresh.refresh_token, expiresIn: fresh.expires_in)
     }
 
     /// Signs this client's session token out. Stark only needed it to read who approved.

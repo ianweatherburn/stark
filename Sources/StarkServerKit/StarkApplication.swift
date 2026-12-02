@@ -69,6 +69,7 @@ public enum StarkApplication {
         let database = try await Database.open(path: inMemoryDatabase ? nil : configuration.databasePath, logger: logger)
         let secrets = try SecretBox.load(configuration: configuration, logger: logger)
         let owners = OwnerStore(database: database)
+        let users = StarkUserStore(database: database, secrets: secrets)
         let setupGate = SetupGate()
         if try await !owners.hasOwner() {
             let code = await setupGate.issueCode()
@@ -131,6 +132,7 @@ public enum StarkApplication {
             changelog: Changelog.load(resourcesDirectory: configuration.resourcesDirectory),
             database: database,
             owners: owners,
+            users: users,
             sessions: SessionStore(database: database),
             audit: AuditLog(database: database),
             setupGate: setupGate,

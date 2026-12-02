@@ -34,6 +34,16 @@ struct MeResponse: ResponseCodable {
     var localNetwork = false
     /// The address Stark sees for this device, so the owner can check `STARK_LOCAL_NETWORKS`.
     var address: String?
+    /// The name shown for whoever is signed in: the owner's username or the person's alias or name.
+    var name: String?
+    var admin = false
+    var owner = false
+    var personId: Int?
+    /// The admin-only functions (`Permission` ids) this user may use.
+    var can: [String] = []
+    var hasPin = false
+    /// A local-network device that must pick whose Stark it is before anything else.
+    var pickProfile = false
 }
 
 struct ServersResponse: ResponseCodable {

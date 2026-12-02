@@ -23,7 +23,7 @@ import StarkCore
         }
         #expect(try state(#"{"status":"pending","poll_after":5,"opened":false,"profile_id":"","profile_token":"","temporary":false}"#) == .pending)
         let approved = try state(#"{"status":"approved","tokens":{"access_token":"a","refresh_token":"r","expires_in":900,"user":{"id":"u1","username":"ian","role":"admin"}}}"#)
-        #expect(approved == .approved(accountID: "u1", username: "ian", accessToken: "a"))
+        #expect(approved == .approved(accountID: "u1", username: "ian", tokens: SiloTokens(accessToken: "a", refreshToken: "r", expiresIn: 900)))
         if case .ended = try state(#"{"status":"denied"}"#) {} else { Issue.record("denied should end the sign-in") }
         #expect(throws: (any Error).self) { try state(#"{"status":"approved"}"#) }
     }

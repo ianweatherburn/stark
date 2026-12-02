@@ -77,12 +77,16 @@ struct OriginCheckMiddleware<Context: RequestContext>: RouterMiddleware {
     }
 }
 
-/// Loads the session from the cookie when present. Does not require one. Without a session, a
-/// request straight from a listed local network counts as the owner, once the owner exists.
+/// Loads the session from the cookie when present, and who it belongs to. Does not require one.
+///
+/// Without a session, a request straight from a listed local network counts as the owner, once
+/// the owner exists, but only while nobody else may use Stark. Once others may, a local device
+/// picks whose Stark it is (the profile picker) instead; admins need their PIN.
 struct SessionMiddleware: RouterMiddleware {
     typealias Context = StarkRequestContext
     let sessions: SessionStore
     let owners: OwnerStore
+    let users: StarkUserStore
     let localAccess: LocalNetworkAccess
 
     func handle(_ request: Request, context: Context, next: (Request, Context) async throws -> Response) async throws -> Response {
@@ -90,24 +94,53 @@ struct SessionMiddleware: RouterMiddleware {
         if let token = request.cookies[SessionStore.cookieName]?.value, !token.isEmpty {
             context.session = try await sessions.validate(token: token)
         }
+        if let session = context.session {
+            if let person = session.personID {
+                context.principal = try await users.principal(personID: person)
+                // Taken off Stark since signing in: the session no longer counts.
+                if context.principal == nil { context.session = nil }
+            } else if let owner = try await owners.owner() {
+                context.principal = .owner(owner.account.username)
+            }
+        }
         // A local device counts as local even with a cookie left from an earlier sign-in, so the
         // page shows the same thing either way.
         if localAccess.allows(address: context.remoteAddress?.ipAddress, headerNames: request.headers.map { $0.name.canonicalName }),
-           try await owners.hasOwner() {
+           let owner = try await owners.owner() {
             context.localNetwork = true
-            if context.session == nil { context.session = SessionRecord.localNetwork }
+            if context.session == nil, await !users.hasOtherUsers() {
+                context.session = SessionRecord.localNetwork
+                context.principal = .owner(owner.account.username)
+            }
         }
         return try await next(request, context)
     }
 }
 
-/// Requires a signed-in Owner.
+/// Requires someone signed in, and keeps them to what they may use: admin-only functions, and
+/// for everyone but admins, only the servers their accounts reach.
 struct RequireSessionMiddleware: RouterMiddleware {
     typealias Context = StarkRequestContext
+    let users: StarkUserStore
 
     func handle(_ request: Request, context: Context, next: (Request, Context) async throws -> Response) async throws -> Response {
-        guard context.session != nil else {
+        guard context.session != nil, let principal = context.principal else {
             throw HTTPError(.unauthorized, message: "Sign in to Stark first.")
+        }
+        let requirement = AccessRules.requirement(method: request.method, path: request.uri.path)
+        guard await users.allows(principal, requirement) else {
+            throw HTTPError(.forbidden, message: requirement == .owner
+                ? "Only the owner account can do this."
+                : "Only an admin can do this. Ask an admin to open it to everyone in Settings > Stark users.")
+        }
+        if !principal.admin, let person = principal.personID {
+            let wanted = AccessRules.serverIDs(path: request.uri.path, query: request.uri.query)
+            if !wanted.isEmpty {
+                let reach = await users.servers(personID: person)
+                guard wanted.allSatisfy(reach.contains) else {
+                    throw HTTPError(.notFound, message: "That server isn't one your account can use.")
+                }
+            }
         }
         return try await next(request, context)
     }

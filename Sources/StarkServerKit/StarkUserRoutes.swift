@@ -1,0 +1,168 @@
+import Foundation
+import Hummingbird
+import HTTPTypes
+
+/// One profile on a local device's picker.
+struct ProfileChoice: Codable, Sendable {
+    /// nil for the owner.
+    var personId: Int?
+    var name: String
+    var admin: Bool
+    /// The profile asks for its PIN. Admins always do.
+    var needsPin: Bool
+    var hasAvatar: Bool
+}
+
+struct ProfilesResponse: ResponseCodable {
+    var profiles: [ProfileChoice]
+}
+
+struct PickProfileRequest: Decodable {
+    var personId: Int?
+    var pin: String?
+}
+
+extension StarkServices {
+    /// What the web app needs to know about whoever is using it.
+    func me(_ context: StarkRequestContext) async throws -> MeResponse {
+        guard context.session != nil, let principal = context.principal else {
+            let hasOwner = try await owners.hasOwner()
+            let pick = context.localNetwork && hasOwner
+            return MeResponse(signedIn: false, username: nil, localNetwork: context.localNetwork, pickProfile: pick)
+        }
+        var can: [String] = []
+        for permission in Permission.allCases where await users.allows(principal, .permission(permission)) {
+            can.append(permission.rawValue)
+        }
+        let hasPin = (try? await users.pinHash(personID: principal.personID)) != nil
+        return MeResponse(
+            signedIn: true, username: principal.isOwner ? principal.name : nil,
+            localNetwork: context.session?.idHash == SessionRecord.localNetwork.idHash, address: context.clientIP,
+            name: principal.name, admin: principal.admin, owner: principal.isOwner, personId: principal.personID,
+            can: can, hasPin: hasPin
+        )
+    }
+
+    /// Starts a Stark session for the owner (no person) or a Stark user, and answers as `auth/me` does.
+    func startSession(_ request: Request, _ context: StarkRequestContext, personID: Int?, via: String) async throws -> Response {
+        await loginLimiter.recordSuccess(context.clientIP)
+        let (token, record) = try await sessions.create(userAgent: request.headers[.userAgent], ip: context.clientIP, personID: personID)
+        var signedIn = context
+        signedIn.session = record
+        if let personID {
+            guard let principal = try await users.principal(personID: personID) else { throw HTTPError(.forbidden) }
+            signedIn.principal = principal
+        } else if let owner = try await owners.owner() {
+            signedIn.principal = .owner(owner.account.username)
+        }
+        await audit.record("login.succeeded", detail: "\(signedIn.principal?.name ?? "?") via \(via)", ip: context.clientIP)
+        var response = try await me(signedIn).response(from: request, context: context)
+        response.setCookie(sessionCookie(token, secure: configuration.secureCookies))
+        return response
+    }
+}
+
+/// The local device's profile picker. Public, but only on a local network.
+func addProfilePickerRoutes(_ api: RouterGroup<StarkRequestContext>, _ services: StarkServices) {
+    api.get("auth/profiles") { _, context -> ProfilesResponse in
+        guard context.localNetwork, let owner = try await services.owners.owner() else {
+            throw HTTPError(.notFound)
+        }
+        var profiles = [ProfileChoice(personId: nil, name: owner.account.username, admin: true, needsPin: true, hasAvatar: false)]
+        let rows = try await services.database.query(
+            """
+            SELECT u.person_id, u.admin, u.pin_hash IS NOT NULL AS has_pin, COALESCE(NULLIF(p.alias, ''), p.name) AS name
+            FROM stark_users u JOIN watch_people p ON p.id = u.person_id WHERE u.allowed = 1
+            ORDER BY name COLLATE NOCASE
+            """
+        )
+        for row in rows {
+            guard let id = row.column("person_id")?.integer else { continue }
+            let admin = row.column("admin")?.integer == 1
+            profiles.append(ProfileChoice(
+                personId: id, name: row.column("name")?.string ?? "Someone", admin: admin,
+                needsPin: admin || row.column("has_pin")?.integer == 1, hasAvatar: true
+            ))
+        }
+        return ProfilesResponse(profiles: profiles)
+    }
+
+    api.post("auth/profiles/pick") { request, context -> Response in
+        guard context.localNetwork, try await services.owners.hasOwner() else { throw HTTPError(.notFound) }
+        let ip = context.clientIP
+        if let wait = await services.loginLimiter.retryAfter(ip) {
+            throw HTTPError(.tooManyRequests, headers: [.retryAfter: "\(wait)"], message: "Too many wrong PINs. Try again in \(wait) seconds.")
+        }
+        let body = try await request.decode(as: PickProfileRequest.self, context: context)
+        let admin: Bool
+        if let person = body.personId {
+            guard let principal = try await services.users.principal(personID: person) else {
+                throw HTTPError(.forbidden, message: "That profile can't use Stark.")
+            }
+            admin = principal.admin
+        } else {
+            admin = true
+        }
+        let hash = try await services.users.pinHash(personID: body.personId)
+        if admin || hash != nil {
+            guard let hash else {
+                throw HTTPError(.forbidden, message: "This admin profile has no PIN yet. Sign in with Plex, Silo or the owner password, then set a PIN in Settings.")
+            }
+            guard let pin = body.pin, StarkUserStore.validPIN(pin), try await PasswordHasher.verify(pin, hash: hash) else {
+                await services.loginLimiter.recordFailure(ip)
+                await services.audit.record("login.failed", detail: "profile PIN", ip: ip)
+                throw HTTPError(.unauthorized, message: "Wrong PIN.")
+            }
+        }
+        return try await services.startSession(request, context, personID: body.personId, via: "profile picker")
+    }
+}
+
+func addStarkUserRoutes(_ group: RouterGroup<StarkRequestContext>, _ services: StarkServices) {
+    @Sendable func response() async throws -> StarkUsersResponse {
+        let names = Dictionary(((try? await services.servers.all()) ?? []).map { ($0.id, $0.displayName) }, uniquingKeysWith: { first, _ in first })
+        let open = await services.users.openPermissions()
+        return StarkUsersResponse(
+            users: try await services.users.list(serverNames: names),
+            permissions: Permission.allCases.map { PermissionSetting(id: $0.rawValue, label: $0.label, help: $0.help, everyone: open.contains($0)) },
+            ownerHasPin: try await services.users.pinHash(personID: nil) != nil
+        )
+    }
+
+    group.get("stark/users") { _, _ in try await response() }
+
+    group.put("stark/users/{personId}") { request, context -> StarkUsersResponse in
+        guard let person = context.parameters.get("personId", as: Int.self) else { throw HTTPError(.badRequest) }
+        let body = try await request.decode(as: StarkUserAccessRequest.self, context: context)
+        if context.principal?.personID == person, !body.admin || !body.allowed {
+            throw HTTPError(.conflict, message: "You can't take your own access away. Ask another admin.")
+        }
+        try await services.users.setAccess(personID: person, allowed: body.allowed, admin: body.admin)
+        await services.audit.record("stark_user.changed", detail: "\(person) allowed=\(body.allowed) admin=\(body.admin)", ip: context.clientIP)
+        return try await response()
+    }
+
+    group.put("stark/permissions") { request, context -> StarkUsersResponse in
+        let body = try await request.decode(as: PermissionsRequest.self, context: context)
+        _ = try await services.users.setOpen(body.everyone)
+        await services.audit.record("permissions.changed", ip: context.clientIP)
+        return try await response()
+    }
+
+    /// Sets or removes your own PIN, used on a local device's profile picker.
+    group.put("auth/pin") { request, context -> MeResponse in
+        guard let principal = context.principal else { throw HTTPError(.unauthorized) }
+        let body = try await request.decode(as: PinRequest.self, context: context)
+        let pin = body.pin.trimmingCharacters(in: .whitespaces)
+        if !pin.isEmpty, !StarkUserStore.validPIN(pin) { throw HTTPError(.badRequest, message: "Use 4 to 8 digits.") }
+        if principal.isOwner {
+            guard let owner = try await services.owners.owner(), let password = body.password,
+                  try await PasswordHasher.verify(password, hash: owner.passwordHash) else {
+                throw HTTPError(.forbidden, message: "The password is wrong.")
+            }
+        }
+        try await services.users.setPIN(personID: principal.personID, pin: pin.isEmpty ? nil : pin)
+        await services.audit.record(pin.isEmpty ? "pin.removed" : "pin.set", detail: principal.name, ip: context.clientIP)
+        return try await services.me(context)
+    }
+}

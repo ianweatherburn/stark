@@ -74,6 +74,8 @@ public struct SessionRecord: Sendable, Equatable {
     public var idHash: String
     public var createdAt: Date
     public var expiresAt: Date
+    /// The Stark user (a person on the Users page) signed in; nil for the owner.
+    public var personID: Int? = nil
 
     /// Stands in for a session on a request from a local network. It isn't stored, so revoking
     /// it does nothing.
@@ -90,21 +92,23 @@ struct SessionStore: Sendable {
 
     let database: Database
 
-    func create(userAgent: String?, ip: String?) async throws -> (token: String, record: SessionRecord) {
+    func create(userAgent: String?, ip: String?, personID: Int? = nil) async throws -> (token: String, record: SessionRecord) {
         let token = RandomToken.make()
         let now = Date()
         let record = SessionRecord(
             idHash: RandomToken.sha256Hex(token),
             createdAt: now,
-            expiresAt: now.addingTimeInterval(Self.absoluteLifetime)
+            expiresAt: now.addingTimeInterval(Self.absoluteLifetime),
+            personID: personID
         )
         try await database.query(
-            "INSERT INTO sessions (id_hash, created_at, last_seen_at, expires_at, user_agent, ip) VALUES (?, ?, ?, ?, ?, ?)",
+            "INSERT INTO sessions (id_hash, created_at, last_seen_at, expires_at, user_agent, ip, person_id) VALUES (?, ?, ?, ?, ?, ?, ?)",
             [
                 .text(record.idHash), .float(now.timeIntervalSince1970), .float(now.timeIntervalSince1970),
                 .float(record.expiresAt.timeIntervalSince1970),
                 userAgent.map { .text(String($0.prefix(256))) } ?? .null,
                 ip.map { .text($0) } ?? .null,
+                personID.map { .integer($0) } ?? .null,
             ]
         )
         return (token, record)
@@ -114,7 +118,7 @@ struct SessionStore: Sendable {
     func validate(token: String) async throws -> SessionRecord? {
         let idHash = RandomToken.sha256Hex(token)
         guard let row = try await database.query(
-            "SELECT created_at, last_seen_at, expires_at FROM sessions WHERE id_hash = ?", [.text(idHash)]
+            "SELECT created_at, last_seen_at, expires_at, person_id FROM sessions WHERE id_hash = ?", [.text(idHash)]
         ).first,
             let created = row.column("created_at")?.double,
             let lastSeen = row.column("last_seen_at")?.double,
@@ -131,7 +135,8 @@ struct SessionStore: Sendable {
         return SessionRecord(
             idHash: idHash,
             createdAt: Date(timeIntervalSince1970: created),
-            expiresAt: Date(timeIntervalSince1970: expires)
+            expiresAt: Date(timeIntervalSince1970: expires),
+            personID: row.column("person_id")?.integer
         )
     }
 
@@ -139,12 +144,13 @@ struct SessionStore: Sendable {
         try await database.query("DELETE FROM sessions WHERE id_hash = ?", [.text(idHash)])
     }
 
-    /// Signs out every browser, for example after a password change.
+    /// Signs the owner out of every browser, for example after a password change. Other
+    /// people's sessions are theirs and stay.
     func revokeAll(except idHash: String? = nil) async throws {
         if let idHash {
-            try await database.query("DELETE FROM sessions WHERE id_hash != ?", [.text(idHash)])
+            try await database.query("DELETE FROM sessions WHERE id_hash != ? AND person_id IS NULL", [.text(idHash)])
         } else {
-            try await database.query("DELETE FROM sessions")
+            try await database.query("DELETE FROM sessions WHERE person_id IS NULL")
         }
     }
 }
