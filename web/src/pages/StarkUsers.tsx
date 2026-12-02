@@ -97,7 +97,7 @@ export function StarkUsersSettings() {
       <div className="space-y-2">
         <h3 className="text-sm font-semibold">Admin-only functions</h3>
         <p className="text-sm text-slate-600 dark:text-slate-400">
-          These are for admins only. Open one to everyone to let every Stark user use it. Stark's own settings (servers, alerts, Apprise, webhooks and Stark users) stay
+          Each of these is for admins only until you turn on Open to everyone. Stark's own settings (servers, alerts, Apprise, webhooks and Stark users) stay
           admin-only.
         </p>
         <ErrorText error={permissions.error} />
@@ -109,10 +109,10 @@ export function StarkUsersSettings() {
                 <p className="text-sm text-slate-600 dark:text-slate-400">{permission.help}</p>
               </div>
               <Toggle
-                label={permission.everyone ? "Everyone" : "Admins only"}
-                checked={!permission.everyone}
+                label="Open to everyone"
+                checked={permission.everyone}
                 disabled={permissions.isPending}
-                onChange={(adminsOnly) => permissions.mutate({ [permission.id]: !adminsOnly })}
+                onChange={(everyone) => permissions.mutate({ [permission.id]: everyone })}
               />
             </div>
           ))}

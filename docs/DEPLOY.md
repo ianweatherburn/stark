@@ -465,6 +465,7 @@ admin-only:
 | Collections | Add to and remove from collections |
 | Monitoring | Each server's own log on the Logs page |
 | Everyone's history | Every play in History on the servers the person reaches, not only their own |
+| Everyone's Now Playing | Every stream on Now Playing on the servers the person reaches |
 
 Stark's own settings (servers, alerts, Apprise, webhooks and Stark users) always stay admin-only.
 Turning **Allowed** off signs that person out everywhere and deletes the tokens Stark kept for them.

@@ -43,6 +43,8 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
 - "Everyone's history" under Settings > Stark users > Admin-only functions: opened to everyone, it
   lets people see every play in History on the servers their account reaches, not only their own,
   so they can find something to watch and heart it. Me and Others then mean them.
+- "Everyone's Now Playing" does the same for Now Playing: every stream on their servers. Stopping
+  or pausing someone's stream is still Stream control.
 - Insights > Stats > Playback and Ratings show everyone's streams and ratings on the servers a
   person reaches, since they name no one. The rest of their statistics stay their own.
 - Ratings and the heart act as the signed-in person's own Plex or Silo account, admins included,

@@ -37,6 +37,7 @@ enum Permission: String, Codable, Sendable, CaseIterable {
     case collections
     case monitoring
     case everyoneHistory = "everyone_history"
+    case everyoneStreams = "everyone_streams"
 
     var label: String {
         switch self {
@@ -47,6 +48,7 @@ enum Permission: String, Codable, Sendable, CaseIterable {
         case .collections: "Collections"
         case .monitoring: "Server logs"
         case .everyoneHistory: "Everyone's history"
+        case .everyoneStreams: "Everyone's Now Playing"
         }
     }
 
@@ -59,6 +61,7 @@ enum Permission: String, Codable, Sendable, CaseIterable {
         case .collections: "Add titles to collections, take them out and make new collections. Collections are shared by everyone on the server."
         case .monitoring: "Each server's own log on the Logs page, and downloading Plex's log files."
         case .everyoneHistory: "See everyone's plays in History, not only your own, on the servers your account reaches."
+        case .everyoneStreams: "See everyone's streams on Now Playing, not only your own, on the servers your account reaches. Stopping or pausing them is Stream control."
         }
     }
 }

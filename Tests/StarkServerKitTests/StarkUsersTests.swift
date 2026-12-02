@@ -73,6 +73,13 @@ import Testing
         ])
         #expect(shown.map(\.serverID) == ["p"])
         #expect(shown[0].sessions.map(\.id) == ["a"])
+        var everyone = scope
+        everyone.allStreams = true
+        let all = everyone.activity([
+            ServerActivity(serverID: "p", sessions: [session("a", user: "42"), session("b", user: "1")]),
+            ServerActivity(serverID: "s", sessions: [session("c", user: "42")]),
+        ])
+        #expect(all.map(\.serverID) == ["p"] && all[0].sessions.count == 2)
     }
 
     /// The test client connects from 127.0.0.1, which these tests list as the local network.

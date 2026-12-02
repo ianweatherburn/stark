@@ -234,12 +234,15 @@ extension StarkServices {
         var person: Int
         var reach: Set<String>
         var mine: Set<StarkUserStore.AccountKey>
+        /// Everyone's Now Playing is open: every stream on their servers, not only their own.
+        var allStreams = false
 
         func servers(_ list: [ServerStatus]) -> [ServerStatus] { list.filter { reach.contains($0.id) } }
 
         /// Only their own streams, on their servers.
         func activity(_ list: [ServerActivity]) -> [ServerActivity] {
             list.filter { reach.contains($0.serverID) }.map { server in
+                if allStreams { return server }
                 var server = server
                 server.sessions = server.sessions.filter { session in
                     let key = session.facts?.userID ?? session.facts?.userName ?? session.user
@@ -263,7 +266,9 @@ extension StarkServices {
     /// nil for admins, who see everything.
     func visibility(_ context: StarkRequestContext) async -> Visibility? {
         guard let person = ownPerson(context) else { return nil }
-        return Visibility(person: person, reach: await users.servers(personID: person), mine: await users.accounts(personID: person))
+        var allStreams = false
+        if let principal = context.principal { allStreams = await users.allows(principal, .permission(.everyoneStreams)) }
+        return Visibility(person: person, reach: await users.servers(personID: person), mine: await users.accounts(personID: person), allStreams: allStreams)
     }
 
     func visible(servers list: [ServerStatus], _ context: StarkRequestContext) async -> [ServerStatus] {
