@@ -30,7 +30,7 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
   back to the picker.
 - Your picture at the top right of every page, next to the appearance button. Tap it for who is
   signed in, Switch user and Sign out. The owner's picture is their own Plex or Silo account's.
-- Pictures on the profile picker.
+- Pictures on the profile picker, with an admin badge on admin profiles.
 - Settings > Account shows who is signed in and their role.
 
 ### Changed

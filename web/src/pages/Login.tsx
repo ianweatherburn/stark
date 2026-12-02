@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type Me, type ProfileChoice, type ProviderLoginResult } from "../lib/api";
+import { ShieldCheck } from "lucide-react";
 import { KindMark } from "../components/ServerBits";
 import { PersonAvatar } from "../components/PersonAvatar";
 import { AuthShell } from "../components/AuthShell";
@@ -126,6 +127,7 @@ function ProfilePicker({ onSignedIn }: { onSignedIn: (result: Me) => void }) {
               disabled={pick.isPending}
               className="flex min-h-24 w-full flex-col items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white p-3 text-sm font-medium hover:border-sky-500 dark:border-slate-700 dark:bg-slate-900 dark:hover:border-sky-400"
             >
+              <span className="relative">
               <PersonAvatar
                 personId={profile.avatarPersonId ?? undefined}
                 src={profile.avatarPersonId != null ? `/api/auth/profiles/${profile.avatarPersonId}/avatar` : undefined}
@@ -134,8 +136,19 @@ function ProfilePicker({ onSignedIn }: { onSignedIn: (result: Me) => void }) {
                 size="size-12"
                 text="text-lg"
               />
-              <span className="max-w-full truncate">{profile.name}</span>
-              {profile.admin && <span className="text-xs font-normal text-slate-500">Admin</span>}
+              {profile.admin && (
+                <span
+                  title="Admin"
+                  className="absolute -bottom-1 -right-1 flex size-5 items-center justify-center rounded-full bg-sky-600 text-white ring-2 ring-white dark:bg-sky-500 dark:text-slate-950 dark:ring-slate-900"
+                >
+                  <ShieldCheck className="size-3" aria-hidden="true" />
+                </span>
+              )}
+              </span>
+              <span className="max-w-full truncate">
+                {profile.name}
+                {profile.admin && <span className="sr-only">, admin</span>}
+              </span>
             </button>
           </li>
         ))}
