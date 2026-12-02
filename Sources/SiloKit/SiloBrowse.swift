@@ -13,6 +13,8 @@ struct SiloBrowseCards: Decodable {
         var episode_count: Int?
         var poster_url: String?
         var still_url: String?
+        var series_title: String?
+        var series_poster_url: String?
     }
     var items: [Card]
     var page: SiloHistoryPage.Page?

@@ -1,3 +1,4 @@
+import { ServerPicker } from "../components/ServerPicker";
 import { useState } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -58,12 +59,11 @@ function BackButton({ period, server }: { period: StatsPeriod; server: string })
 }
 
 function Filters() {
-  const { period, server, setPeriod, setServer } = useStatsFilters();
-  const { options } = useServerOptions();
+  const { period, setPeriod } = useStatsFilters();
   return (
     <div className="flex flex-wrap items-center gap-2">
       <Segmented value={period} options={periods} onChange={setPeriod} label="Time period" />
-      {options.length > 2 && <Segmented value={server} options={options} onChange={setServer} label="Servers" />}
+      <ServerPicker allowAll />
     </div>
   );
 }

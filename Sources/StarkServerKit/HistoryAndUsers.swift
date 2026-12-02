@@ -105,6 +105,13 @@ struct HistoryQueries: Sendable {
         return HistoryPage(plays: plays, next: next)
     }
 
+    /// The newest play of an item on a server.
+    func latestPlay(serverID: String, itemID: String) async throws -> Int? {
+        try await database.query(
+            "SELECT id FROM plays WHERE server_id = ? AND item_id = ? ORDER BY started_at DESC, id DESC LIMIT 1", [.text(serverID), .text(itemID)]
+        ).first?.column("id")?.integer
+    }
+
     /// The tapped play's title and every play of it. Movies match by title and year and episodes by
     /// show, season and episode, so the same title on Plex and Silo shows together.
     func detail(playID: Int) async throws -> HistoryDetail {
@@ -245,8 +252,21 @@ func addHistoryRoutes(_ group: RouterGroup<StarkRequestContext>, _ services: Sta
         let query = request.uri.queryParameters
         var filter = StatsFilter(period: query.get("period") ?? "all", server: query.get("server"), offsetMinutes: nil)
         filter.who = query.get("who").flatMap(StatsFilter.Who.init(rawValue:)) ?? .everyone
+        if let person = query.get("person").flatMap({ Int($0) }) { filter.scope = .person(person) }
         let limit = query.get("limit").flatMap { Int($0) }.map { max(1, min(100, $0)) } ?? 50
         return try await queries.history(filter, before: query.get("before").map { String($0.prefix(60)) }, search: query.get("q"), limit: limit)
+    }
+
+    /// History Details for a title on a server, from its latest recorded play: for "Item history"
+    /// on a Now Playing card. 404 when Stark has no play of it yet.
+    group.get("history/item") { request, _ -> HistoryDetail in
+        let query = request.uri.queryParameters
+        let server = try ServerManagement.validID(query.get("server"))
+        let item = try ServerManagement.validID(query.get("item"), extra: "-_.:")
+        guard let id = try await queries.latestPlay(serverID: server, itemID: item) else {
+            throw HTTPError(.notFound, message: "Stark hasn't recorded a play of this yet.")
+        }
+        return try await queries.detail(playID: id)
     }
 
     group.get("history/{id}") { _, context -> HistoryDetail in

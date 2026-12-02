@@ -9,6 +9,50 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-01
+
+### Added
+
+- Sort on Users (the arrows at the top right): Most watch time, Most plays (Movies and TV
+  together), Last watched or Alphabetical. Stark remembers the choice.
+- A "…" menu on each Now Playing card, like Plex Dash: Item history, User history, Edit artwork,
+  Media details, Refresh metadata, Analyse (Plex) and Stop playback.
+- Edit artwork: the posters and backgrounds Plex or Silo offers for a title, with the one in use
+  marked, and an upload of your own JPEG, PNG or WebP image (up to 10 MB). Nothing changes until
+  you press "Use this poster". For an episode you choose the show's artwork or the episode's.
+- History can show one person's plays (User history on a Now Playing card), with a chip to go
+  back to everyone.
+- Sign in with Plex or Silo on the sign-in page. Plex: approve Stark on plex.tv with the Plex
+  account you added your Plex server with. Silo: approve the 8-digit code in Silo with the account
+  that owns Stark's API key. The username and password still work, and devices on
+  `STARK_LOCAL_NETWORKS` still skip sign-in.
+- Fix match, in the "…" menu on a Now Playing card and in search results: search the server's
+  agents by title and year, then confirm the right movie or show. An episode is matched through its
+  show. Works for Plex and Silo.
+- Search in the top bar, next to the light and dark button (or press `/` or Ctrl+K): movies, shows
+  and episodes on every server and in every library at once. Results open Media details.
+- Links in Media details: Open in Plex or Silo, IMDb, TMDb, TVDB and Rotten Tomatoes. Settings >
+  Links turns each one off or on, for every device.
+- Release notes: "Update available" opens what changed. For Plex, the new release's own notes;
+  for Silo, each change on Silo's main branch since your build.
+
+### Changed
+
+- One Server control, the same on every page and always at the top right, replaces the server
+  drop-down in the top bar, the "This server | All servers" toggle on Now Playing, the
+  "All | Silo | Plex" buttons on Stats, and the server choices in the History and Users menus.
+  Now Playing, History, Users, Stats and Events offer All servers; Library, Server health, Logs
+  and Manage users show one server at a time. Stark remembers one choice for every page.
+- The top bar now shows every server's health and connection; tap it to open Servers.
+- Stats picks servers by name instead of by type, so two Plex servers can be told apart.
+- Servers no longer has "Make active", as each page picks its server itself.
+- A new README with screenshots, a server support table, architecture diagrams, build and
+  deployment steps, and a guide for contributors.
+
+### Fixed
+
+- Now Playing cards no longer run past the right edge of a phone screen.
+
 ## [0.5.0] - 2026-12-01
 
 ### Added

@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { Info, ListFilter, Search } from "lucide-react";
+import { Info, ListFilter, Search, X } from "lucide-react";
 import { api, type CastMember, type HistoryPlayDetail, type HistoryWho, type ServerStatus, type StatsPlay } from "../lib/api";
-import { useServers } from "../lib/hooks";
-import { kindLabel } from "../lib/labels";
+import { useServerChoice, useServers } from "../lib/hooks";
+import { ServerPicker } from "../components/ServerPicker";
 import { Button, Card, ErrorText, PageTitle } from "../components/Form";
 import { MediaDetailsView, PersonView } from "../components/MediaPanels";
 import { KindMark } from "../components/ServerBits";
@@ -22,7 +22,11 @@ const whoOptions: { value: HistoryWho; label: string }[] = [
 export function HistoryPage() {
   const [params, setParams] = useSearchParams();
   const who = (whoOptions.some((o) => o.value === params.get("who")) ? params.get("who") : "everyone") as HistoryWho;
-  const server = params.get("server") || "all";
+  const server = useServerChoice(useServers().data?.servers);
+  // One person's plays, from "User history" on a Now Playing card.
+  const personParam = Number(params.get("person"));
+  const person = Number.isInteger(personParam) && personParam > 0 ? personParam : undefined;
+  const personName = params.get("name") ?? undefined;
   const [search, setSearch] = useState("");
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState<StatsPlay | null>(null);
@@ -44,8 +48,8 @@ export function HistoryPage() {
     }, { replace: true });
 
   const history = useInfiniteQuery({
-    queryKey: ["history", who, server, query],
-    queryFn: ({ pageParam }) => api.history(who, server, pageParam, query || undefined),
+    queryKey: ["history", who, server, query, person],
+    queryFn: ({ pageParam }) => api.history(who, server, pageParam, query || undefined, person),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.next,
   });
@@ -63,15 +67,15 @@ export function HistoryPage() {
     return () => observer.disconnect();
   }, [history.hasNextPage, history.isFetchingNextPage, history.fetchNextPage, plays.length]);
 
-  const filtered = who !== "everyone" || server !== "all";
-  const filterLabel = [whoOptions.find((o) => o.value === who)?.label, server === "all" ? undefined : byID.get(server)?.name ?? kindLabel[server as "plex"] ?? server]
-    .filter(Boolean)
-    .join(" · ");
+  const filtered = who !== "everyone";
+  const filterLabel = whoOptions.find((o) => o.value === who)?.label ?? "Everyone";
 
   return (
     <div className="space-y-4">
       <PageTitle
         action={
+          <div className="flex items-center gap-2">
+          <ServerPicker allowAll />
           <MenuButton label={`Filter history: ${filterLabel}`} icon={<ListFilter className="size-5" aria-hidden="true" />} badge={filtered}>
             {(close) => (
               <div role="menu" aria-label="Filter history">
@@ -81,20 +85,10 @@ export function HistoryPage() {
                     {option.label}
                   </MenuChoice>
                 ))}
-                {list.length > 1 && (
-                  <>
-                    <MenuHeading>Server</MenuHeading>
-                    <MenuChoice selected={server === "all"} onSelect={() => { set("server", "all", "all"); close(); }}>All servers</MenuChoice>
-                    {list.map((s) => (
-                      <MenuChoice key={s.id} selected={server === s.id} onSelect={() => { set("server", s.id, "all"); close(); }}>
-                        <KindMark kind={s.kind} className="size-5!" /> {s.name}
-                      </MenuChoice>
-                    ))}
-                  </>
-                )}
               </div>
             )}
           </MenuButton>
+          </div>
         }
       >
         History
@@ -111,6 +105,16 @@ export function HistoryPage() {
             className="block min-h-11 w-full rounded-lg border border-slate-300 bg-white pl-9 pr-3 text-base focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/40 dark:border-slate-700 dark:bg-slate-950"
           />
         </label>
+        {person !== undefined && (
+          <button
+            type="button"
+            onClick={() => setParams((current) => { const next = new URLSearchParams(current); next.delete("person"); next.delete("name"); return next; }, { replace: true })}
+            className="inline-flex min-h-8 items-center gap-1.5 rounded-full bg-sky-50 px-3 text-xs font-medium text-sky-800 dark:bg-sky-500/15 dark:text-sky-200"
+            aria-label={`Showing plays by ${personName ?? "one person"}. Show everyone's plays`}
+          >
+            {personName ?? "One person"} <X className="size-3.5" aria-hidden="true" />
+          </button>
+        )}
         {filtered && <span className="rounded-full bg-sky-50 px-3 py-1 text-xs font-medium text-sky-800 dark:bg-sky-500/15 dark:text-sky-200">{filterLabel}</span>}
       </div>
       {who !== "everyone" && (

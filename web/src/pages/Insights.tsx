@@ -2,6 +2,7 @@ import { Link, useSearchParams } from "react-router";
 import { BarChart3, Gauge, Library, ScrollText } from "lucide-react";
 import type { ServerStatus } from "../lib/api";
 import { useActiveServer, useServers } from "../lib/hooks";
+import { ServerPicker } from "../components/ServerPicker";
 import { Card, PageTitle } from "../components/Form";
 import { KindMark } from "../components/ServerBits";
 import { LibrariesView, RecentlyAddedView } from "./Library";
@@ -9,7 +10,7 @@ import { ServerMonitor } from "./ServerHealth";
 import { Segmented, StatsView } from "./WatchStats";
 
 // Insights: Stats (watch statistics from Stark's own history, every server at once), Library
-// (the header's server's libraries and newest additions) and Server health (the header's
+// (the chosen server's libraries and newest additions) and Server health (the chosen
 // server's CPU, memory, network and disks). Only the open tab asks for anything.
 
 const tabs = [
@@ -28,11 +29,14 @@ export function InsightsPage() {
     <div className="space-y-4">
       <PageTitle
         action={
-          tab === "health" && active ? (
-            <Link to="/logs?tab=server" className="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-sky-600 dark:text-sky-400">
-              <ScrollText className="size-4" aria-hidden="true" /> Server log
-            </Link>
-          ) : undefined
+          <div className="flex items-center gap-3">
+            {tab === "health" && active && (
+              <Link to="/logs?tab=server" className="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-sky-600 dark:text-sky-400">
+                <ScrollText className="size-4" aria-hidden="true" /> Server log
+              </Link>
+            )}
+            <ServerPicker allowAll={tab === "stats"} />
+          </div>
         }
       >
         Insights
@@ -85,7 +89,7 @@ const libraryViews = [
 ] as const;
 type LibraryViewID = (typeof libraryViews)[number]["value"];
 
-/// The header's server: its libraries, or what was added to it most recently.
+/// The chosen server: its libraries, or what was added to it most recently.
 function LibraryTab({ server }: { server: ServerStatus }) {
   const [params, setParams] = useSearchParams();
   const view: LibraryViewID = params.get("view") === "recent" ? "recent" : "libraries";

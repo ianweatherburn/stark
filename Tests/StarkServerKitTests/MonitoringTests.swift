@@ -127,13 +127,17 @@ struct NoNetwork: HTTPTransport {
         let release = try UpdateChecker.plexRelease(Data(json.utf8))
         #expect(release.version == "1.43.7.11300-abcd1234")
         #expect(release.releasedAt != nil)
+        #expect(release.notes == [UpdateNotes(title: "New", items: ["x"])])
+        let notes = UpdateChecker.noteLines("- (Transcoder) Faster HEVC\n\n(Web) Fixed a crash\r\n  ")
+        #expect(notes == ["(Transcoder) Faster HEVC", "(Web) Fixed a crash"])
     }
 
     @Test func readsSiloRevisionAndCompare() throws {
         #expect(UpdateChecker.revision("build 3105 (0a631fb9)") == "0a631fb9")
         #expect(UpdateChecker.revision("build 3105") == nil)
-        let json = #"{"status":"ahead","ahead_by":3,"behind_by":0,"base_commit":{"sha":"0a631fb9"},"commits":[{"sha":"aaaa1111bbbb","commit":{"committer":{"date":"2026-11-30T00:19:38Z"}}}]}"#
+        let json = #"{"status":"ahead","ahead_by":3,"behind_by":0,"base_commit":{"sha":"0a631fb9"},"commits":[{"sha":"aaaa0000","commit":{"message":"Add a thing\n\nLong body"}},{"sha":"bbbb0000","commit":{"message":"Merge pull request #1"}},{"sha":"aaaa1111bbbb","commit":{"message":"Fix playback","committer":{"date":"2026-11-30T00:19:38Z"}}}]}"#
         let compare = try UpdateChecker.siloCompare(Data(json.utf8))
         #expect(compare.aheadBy == 3 && compare.latest == "aaaa1111bbbb" && compare.latestDate != nil)
+        #expect(compare.changes == ["Fix playback", "Add a thing"])
     }
 }

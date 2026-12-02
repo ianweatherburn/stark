@@ -2,10 +2,10 @@ import { NavLink, Outlet, useLocation, useNavigate } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChartNoAxesCombined, History, Info, LogOut, Menu, MonitorPlay, ScrollText, Server, Settings, Users } from "lucide-react";
 import { api } from "../lib/api";
-import { setActiveServer, useActiveServer, useActivity, useLiveUpdates, useServers } from "../lib/hooks";
-import { kindLabel } from "../lib/labels";
+import { useActivity, useLiveUpdates, useServers } from "../lib/hooks";
 import { ConnectionBadge, HealthIcon, KindMark } from "./ServerBits";
 import { ThemeCycleButton } from "./ThemePicker";
+import { SearchButton } from "./GlobalSearch";
 
 // The sidebar lists every page. The phone tab bar has room for five: the pages with `tab`, then
 // More, which lists the rest (`more`).
@@ -27,7 +27,6 @@ const morePaths = navItems.filter((item) => !item.tab).map((item) => item.to);
 export function Layout() {
   const servers = useServers();
   useLiveUpdates();
-  const active = useActiveServer(servers.data?.servers);
   const version = useQuery({ queryKey: ["version"], queryFn: api.version, staleTime: Infinity });
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -95,42 +94,39 @@ export function Layout() {
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        {/* Header: always shows which server is active and how Stark reaches it. */}
-        <header className="sticky top-0 z-10 border-b border-slate-200 bg-white/90 px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))] backdrop-blur dark:border-slate-800 dark:bg-slate-900/90">
+        {/* Header: every server's health and how Stark reaches it, so it's always clear what is
+            connected. Each page chooses its server with its own Server control. */}
+        <header className="sticky top-0 z-10 border-b border-slate-200 bg-white/90 px-4 pb-2 pt-[max(0.5rem,env(safe-area-inset-top))] backdrop-blur dark:border-slate-800 dark:bg-slate-900/90">
           <div className="flex items-center gap-3">
             <NavLink to="/" className="shrink-0 lg:hidden" aria-label="Go to Now Playing">
               <img src="/icon.svg" alt="" className="size-7" />
             </NavLink>
-            {active ? (
-              <label className="flex min-w-0 flex-1 items-center gap-2">
-                <KindMark kind={active.kind} />
-                <span className="sr-only">Active server</span>
-                <select
-                  value={active.id}
-                  onChange={(event) => setActiveServer(event.target.value)}
-                  className="min-h-11 min-w-0 flex-1 truncate rounded-lg border-0 bg-transparent text-base font-semibold focus:ring-2 focus:ring-sky-500 sm:flex-none"
-                >
-                  {servers.data?.servers.map((server) => (
-                    <option key={server.id} value={server.id}>
-                      {server.name} ({kindLabel[server.kind]})
-                    </option>
-                  ))}
-                </select>
-                <HealthIcon health={active.health} />
-                <span className="hidden sm:inline">
-                  <ConnectionBadge server={active} />
-                </span>
-              </label>
+            {servers.data && servers.data.servers.length > 0 ? (
+              <NavLink
+                to="/servers"
+                aria-label="Servers"
+                title="Open Servers"
+                className="flex min-h-11 min-w-0 flex-1 items-center gap-x-4 overflow-x-auto [scrollbar-width:none]"
+              >
+                {servers.data.servers.map((server) => (
+                  <span key={server.id} className="flex shrink-0 items-center gap-1.5 text-sm">
+                    <KindMark kind={server.kind} className="size-5!" />
+                    <span className="max-w-32 truncate font-semibold sm:max-w-48">{server.name}</span>
+                    <HealthIcon health={server.health} />
+                    <span className="hidden md:inline">
+                      <ConnectionBadge server={server} />
+                    </span>
+                  </span>
+                ))}
+              </NavLink>
             ) : (
-              <span className="flex-1 text-base font-semibold">No server connected</span>
+              <span className="flex-1 text-base font-semibold">{servers.isPending ? "" : "No server connected"}</span>
             )}
-            <ThemeCycleButton />
-          </div>
-          {active && (
-            <div className="mt-2 sm:hidden">
-              <ConnectionBadge server={active} />
+            <div className="flex shrink-0 items-center">
+              <SearchButton />
+              <ThemeCycleButton />
             </div>
-          )}
+          </div>
         </header>
 
         <main className="flex-1 px-4 py-5 pb-[calc(5rem+env(safe-area-inset-bottom))] lg:px-8 lg:pb-8">

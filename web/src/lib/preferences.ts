@@ -37,5 +37,12 @@ export function useFlag(key: string, fallback: boolean): [boolean, (value: boole
   return [value, (next: boolean) => write(key, next ? "1" : "0")];
 }
 
+/// A remembered choice from a fixed list of values.
+export function useChoice<T extends string>(key: string, values: readonly T[], fallback: T): [T, (value: T) => void] {
+  const raw = useSyncExternalStore(subscribe, () => memory.get(key) ?? read(key));
+  const value = values.includes(raw as T) ? (raw as T) : fallback;
+  return [value, (next: T) => write(key, next)];
+}
+
 /// Whether Now Playing cards start with Video, Audio, Container, Stream and Address showing.
 export const streamDetailsKey = "stark.nowPlaying.details";

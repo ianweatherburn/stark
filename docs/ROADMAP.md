@@ -59,6 +59,18 @@ both Plex and Silo. Jellyfin follows later.
 - Library browsing: each library's titles A to Z with filters, its collections, and a resolution
   breakdown.
 
+## 0.6.0: Now Playing actions and one way to choose servers
+
+- Sort Users by watch time, plays, last watched or name.
+- A "…" menu on each Now Playing card: item and user history, edit artwork, Media details,
+  refresh metadata, analyse and stop playback.
+- One Server control on every page, with All servers where combining makes sense.
+- Sign in with a linked Plex or Silo account.
+- Fix match for Plex and Silo.
+- Search every server and library from the top bar.
+- Open in Plex or Silo, IMDb, TMDb, TVDB and Rotten Tomatoes links, each one optional.
+- Release notes for available Plex and Silo updates.
+
 ## Next
 
 - Web Push notifications, with the reverse-proxy and HTTPS release: iPhone and iPad allow Web Push
@@ -66,7 +78,8 @@ both Plex and Silo. Jellyfin follows later.
 
 ## Later
 
-- Sign in to Stark with a linked Plex or Silo account.
+- Total duration of each library.
+- Email users (one address or everyone, by BCC).
 - TOTP and passkeys, more Stark users and roles.
 - Reverse proxy deployment guide; Tailscale.
 - Jellyfin adapter.

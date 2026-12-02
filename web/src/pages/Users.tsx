@@ -1,14 +1,15 @@
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CalendarRange, Eye, EyeOff, Film, Search, Tv, UserCog, Link2 } from "lucide-react";
+import { ArrowUpDown, CalendarRange, Eye, EyeOff, Film, Search, Tv, UserCog, Link2 } from "lucide-react";
 import { api, type ServerStatus, type UserCard, type UsersPeriod } from "../lib/api";
-import { useServers } from "../lib/hooks";
+import { useServerChoice, useServers } from "../lib/hooks";
+import { ServerPicker } from "../components/ServerPicker";
 import { Card, ErrorText, PageTitle } from "../components/Form";
 import { KindMark } from "../components/ServerBits";
 import { MenuButton, MenuChoice, MenuHeading, iconButton } from "../components/Sheet";
 import { duration, personHref } from "./WatchStats";
-import { useFlag } from "../lib/preferences";
+import { useChoice, useFlag } from "../lib/preferences";
 
 // Users: everyone on the servers with their Movies and TV watch time. Reads Stark's own history.
 
@@ -21,16 +22,37 @@ export const usersPeriods: { value: UsersPeriod; label: string }[] = [
   { value: "all", label: "All time" },
 ];
 
+const userSorts = [
+  { value: "time", label: "Most watch time" },
+  { value: "plays", label: "Most plays" },
+  { value: "recent", label: "Last watched" },
+  { value: "name", label: "Alphabetical" },
+] as const;
+type UserSort = (typeof userSorts)[number]["value"];
+
+/// Orders users. Ties fall back to the name, so the order never jumps between visits.
+export function sortUsers(users: UserCard[], sort: UserSort): UserCard[] {
+  const byName = (a: UserCard, b: UserCard) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
+  const compare: Record<UserSort, (a: UserCard, b: UserCard) => number> = {
+    time: (a, b) => b.movieSeconds + b.tvSeconds - (a.movieSeconds + a.tvSeconds) || b.plays - a.plays || byName(a, b),
+    plays: (a, b) => b.moviePlays + b.tvPlays - (a.moviePlays + a.tvPlays) || byName(a, b),
+    recent: (a, b) => (b.lastPlayed ?? -1) - (a.lastPlayed ?? -1) || byName(a, b),
+    name: byName,
+  };
+  return [...users].sort(compare[sort]);
+}
+
 export function UsersPage() {
   const [params, setParams] = useSearchParams();
   const period = (usersPeriods.some((p) => p.value === params.get("period")) ? params.get("period") : "month") as UsersPeriod;
-  const server = params.get("server") || "all";
+  const server = useServerChoice(useServers().data?.servers);
   const [search, setSearch] = useState("");
   const servers = useServers();
   const list = servers.data?.servers ?? [];
   const byID = new Map(list.map((s) => [s.id, s]));
   const query = useQuery({ queryKey: ["users", period, server], queryFn: () => api.users(period, server) });
   const [showHidden, setShowHidden] = useFlag("stark.users.showHidden", false);
+  const [sort, setSort] = useChoice<UserSort>("stark.users.sort", userSorts.map((o) => o.value), "time");
   const queryClient = useQueryClient();
   const hide = useMutation({
     mutationFn: ({ id, hidden }: { id: number; hidden: boolean }) => api.setPersonHidden(id, hidden),
@@ -51,9 +73,11 @@ export function UsersPage() {
   const listed = all.filter((user) => showHidden || !user.hidden);
   const totalPlays = listed.reduce((sum, user) => sum + user.plays, 0);
   const totalSeconds = listed.reduce((sum, user) => sum + user.movieSeconds + user.tvSeconds, 0);
-  const users = listed.filter(
-    (user) => !needle || user.name.toLowerCase().includes(needle) || user.accounts.some((account) => account.name?.toLowerCase().includes(needle)),
+  const users = sortUsers(
+    listed.filter((user) => !needle || user.name.toLowerCase().includes(needle) || user.accounts.some((account) => account.name?.toLowerCase().includes(needle))),
+    sort,
   );
+  const sortLabel = userSorts.find((o) => o.value === sort)!.label;
   const periodLabel = usersPeriods.find((p) => p.value === period)!.label;
 
   return (
@@ -61,7 +85,8 @@ export function UsersPage() {
       <PageTitle
         action={
           <div className="flex items-center gap-2">
-            <MenuButton label={`Period: ${periodLabel}`} icon={<CalendarRange className="size-5" aria-hidden="true" />} badge={period !== "month" || server !== "all"}>
+            <ServerPicker allowAll />
+            <MenuButton label={`Period: ${periodLabel}`} icon={<CalendarRange className="size-5" aria-hidden="true" />} badge={period !== "month"}>
               {(close) => (
                 <div role="menu" aria-label="Period">
                   <MenuHeading>Watched in</MenuHeading>
@@ -70,17 +95,18 @@ export function UsersPage() {
                       {option.label}
                     </MenuChoice>
                   ))}
-                  {list.length > 1 && (
-                    <>
-                      <MenuHeading>Server</MenuHeading>
-                      <MenuChoice selected={server === "all"} onSelect={() => { set("server", "all", "all"); close(); }}>All servers</MenuChoice>
-                      {list.map((s) => (
-                        <MenuChoice key={s.id} selected={server === s.id} onSelect={() => { set("server", s.id, "all"); close(); }}>
-                          <KindMark kind={s.kind} className="size-5!" /> {s.name}
-                        </MenuChoice>
-                      ))}
-                    </>
-                  )}
+                </div>
+              )}
+            </MenuButton>
+            <MenuButton label={`Sort: ${sortLabel}`} icon={<ArrowUpDown className="size-5" aria-hidden="true" />} badge={sort !== "time"}>
+              {(close) => (
+                <div role="menu" aria-label="Sort users">
+                  <MenuHeading>Sort by</MenuHeading>
+                  {userSorts.map((option) => (
+                    <MenuChoice key={option.value} selected={sort === option.value} onSelect={() => { setSort(option.value); close(); }}>
+                      {option.label}
+                    </MenuChoice>
+                  ))}
                 </div>
               )}
             </MenuButton>
@@ -109,7 +135,7 @@ export function UsersPage() {
           />
         </label>
         <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-700 dark:bg-slate-800 dark:text-slate-300">
-          {periodLabel}{server !== "all" ? ` · ${byID.get(server)?.name ?? server}` : ""}
+          {periodLabel}{server !== "all" ? ` · ${byID.get(server)?.name ?? server}` : ""} · {sortLabel}
         </span>
         {hiddenCount > 0 && (
           <button
@@ -191,7 +217,7 @@ function UserTile({ user, servers, period, server, onHide, busy }: {
         {user.hidden ? <Eye className="size-4" aria-hidden="true" /> : <EyeOff className="size-4" aria-hidden="true" />}
       </button>
       <Link
-        to={personHref(user.id, period, server === "all" || server === "plex" || server === "silo" ? server : "all")}
+        to={personHref(user.id, period, server)}
         className={`block h-full rounded-xl border border-slate-200 bg-white p-4 shadow-sm hover:border-sky-300 dark:border-slate-800 dark:bg-slate-900 dark:hover:border-sky-500/50 ${user.hidden ? "opacity-60" : ""}`}
       >
         <div className="flex items-center gap-3 pr-8">

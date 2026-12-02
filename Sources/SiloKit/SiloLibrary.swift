@@ -58,6 +58,9 @@ struct SiloItemDetail: Decodable {
     var title: String?
     var series_id: String?
     var series_title: String?
+    var imdb_id: String?
+    var tmdb_id: String?
+    var tvdb_id: String?
     var season_number: Int?
     var episode_number: Int?
     var overview: String?
@@ -102,10 +105,14 @@ extension SiloClient {
     /// Media Details for a catalog item. An episode without its own cast uses the show's.
     public func mediaDetails(contentID: String, posterPath: (String) -> String?) async throws -> MediaDetails {
         var item = try await catalogItem(contentID)
-        if item.type == "episode", item.cast?.isEmpty ?? true, let series = item.series_id, let show = try? await catalogItem(series) {
-            item.cast = show.cast
+        var ids = MediaDetails.ExternalIDs(imdb: item.imdb_id, tmdb: item.tmdb_id, tvdb: item.tvdb_id, show: item.type == "series")
+        if item.type == "episode", let series = item.series_id, let show = try? await catalogItem(series) {
+            if item.cast?.isEmpty ?? true { item.cast = show.cast }
+            ids = MediaDetails.ExternalIDs(imdb: show.imdb_id, tmdb: show.tmdb_id, tvdb: show.tvdb_id, show: true)
         }
-        return Self.details(from: item, posterPath: posterPath)
+        var details = Self.details(from: item, posterPath: posterPath)
+        details.externalIDs = ids.isEmpty ? nil : ids
+        return details
     }
 
     /// The movies, shows and episodes in the catalog that a person appears in.

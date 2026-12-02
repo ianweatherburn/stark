@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { AlertOctagon, AlertTriangle, Bell, Download, Info, Radio, Bug, ScrollText } from "lucide-react";
 import { api, type LogLevel, type LogLine, type ServerStatus } from "../lib/api";
 import { useActiveServer, useServers } from "../lib/hooks";
+import { ServerPicker } from "../components/ServerPicker";
 import { Card, ErrorText, PageTitle } from "../components/Form";
 import { KindMark } from "../components/ServerBits";
 import { EventsPanel } from "./Events";
@@ -174,12 +175,15 @@ function ServerLogPanel() {
           <p className="text-sm">No servers yet. <Link to="/servers" className="font-medium text-sky-600 dark:text-sky-400">Add a Plex or Silo server</Link> to read its log.</p>
         </Card>
       )}
+      {active && (
+        <div className="mb-3 flex justify-end"><ServerPicker allowAll={false} /></div>
+      )}
       {active && <ServerLogs key={active.id} server={active} />}
     </>
   );
 }
 
-/// Events (Stark's own alerts) and the active server's log, one tab each. The tab is in the
+/// Events (Stark's own alerts) and the chosen server's log, one tab each. The tab is in the
 /// address (`?tab=server`), so a link or a reload opens the same one. Only the open tab asks
 /// for anything, so the server log is read only while its tab is showing.
 export function LogsPage() {

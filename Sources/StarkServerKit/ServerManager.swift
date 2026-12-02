@@ -465,6 +465,18 @@ actor ServerManager {
         }
     }
 
+    /// The title in Plex Web (app.plex.tv), which opens it on the right server.
+    static func plexWebURL(machineIdentifier: String, ratingKey: String) -> String? {
+        guard ratingKey.allSatisfy(\.isNumber), machineIdentifier.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "-" }) else { return nil }
+        return "https://app.plex.tv/desktop/#!/server/\(machineIdentifier)/details?key=%2Flibrary%2Fmetadata%2F\(ratingKey)"
+    }
+
+    /// The title in Silo's web app (`/item/<content id>`), at the address Stark uses for Silo.
+    static func siloWebURL(base: URL, contentID: String) -> String? {
+        guard let encoded = contentID.addingPercentEncoding(withAllowedCharacters: .alphanumerics.union(CharacterSet(charactersIn: "-_."))) else { return nil }
+        return base.appending(path: "item").absoluteString + "/" + encoded
+    }
+
     /// Media Details for an item on a server.
     func mediaDetails(serverID: String, itemID: String, connection: ServerConnection) async throws -> MediaDetails {
         guard let server = try await server(id: serverID) else { throw ServerClientError.notFound }
@@ -472,12 +484,16 @@ actor ServerManager {
         switch server.kind {
         case .plex:
             let credential = try secrets.open(json: PlexCredential.self, from: server.credentialSealed)
-            return try await PlexMediaServerClient(transport: transport, identity: plexIdentity, baseURL: connection.url, token: credential.serverToken)
+            var details = try await PlexMediaServerClient(transport: transport, identity: plexIdentity, baseURL: connection.url, token: credential.serverToken)
                 .mediaDetails(ratingKey: itemID, posterPath: poster)
+            details.openURL = server.remoteID.flatMap { Self.plexWebURL(machineIdentifier: $0, ratingKey: itemID) }
+            return details
         case .silo:
             let credential = try secrets.open(json: SiloCredential.self, from: server.credentialSealed)
-            return try await SiloClient(transport: transport, baseURL: connection.url, apiKey: credential.apiKey)
+            var details = try await SiloClient(transport: transport, baseURL: connection.url, apiKey: credential.apiKey)
                 .mediaDetails(contentID: itemID, posterPath: poster)
+            details.openURL = Self.siloWebURL(base: connection.url, contentID: itemID)
+            return details
         case .jellyfin:
             throw ServerClientError.notFound
         }
