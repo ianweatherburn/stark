@@ -6,7 +6,7 @@ import { suggestionsOpenKey, useFlag } from "../lib/preferences";
 import { MediaDialog } from "../pages/Library";
 import { Poster } from "../pages/WatchStats";
 
-// "You might like to try…" at the end of Now Playing: the newest shows and movies on each server
+// "Just added" at the end of Now Playing: the newest shows and movies on each server
 // shown. Read only while the section is open, and kept 10 minutes, so an idle Now Playing page
 // asks each server for its newest titles at most every 10 minutes.
 
@@ -34,7 +34,7 @@ export function RecentShelf({ servers }: { servers: ServerStatus[] }) {
   const online = servers.filter((server) => server.health !== "offline" && (server.kind === "plex" || server.kind === "silo"));
   if (online.length === 0) return null;
   return (
-    <section aria-label="You might like to try" className="space-y-4">
+    <section aria-label="Just added" className="space-y-4">
       <button
         type="button"
         onClick={() => setOpen(!open)}
@@ -42,7 +42,7 @@ export function RecentShelf({ servers }: { servers: ServerStatus[] }) {
         className="group flex min-h-11 w-full items-center gap-3 text-left"
       >
         <span className="h-px flex-1 bg-slate-300 dark:bg-slate-700" aria-hidden="true" />
-        <span className="text-sm font-semibold text-slate-700 group-hover:text-slate-950 dark:text-slate-300 dark:group-hover:text-white">You might like to try…</span>
+        <span className="text-sm font-semibold text-slate-700 group-hover:text-slate-950 dark:text-slate-300 dark:group-hover:text-white">Just added</span>
         <ChevronDown className={`size-4 text-slate-500 transition ${open ? "" : "-rotate-90"}`} aria-hidden="true" />
         <span className="h-px flex-1 bg-slate-300 dark:bg-slate-700" aria-hidden="true" />
       </button>
@@ -71,11 +71,11 @@ function Shelf({ server, kind, onOpen }: { server: ServerStatus; kind: "movie" |
   const items = shelfItems(query.data?.items ?? [], kind);
   if (query.isSuccess && items.length === 0) return null;
   if (query.isError) return null;
-  const heading = `Recent ${kind === "show" ? "Shows" : "Movies"}`;
+  const heading = `New ${kind === "show" ? "shows" : "movies"}`;
   return (
     <div>
       <h3 className="mb-2 text-sm font-semibold">
-        {heading} <span className="font-normal text-slate-500">({server.name})</span>
+        {heading} <span className="font-normal text-slate-500">· {server.name}</span>
       </h3>
       <ul className="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-2 lg:mx-0 lg:px-0" aria-label={`${heading} on ${server.name}`}>
         {query.isPending &&

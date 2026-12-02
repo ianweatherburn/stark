@@ -346,7 +346,7 @@ Stark is built to stay out of your servers' way:
   asks. Changes you make elsewhere can take up to 10 minutes to show. Tapping the heart is one
   request. The collection list is read only when you open it: the library's collections and which
   ones hold the title, about two requests, plus one for each change.
-- **"You might like to try…"** on Now Playing reads each shown server's newest movies and
+- **"Just added"** on Now Playing reads each shown server's newest movies and
   newest episodes (the same reads as Insights > Library > Recently Added, 40 per library) when the
   page opens and then at most every 10 minutes while the page is visible. Nothing is read while
   the section is closed, turned off in Settings, or the tab is hidden.

@@ -162,9 +162,9 @@ export function SettingsPage() {
           </p>
         </div>
         <div>
-          <Toggle label="Show “You might like to try…”" checked={showSuggestions} onChange={setShowSuggestions} />
+          <Toggle label="Show Just added" checked={showSuggestions} onChange={setShowSuggestions} />
           <p className="text-sm text-slate-600 dark:text-slate-400">
-            The 10 newest shows and movies on each server, after the streams on Now Playing. Its line closes and opens it. Read from each server at most every 10 minutes, and
+            The 10 newest shows and movies on each server, under the streams on Now Playing. Its line closes and opens it. Read from each server at most every 10 minutes, and
             not at all while it's closed or turned off. Saved for this browser.
           </p>
         </div>
