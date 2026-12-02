@@ -19,6 +19,9 @@ final class RatedLibraryTransport: HTTPTransport, @unchecked Sendable {
         if path.hasSuffix("/library/sections/1/all") {
             return HTTPResponseData(status: 200, body: Data(#"{"MediaContainer":{"Metadata":[{"ratingKey":"10","type":"movie","title":"Heat","year":1995,"userRating":9.0,"lastRatedAt":1800000000,"thumb":"/t/10"},{"ratingKey":"11","type":"movie","title":"Unrated"}]}}"#.utf8))
         }
+        if path.hasSuffix("/library/sections/2/all"), query.contains("type=3") {
+            return HTTPResponseData(status: 200, body: Data(#"{"MediaContainer":{"Metadata":[{"ratingKey":"30","type":"season","title":"Season 2","parentTitle":"Silo","index":"2","userRating":8,"thumb":"/t/s2"}]}}"#.utf8))
+        }
         if path.hasSuffix("/library/sections/2/all"), query.contains("type=4") {
             return HTTPResponseData(status: 200, body: Data(#"{"MediaContainer":{"Metadata":[{"ratingKey":"20","type":"episode","title":"Pilot","grandparentTitle":"Silo","parentIndex":"1","index":"1","userRating":"7","grandparentThumb":"/t/s"}]}}"#.utf8))
         }
@@ -58,12 +61,13 @@ final class RatedLibraryTransport: HTTPTransport, @unchecked Sendable {
     @Test func readsOnlyTheRatedPartOfEachLibrary() async throws {
         let transport = RatedLibraryTransport()
         let rated = try await client(transport).ratedItems()
-        #expect(rated.map(\.ratingKey) == ["10", "20"])
+        #expect(rated.map(\.ratingKey) == ["10", "30", "20"])
         #expect(rated[0].rating == 9 && rated[0].year == 1995 && rated[0].ratedAt != nil)
-        #expect(rated[1].type == "episode" && rated[1].showTitle == "Silo" && rated[1].season == 1 && rated[1].episode == 1 && rated[1].poster == "/t/s")
-        // Movies once, shows as shows and episodes; music not at all.
+        #expect(rated[1].type == "season" && rated[1].showTitle == "Silo" && rated[1].season == 2 && rated[1].episode == nil && rated[1].poster == "/t/s2")
+        #expect(rated[2].type == "episode" && rated[2].showTitle == "Silo" && rated[2].season == 1 && rated[2].episode == 1 && rated[2].poster == "/t/s")
+        // Movies once, shows as shows, seasons and episodes; music not at all.
         let listings = transport.sent.filter { $0.url.path().hasSuffix("/all") }
-        #expect(listings.count == 3)
+        #expect(listings.count == 4)
         #expect(listings.allSatisfy { $0.url.query()?.contains("sort=userRating:desc") == true || $0.url.query()?.contains("sort=userRating%3Adesc") == true })
     }
 
@@ -71,5 +75,15 @@ final class RatedLibraryTransport: HTTPTransport, @unchecked Sendable {
         let payload = try JSONDecoder().decode(PlexWebhookPayload.self, from: Data(#"{"event":"media.rate","rating":8,"owner":false,"Account":{"id":55,"title":"Gavin"},"Metadata":{"ratingKey":"10","type":"movie","title":"Heat"}}"#.utf8))
         #expect(payload.metadata?.ratingKey == "10")
         #expect(payload.rating == 8)
+    }
+
+    @Test func episodeNamesItsSeasonAndShow() throws {
+        let item = try JSONDecoder().decode(PlexLibraryItem.self, from: Data(#"{"ratingKey":"20","type":"episode","title":"Pilot","parentRatingKey":"30","parentTitle":"Season 2","parentIndex":"2","grandparentRatingKey":"40","grandparentTitle":"Silo"}"#.utf8))
+        let parents = try #require(PlexMediaServerClient.ratingParents(item))
+        #expect(parents.map(\.kind) == ["season", "show"])
+        #expect(parents[0].id == "30" && parents[0].season == 2 && parents[0].showTitle == "Silo")
+        #expect(parents[1].id == "40" && parents[1].title == "Silo")
+        let movie = try JSONDecoder().decode(PlexLibraryItem.self, from: Data(#"{"ratingKey":"10","type":"movie","title":"Heat"}"#.utf8))
+        #expect(PlexMediaServerClient.ratingParents(movie) == nil)
     }
 }

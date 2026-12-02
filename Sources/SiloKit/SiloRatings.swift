@@ -76,10 +76,11 @@ extension SiloClient {
     /// The title, show, season and episode of a catalog item.
     public func ratedTitle(contentID: String) async throws -> SiloRatedTitle {
         let item = try await catalogItem(contentID)
-        let isEpisode = item.type == "episode"
+        let isEpisode = item.type == "episode", isSeason = item.type == "season"
         return SiloRatedTitle(
-            type: item.type == "series" ? "show" : item.type, title: item.title ?? "Untitled", showTitle: isEpisode ? item.series_title : nil,
-            season: isEpisode ? item.season_number : nil, episode: isEpisode ? item.episode_number : nil, year: item.year
+            type: item.type == "series" ? "show" : item.type, title: item.title ?? "Untitled",
+            showTitle: isEpisode || isSeason ? item.series_title : nil,
+            season: isEpisode || isSeason ? item.season_number : nil, episode: isEpisode ? item.episode_number : nil, year: item.year
         )
     }
 

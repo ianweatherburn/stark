@@ -17,6 +17,10 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
   History details or in Media details (from History, Library, search and Insights). The left half
   of a star gives half a star, and the × clears the rating. Stark rates as the account it signs in
   with, so these are your ratings.
+- Rate a show or a season as well as an episode. Media details and History details for an episode
+  show three rows of stars: Episode, Season N and Show. In Insights > Library, a show's page rates
+  the show and a season's page rates the season. Plex and Silo keep them like any other rating,
+  and Insights counts them under TV, labelled Show or Season.
 - Insights > Stats > Ratings: how many titles have each rating, movies and TV apart, the average,
   and who rated. Tap a rating to list its titles; tap a title for its Media details. Your own
   ratings come from Plex and Silo (read once a day). Other people's come only from Plex's rating

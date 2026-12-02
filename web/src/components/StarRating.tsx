@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Star, StarHalf, X } from "lucide-react";
-import { api } from "../lib/api";
+import { api, type RatingContext, type RatingParent } from "../lib/api";
 
 /// "3.5 stars" from Stark's 1 to 10 scale.
 export function starsLabel(rating: number): string {
@@ -111,13 +111,16 @@ export function StarInput({ value, onChange, disabled, size = "size-6", label }:
 }
 
 /// Your rating of a title on a server: read from Stark (no server is asked) and set on the server.
-export function TitleRating({ serverId, itemId, initial, size, compact }: {
+export function TitleRating({ serverId, itemId, initial, size, compact, context, label = "Your rating" }: {
   serverId: string;
   itemId: string;
   /// The rating the server just reported, when known (Media details).
   initial?: number | null;
   size?: string;
   compact?: boolean;
+  /// For a season or show: what Stark keeps with the rating.
+  context?: RatingContext;
+  label?: string;
 }) {
   const queryClient = useQueryClient();
   const key = ["rating", serverId, itemId];
@@ -129,7 +132,7 @@ export function TitleRating({ serverId, itemId, initial, size, compact }: {
     enabled: initial === undefined,
   });
   const save = useMutation({
-    mutationFn: (rating: number | null) => api.setRating(serverId, itemId, rating),
+    mutationFn: (rating: number | null) => api.setRating(serverId, itemId, rating, context),
     onMutate: (rating) => queryClient.setQueryData(key, { serverID: serverId, itemID: itemId, rating: rating ?? undefined }),
     onSuccess: (data) => {
       queryClient.setQueryData(key, data);
@@ -146,12 +149,44 @@ export function TitleRating({ serverId, itemId, initial, size, compact }: {
   const value = query.data !== undefined ? query.data.rating : initial;
   return (
     <span className="inline-flex flex-wrap items-center gap-x-2">
-      <StarInput value={value} onChange={(rating) => save.mutate(rating)} disabled={save.isPending} size={size} label="Your rating" />
+      <StarInput value={value} onChange={(rating) => save.mutate(rating)} disabled={save.isPending} size={size} label={label} />
       {!compact && (
         <span className="text-xs text-slate-500" aria-live="polite">
           {save.isError ? "Couldn't save the rating." : save.isPending ? "Saving…" : value ? starsLabel(value) : "Not rated"}
         </span>
       )}
     </span>
+  );
+}
+
+/// An episode's own stars, then its season's and its show's, each on a labelled row.
+export function EpisodeRatings({ serverId, itemId, initial, parents, size = "size-5" }: {
+  serverId: string;
+  itemId: string;
+  initial?: number | null;
+  parents: RatingParent[];
+  size?: string;
+}) {
+  const rows: { key: string; label: string; aria: string; id: string; initial?: number | null; context?: RatingContext }[] = [
+    { key: "episode", label: "Episode", aria: "Your rating of this episode", id: itemId, initial },
+    ...parents.map((parent) => ({
+      key: parent.kind,
+      label: parent.kind === "season" ? (parent.season !== undefined ? `Season ${parent.season}` : parent.title) : "Show",
+      aria: parent.kind === "season" ? `Your rating of ${parent.title}` : `Your rating of ${parent.title}`,
+      id: parent.id,
+      // The show's rating comes with Media details; a season's is Stark's copy.
+      initial: parent.kind === "show" && initial !== undefined ? (parent.userRating ?? null) : undefined,
+      context: { kind: parent.kind, title: parent.title, showTitle: parent.showTitle, season: parent.season },
+    })),
+  ];
+  return (
+    <div className="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-1">
+      {rows.map((row) => (
+        <div key={row.key} className="contents">
+          <span className="text-xs font-medium text-slate-500">{row.label}</span>
+          <TitleRating serverId={serverId} itemId={row.id} initial={row.initial} size={size} compact context={row.context} label={row.aria} />
+        </div>
+      ))}
+    </div>
   );
 }

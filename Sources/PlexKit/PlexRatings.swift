@@ -41,7 +41,7 @@ extension PlexMediaServerClient {
         try ServerClientError.check(response)
     }
 
-    /// Every movie, show and episode the owner has rated, read once a day. Each library is listed
+    /// Every movie, show, season and episode the owner has rated, read once a day. Each library is listed
     /// best rated first and reading stops at the first unrated title, so only the rated part of
     /// each library is read.
     public func ratedItems(maxPerType: Int = 5000) async throws -> [PlexRatedItem] {
@@ -51,7 +51,7 @@ extension PlexMediaServerClient {
             guard let key = section.key, key.allSatisfy(\.isNumber) else { continue }
             let types: [Int] = switch section.type {
             case "movie": [1]
-            case "show": [2, 4]
+            case "show": [2, 3, 4]
             default: []
             }
             for type in types {
@@ -80,11 +80,14 @@ extension PlexMediaServerClient {
 
     static func rated(_ item: PlexLibraryItem) -> PlexRatedItem? {
         guard let key = item.ratingKey, let rating = PlexRatings.stars(item.userRating?.value) else { return nil }
-        let isEpisode = item.type == "episode"
+        let isEpisode = item.type == "episode", isSeason = item.type == "season"
         return PlexRatedItem(
-            ratingKey: key, type: item.type ?? "movie", title: item.title ?? "Untitled", showTitle: isEpisode ? item.grandparentTitle : nil,
-            season: isEpisode ? item.parentIndex?.value : nil, episode: isEpisode ? item.index?.value : nil, year: item.year?.value,
-            poster: isEpisode ? (item.grandparentThumb ?? item.parentThumb ?? item.thumb) : item.thumb, rating: rating,
+            ratingKey: key, type: item.type ?? "movie", title: item.title ?? "Untitled",
+            showTitle: isEpisode ? item.grandparentTitle : isSeason ? item.parentTitle : nil,
+            season: isEpisode ? item.parentIndex?.value : isSeason ? item.index?.value : nil, episode: isEpisode ? item.index?.value : nil,
+            year: item.year?.value,
+            poster: isEpisode ? (item.grandparentThumb ?? item.parentThumb ?? item.thumb) : isSeason ? (item.thumb ?? item.parentThumb) : item.thumb,
+            rating: rating,
             ratedAt: item.lastRatedAt?.value.map { Date(timeIntervalSince1970: TimeInterval($0)) }
         )
     }

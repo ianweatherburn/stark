@@ -86,6 +86,27 @@ export interface MediaDetails {
   openURL?: string;
   /** Your rating, 1 to 10 (half stars), when rated. */
   userRating?: number;
+  /** For an episode, its season and show, which can be rated too. */
+  parents?: RatingParent[];
+}
+
+/** A season or show above an episode. */
+export interface RatingParent {
+  id: string;
+  kind: "season" | "show";
+  title: string;
+  showTitle?: string;
+  season?: number;
+  /** Your rating, when the server reported it. */
+  userRating?: number;
+}
+
+/** What Stark keeps with a season's or show's rating. */
+export interface RatingContext {
+  kind: "season" | "show";
+  title?: string;
+  showTitle?: string;
+  season?: number;
 }
 
 export interface ExternalIDs {
@@ -1024,8 +1045,10 @@ export const api = {
     ),
   rating: (serverId: string, itemId: string) =>
     request<RatingResponse>("GET", `/api/servers/${encodeURIComponent(serverId)}/items/${encodeURIComponent(itemId)}/rating`),
-  setRating: (serverId: string, itemId: string, rating: number | null) =>
-    request<RatingResponse>("PUT", `/api/servers/${encodeURIComponent(serverId)}/items/${encodeURIComponent(itemId)}/rating`, { rating }),
+  setRating: (serverId: string, itemId: string, rating: number | null, context?: RatingContext) =>
+    request<RatingResponse>("PUT", `/api/servers/${encodeURIComponent(serverId)}/items/${encodeURIComponent(itemId)}/rating`, { rating, context }),
+  ratingParents: (serverId: string, itemId: string) =>
+    request<{ parents: RatingParent[] }>("GET", `/api/servers/${encodeURIComponent(serverId)}/items/${encodeURIComponent(itemId)}/parents`),
   statsRatings: (period: StatsPeriod, server: StatsServers, who?: StatsWho, media?: StatsMedia) =>
     request<RatingsSummary>("GET", `/api/stats/ratings?${statsQuery(period, server, who, media)}`),
   statsRatedTitles: (period: StatsPeriod, server: StatsServers, who: StatsWho | undefined, media: StatsMedia | undefined, rating?: number) =>

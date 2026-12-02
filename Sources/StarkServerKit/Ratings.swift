@@ -29,6 +29,20 @@ struct RatingResponse: ResponseCodable {
 struct RatingRequest: Decodable {
     /// 1 to 10, or nil to clear.
     var rating: Int?
+    /// What the page knows about a season or show it rates, kept with the rating.
+    var context: RatingContext?
+}
+
+struct RatingContext: Codable, Sendable {
+    /// "season" or "show".
+    var kind: String?
+    var title: String?
+    var showTitle: String?
+    var season: Int?
+}
+
+struct RatingParentsResponse: ResponseCodable {
+    var parents: [RatingParent]
 }
 
 /// One rated title for the Insights drill-down.
@@ -76,6 +90,8 @@ actor RatingsCenter {
     private var lastSync: [String: Date] = [:]
     private var syncing: Set<String> = []
     private var setInStark: [String: Date] = [:]
+    /// An episode's season and show don't change, so each is asked of the server once while Stark runs.
+    private var parentsCache: [String: [RatingParent]] = [:]
 
     init(database: Database, servers: ServerManager, statusBoard: StatusBoard, watch: WatchHistory, alerts: AlertCenter, logger: Logger) {
         self.database = database
@@ -157,7 +173,7 @@ actor RatingsCenter {
     }
 
     /// Sets or clears your rating on the server, keeps it, and raises the "Rated in Stark" alert.
-    func set(_ status: ServerStatus, client: ServerClient, itemID: String, rating: Int?, now: Date = Date()) async throws -> RatingResponse {
+    func set(_ status: ServerStatus, client: ServerClient, itemID: String, rating: Int?, context: RatingContext? = nil, now: Date = Date()) async throws -> RatingResponse {
         if let rating, !(1...10).contains(rating) { throw HTTPError(.badRequest, message: "A rating is 1 to 10 (half a star to five stars).") }
         switch client {
         case .plex(let plex):
@@ -170,7 +186,15 @@ actor RatingsCenter {
         if let connection = status.activeConnection {
             details = try? await servers.mediaDetails(serverID: status.id, itemID: itemID, connection: connection)
         }
-        let facts = details.map(Facts.init) ?? Facts(mediaType: nil, title: nil)
+        var facts = details.map(Facts.init) ?? Facts(mediaType: nil, title: nil)
+        if let context, context.kind == "season" || context.kind == "show" {
+            facts.mediaType = context.kind
+            facts.title = context.title.map { String($0.prefix(300)) } ?? facts.title
+            if context.kind == "season" {
+                facts.seriesTitle = context.showTitle.map { String($0.prefix(300)) } ?? facts.seriesTitle
+                facts.season = context.season ?? facts.season
+            }
+        }
         if let account = try await ownerAccount(status) {
             try await store(serverID: status.id, kind: status.kind, itemID: itemID, account: account, rating: rating, ratedAt: now, origin: "stark", facts: facts)
         }
@@ -198,6 +222,24 @@ actor RatingsCenter {
                          ratedAt: now, origin: "server", facts: Facts(details))
     }
 
+    /// The season and show above an episode, asked of the server once per episode while Stark runs.
+    func parents(_ status: ServerStatus, itemID: String) async throws -> [RatingParent] {
+        let key = "\(status.id)|\(itemID)"
+        if let known = parentsCache[key] { return known }
+        guard let connection = status.activeConnection else { throw ServerClientError.unreachable("offline") }
+        let found = try await servers.ratingParents(serverID: status.id, itemID: itemID, connection: connection)
+        if parentsCache.count > 5000 { parentsCache.removeAll() }
+        parentsCache[key] = found
+        return found
+    }
+
+    /// Media details just listed an episode's season and show: remember them.
+    func noteParents(serverID: String, itemID: String, parents: [RatingParent]?) {
+        guard let parents else { return }
+        if parentsCache.count > 5000 { parentsCache.removeAll() }
+        parentsCache["\(serverID)|\(itemID)"] = parents.map { var parent = $0; parent.userRating = nil; return parent }
+    }
+
     // MARK: Plex webhooks
 
     /// Records a rating Plex reported by webhook. Returns true when the rating was set in Stark a
@@ -215,10 +257,11 @@ actor RatingsCenter {
             guard let external else { return echo }
             let account = try await watch.accountID(serverID: serverID, externalID: external, name: payload.owner == true ? nil : payload.account?.title)
             let meta = payload.metadata
-            let isEpisode = meta?.type == "episode"
+            let isEpisode = meta?.type == "episode", isSeason = meta?.type == "season"
             let facts = Facts(
                 mediaType: meta?.type == "show" ? "show" : meta?.type, title: meta?.title,
-                seriesTitle: isEpisode ? meta?.grandparentTitle : nil, season: isEpisode ? meta?.parentIndex : nil,
+                seriesTitle: isEpisode ? meta?.grandparentTitle : isSeason ? meta?.parentTitle : nil,
+                season: isEpisode ? meta?.parentIndex : isSeason ? meta?.index : nil,
                 episode: isEpisode ? meta?.index : nil, year: meta?.year,
                 poster: meta?.posterImage.flatMap { ServerManager.posterPath(serverID: serverID, imagePath: $0) }
             )
@@ -410,12 +453,14 @@ actor RatingsCenter {
             let series = row.column("series_title")?.string
             let title = row.column("title")?.string
             let code = row.column("season")?.integer.flatMap { season in row.column("episode")?.integer.map { "S\(season) E\($0)" } }
-            let isEpisode = type == "episode"
+            let isEpisode = type == "episode", isSeason = type == "season"
+            let seasonName = row.column("season")?.integer.map { "Season \($0)" } ?? title
             let subtitle: String? = isEpisode
                 ? [code, series == nil ? nil : title].compactMap { $0 }.joined(separator: " · ")
-                : row.column("year")?.integer.map(String.init)
+                : isSeason ? seasonName
+                : type == "show" ? "Show" : row.column("year")?.integer.map(String.init)
             return RatedTitle(
-                serverID: server, itemID: item, mediaType: type, title: (isEpisode ? series ?? title : title) ?? "Title not read yet",
+                serverID: server, itemID: item, mediaType: type, title: (isEpisode || isSeason ? series ?? title : title) ?? "Title not read yet",
                 subtitle: subtitle?.isEmpty == true ? nil : subtitle, poster: row.column("poster_image")?.string, rating: value,
                 ratedAt: (row.column("rated_at")?.double ?? 0) * 1000, user: row.column("person")?.string ?? "Unknown",
                 personID: row.column("person_id")?.integer
@@ -427,6 +472,9 @@ actor RatingsCenter {
     // MARK: Text
 
     static func displayTitle(_ facts: Facts) -> String? {
+        if facts.mediaType == "season", let show = facts.seriesTitle {
+            return [show, facts.season.map { "Season \($0)" } ?? facts.title].compactMap { $0 }.joined(separator: " · ")
+        }
         if facts.mediaType == "episode", let show = facts.seriesTitle {
             let code = facts.season.flatMap { season in facts.episode.map { "S\(season)E\($0)" } }
             return [show, code, facts.title].compactMap { $0 }.joined(separator: " · ")
@@ -504,9 +552,20 @@ func addRatingRoutes(_ group: RouterGroup<StarkRequestContext>, _ services: Star
         let body = try await request.decode(as: RatingRequest.self, context: context)
         let status = try await manage.status(id)
         do {
-            let result = try await services.ratings.set(status, client: try await manage.client(status), itemID: item, rating: body.rating)
+            let result = try await services.ratings.set(status, client: try await manage.client(status), itemID: item, rating: body.rating, context: body.context)
             await services.audit.record("rating.set", detail: "\(id) \(item) \(body.rating.map(String.init) ?? "cleared")", ip: context.clientIP)
             return result
+        } catch {
+            throw ServerManagement.readable(error)
+        }
+    }
+
+    /// An episode's season and show, so they can be rated too. Asked of the server once per episode.
+    group.get("servers/{id}/items/{itemId}/parents") { _, context -> RatingParentsResponse in
+        let (id, item) = try ids(context)
+        let status = try await manage.status(id)
+        do {
+            return RatingParentsResponse(parents: try await services.ratings.parents(status, itemID: item))
         } catch {
             throw ServerManagement.readable(error)
         }

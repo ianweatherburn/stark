@@ -499,6 +499,14 @@ actor ServerManager {
         }
     }
 
+    /// The season and show above an episode, for rating them.
+    func ratingParents(serverID: String, itemID: String, connection: ServerConnection) async throws -> [RatingParent] {
+        switch try await client(serverID: serverID, connection: connection) {
+        case .plex(let plex): try await plex.ratingParents(ratingKey: itemID)
+        case .silo(let silo): try await silo.ratingParents(contentID: itemID)
+        }
+    }
+
     /// The image path of a Silo title's poster, for watch statistics and History. Asks the admin
     /// catalog first; Silo's viewer catalog (Media Details) wants a household profile, which Stark's
     /// admin key may not be allowed to skip.

@@ -69,6 +69,23 @@ import StarkCore
         try await s.database.close()
     }
 
+    @Test func seasonsAndShowsCountAsTVAndReadClearly() async throws {
+        let s = try await setup()
+        let me = try await s.history.accountID(serverID: "p", externalID: "1", name: "Ian")
+        let now = Date()
+        try await s.ratings.store(serverID: "p", kind: .plex, itemID: "30", account: me, rating: 8, ratedAt: now, origin: "stark",
+                                  facts: .init(mediaType: "season", title: "Season 2", seriesTitle: "Silo", season: 2))
+        try await s.ratings.store(serverID: "p", kind: .plex, itemID: "40", account: me, rating: 8, ratedAt: now.addingTimeInterval(-1), origin: "stark",
+                                  facts: .init(mediaType: "show", title: "Silo", year: 2023))
+        let summary = try await s.ratings.summary(StatsFilter(period: "all", server: nil, offsetMinutes: 0))
+        #expect(summary.buckets[7].tv == 2 && summary.buckets[7].movies == 0)
+        let titles = try await s.ratings.titles(StatsFilter(period: "all", server: nil, offsetMinutes: 0), rating: 8).titles
+        #expect(titles.map(\.title) == ["Silo", "Silo"])
+        #expect(titles.map(\.subtitle) == ["Season 2", "Show"])
+        #expect(RatingsCenter.displayTitle(.init(mediaType: "season", title: "Season 2", seriesTitle: "Silo", season: 2)) == "Silo · Season 2")
+        try await s.database.close()
+    }
+
     @Test func plexWebhookRecordsAnyonesRatingAndSpotsStarksEcho() async throws {
         let s = try await setup()
         let payload = try JSONDecoder().decode(PlexWebhookPayload.self, from: Data(#"{"event":"media.rate","rating":6,"owner":false,"Account":{"id":55,"title":"Gavin"},"Metadata":{"ratingKey":"10","type":"movie","title":"Heat","year":1995}}"#.utf8))
