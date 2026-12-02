@@ -465,6 +465,11 @@ actor WatchHistory {
                     if let thumb = thumbs[id], AvatarStore.isPlexAvatar(thumb) {
                         try await setAvatar(accountID: account, url: thumb)
                         pictured += 1
+                    } else if let thumb = thumbs[id] {
+                        let host = URL(string: thumb)?.host() ?? "an unreadable address"
+                        logger.info("No picture for \(name) (account \(id)) on \(status.name): it's on \(host), which Stark doesn't fetch from")
+                    } else {
+                        logger.info("No picture for \(name) (account \(id)) on \(status.name): the server, plex.tv friends and Plex Home list none for this account")
                     }
                 }
                 logger.info("Accounts on \(status.name): \(names.count), \(pictured) with a picture from plex.tv")
