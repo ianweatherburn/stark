@@ -247,6 +247,7 @@ struct ServerManagement: Sendable {
         if let error = error as? UserFacingError { return HTTPError(HTTPResponse.Status(code: error.status), message: error.message) }
         switch error as? ServerClientError {
         case .invalidResponse(let message)?: return HTTPError(.unprocessableContent, message: message)
+        case .refused(_, let message)?: return HTTPError(.unprocessableContent, message: message)
         case .unauthorized?, .forbidden?: return HTTPError(.badGateway, message: "The server refused Stark's credentials for this. On Silo, the API key must belong to an admin account.")
         case .notFound?: return HTTPError(.notFound, message: "The server doesn't have that any more. Reload and try again.")
         case .httpStatus(let code)?: return HTTPError(.badGateway, message: "The server answered with HTTP status \(code).")

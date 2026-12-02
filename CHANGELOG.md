@@ -9,6 +9,29 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-02
+
+### Added
+
+- A heart on Now Playing cards, History rows, History details and Insights > Library cards. On a
+  Plex server it puts the title on your Plex Watchlist; on a Silo server it adds it to your Silo
+  Favorites. Filled means it's there already; tap again to take it off. The Watchlist and Favorites
+  take movies and shows, so on an episode the heart is its show's. Stark acts as the account it
+  signs in with, so this is your list, never the viewer's. A Plex title matched with an older
+  agent (not Plex's own) can't go on the Watchlist, so it shows no heart.
+- Add to Collection (the stacked-cards button) in the same places. It lists the regular
+  collections in the title's library with their posters, ticks the ones that already hold it,
+  and adds or removes the title with a tap. New collection makes one holding the title. Smart
+  and imported (TMDB, MDBList) collections fill themselves, so they aren't listed. On Plex an
+  episode offers its show or its season, and season pages and rows can be added too; Silo keeps
+  only movies and shows in collections.
+- History rows carry the title's id, so the heart and collection button can act on them.
+
+### Changed
+
+- Silo's reason for refusing a change (such as a rating) now shows as it is, not as "The server
+  didn't answer".
+
 ## [0.7.0] - 2026-12-02
 
 ### Added

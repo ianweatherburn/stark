@@ -381,6 +381,8 @@ export interface StatsPlay {
   decision?: string;
   poster?: string;
   active: boolean;
+  /** The title's id on its server. */
+  itemID?: string;
 }
 
 export interface StatsOverview {
@@ -894,6 +896,41 @@ export interface InviteRequest {
   email?: string;
 }
 
+/// What a heart or a collection acts on: the title, or for an episode its show (or season).
+export interface ListTarget {
+  id: string;
+  kind: "movie" | "show" | "season";
+  title: string;
+}
+
+export interface ListLookupItem {
+  itemID: string;
+  favorite?: ListTarget;
+  isFavorite: boolean;
+  collect: ListTarget[];
+}
+
+export interface ListLookupResponse {
+  /// Plex's Watchlist or Silo's Favorites.
+  list: "watchlist" | "favorites";
+  items: ListLookupItem[];
+}
+
+export interface CollectionChoice {
+  id: string;
+  title: string;
+  poster?: string;
+  count?: number;
+  member: boolean;
+}
+
+export interface CollectionsResponse {
+  itemID: string;
+  kind: string;
+  title: string;
+  collections: CollectionChoice[];
+}
+
 async function request<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
   const response = await fetch(path, {
     method,
@@ -1043,6 +1080,19 @@ export const api = {
       // encodeURIComponent, not URLSearchParams: Stark's server reads "+" as a plus sign, not a space.
       `/api/stats/title?${statsQuery(period, server)}&type=${type}&title=${encodeURIComponent(title)}${year !== undefined ? `&year=${year}` : ""}`,
     ),
+  listLookup: (serverId: string, items: string[]) =>
+    request<ListLookupResponse>("POST", `/api/servers/${encodeURIComponent(serverId)}/lists/lookup`, { items }),
+  setFavorite: (serverId: string, itemId: string, on: boolean) =>
+    request<{ itemID: string; isFavorite: boolean }>("PUT", `/api/servers/${encodeURIComponent(serverId)}/items/${encodeURIComponent(itemId)}/favorite`, { on }),
+  collections: (serverId: string, itemId: string) =>
+    request<CollectionsResponse>("GET", `/api/servers/${encodeURIComponent(serverId)}/items/${encodeURIComponent(itemId)}/collections`),
+  setInCollection: (serverId: string, itemId: string, collectionId: string, on: boolean) =>
+    request<CollectionsResponse>(
+      on ? "PUT" : "DELETE",
+      `/api/servers/${encodeURIComponent(serverId)}/items/${encodeURIComponent(itemId)}/collections/${encodeURIComponent(collectionId)}`,
+    ),
+  createCollection: (serverId: string, itemId: string, title: string) =>
+    request<CollectionsResponse>("POST", `/api/servers/${encodeURIComponent(serverId)}/items/${encodeURIComponent(itemId)}/collections`, { title }),
   rating: (serverId: string, itemId: string) =>
     request<RatingResponse>("GET", `/api/servers/${encodeURIComponent(serverId)}/items/${encodeURIComponent(itemId)}/rating`),
   setRating: (serverId: string, itemId: string, rating: number | null, context?: RatingContext) =>

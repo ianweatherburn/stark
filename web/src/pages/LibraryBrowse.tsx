@@ -9,6 +9,7 @@ import { Sheet, iconButton } from "../components/Sheet";
 import { MediaDialog, libraryHref } from "./Library";
 import { Poster } from "./WatchStats";
 import { TitleRating, canRate } from "../components/StarRating";
+import { TitleListActions } from "../components/TitleLists";
 
 // Insights > Library > a library: its titles (A to Z, with filters), its collections, and a
 // chart of its resolutions. Titles open shows, seasons and episodes, then Media details. Each
@@ -114,14 +115,17 @@ function LoadMore({ onVisible, active }: { onVisible: () => void; active: boolea
   return <div ref={ref} className="h-1" aria-hidden="true" />;
 }
 
-function ItemRow({ item, libraryKind, onOpen }: { item: BrowseItem; libraryKind: LibraryKind; onOpen: () => void }) {
+function ItemRow({ item, libraryKind, serverId, online, onOpen }: { item: BrowseItem; libraryKind: LibraryKind; serverId: string; online: boolean; onOpen: () => void }) {
   const wide = item.kind === "episode";
   const sub = subtitle(item, libraryKind);
   const drills = item.kind === "show" || item.kind === "season" || item.kind === "collection";
+  // Movies and shows get the heart; a season row only Add to Collection, as its heart would be the show's.
+  const lists = item.kind === "movie" || item.kind === "show" || item.kind === "season";
   return (
+    <div className="flex items-center rounded-xl border border-slate-200 bg-white shadow-sm hover:border-sky-400 dark:border-slate-800 dark:bg-slate-900 dark:hover:border-sky-500">
     <button
       onClick={onOpen}
-      className="flex w-full items-center gap-3 rounded-xl border border-slate-200 bg-white p-2.5 text-left shadow-sm hover:border-sky-400 dark:border-slate-800 dark:bg-slate-900 dark:hover:border-sky-500"
+      className="flex min-w-0 flex-1 items-center gap-3 rounded-xl p-2.5 text-left"
     >
       <span className={wide ? "w-28 shrink-0" : "w-14 shrink-0"}>
         {wide ? (
@@ -140,6 +144,8 @@ function ItemRow({ item, libraryKind, onOpen }: { item: BrowseItem; libraryKind:
       </span>
       {drills && <ChevronRight className="size-5 shrink-0 text-slate-400" aria-hidden="true" />}
     </button>
+    {lists && <TitleListActions serverId={serverId} itemId={item.id} online={online} heart={item.kind !== "season"} className="pr-1.5" />}
+    </div>
   );
 }
 
@@ -154,6 +160,8 @@ function ItemList({ pages, letters, libraryKind, onOpen, fetchNext, hasNext, loa
   loadingNext: boolean;
 }) {
   const top = useHeaderHeight();
+  const { server = "" } = useParams();
+  const online = useServers().data?.servers.find((s) => s.id === server)?.health !== "offline";
   const items = pages.flatMap((page) => page.items);
   const groups = useMemo(() => {
     if (!letters) return [{ letter: "", items }];
@@ -180,7 +188,7 @@ function ItemList({ pages, letters, libraryKind, onOpen, fetchNext, hasNext, loa
           <ul className="grid gap-2 py-2 lg:grid-cols-2">
             {group.items.map((item) => (
               <li key={`${item.kind}-${item.id}`}>
-                <ItemRow item={item} libraryKind={libraryKind} onOpen={() => onOpen(item)} />
+                <ItemRow item={item} libraryKind={libraryKind} serverId={server} online={online} onOpen={() => onOpen(item)} />
               </li>
             ))}
           </ul>
@@ -437,6 +445,11 @@ export function LibraryChildrenPage() {
             context={of === "show" ? { kind: "show", title } : { kind: "season", title, showTitle: show, season: Number.isFinite(seasonNumber) ? seasonNumber : undefined }}
             label={of === "show" ? `Your rating of ${title}` : `Your rating of ${[show, title].filter(Boolean).join(", ")}`}
           />
+        </div>
+      )}
+      {(of === "show" || of === "season") && (
+        <div className="flex items-center gap-2">
+          <TitleListActions serverId={server} itemId={id} heart={of === "show"} className="-ml-2" />
         </div>
       )}
       <ErrorText error={query.error} />

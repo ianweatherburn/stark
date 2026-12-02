@@ -16,6 +16,7 @@ import type { CastMember } from "../lib/api";
 import { streamDetailsKey, useFlag } from "../lib/preferences";
 import { linkClass, personHref } from "./WatchStats";
 import { TitleRating, canRate } from "../components/StarRating";
+import { TitleListActions } from "../components/TitleLists";
 import { PersonAvatar } from "../components/PersonAvatar";
 
 /// Stream details opened or closed by hand, per card, so opening one card leaves the others as
@@ -239,9 +240,12 @@ function SessionCard({ session: reportedSession, server, onOpen, onAction }: {
             <div className="min-w-0">
               <p className="truncate text-base font-semibold" title={session.title}>{session.title}</p>
               {session.subtitle && <p className="truncate text-sm text-slate-600 dark:text-slate-400">{session.subtitle}</p>}
-              {session.mediaID && (session.mediaType === "movie" || session.mediaType === "episode") && canRate(server.kind, session.mediaType) && (
-                <span className="mt-1 block" onKeyDown={(event) => event.stopPropagation()}>
-                  <TitleRating serverId={session.serverID} itemId={session.mediaID} size="size-5" compact />
+              {session.mediaID && (
+                <span className="mt-1 flex flex-wrap items-center gap-x-1" onKeyDown={(event) => event.stopPropagation()}>
+                  {(session.mediaType === "movie" || session.mediaType === "episode") && canRate(server.kind, session.mediaType) && (
+                    <TitleRating serverId={session.serverID} itemId={session.mediaID} size="size-5" compact />
+                  )}
+                  <TitleListActions serverId={session.serverID} itemId={session.mediaID} online={server.health !== "offline"} className="-my-1.5" />
                 </span>
               )}
             </div>
