@@ -460,7 +460,7 @@ admin-only:
 | Server management | Activities, scheduled tasks, maintenance, devices, conversions and library actions |
 | Metadata | Fix match, artwork, refresh and analyse |
 | Collections | Add to and remove from collections |
-| Monitoring | Server health and server logs |
+| Monitoring | Each server's own log on the Logs page |
 
 Stark's own settings (servers, alerts, Apprise, webhooks and Stark users) always stay admin-only.
 Turning **Allowed** off signs that person out everywhere and deletes the tokens Stark kept for them.

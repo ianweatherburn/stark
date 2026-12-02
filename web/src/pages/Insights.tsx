@@ -24,16 +24,16 @@ export function InsightsPage() {
   const servers = useServers();
   const active = useActiveServer(servers.data?.servers);
   const [params, setParams] = useSearchParams();
-  // Server health reads the server's resources, which needs the Monitoring permission.
+  // Server health is for everyone; its link to the server's own log needs the Monitoring permission.
   const canMonitor = useCan("monitoring");
-  const shownTabs = tabs.filter((t) => t.id !== "health" || canMonitor);
+  const shownTabs = tabs;
   const tab: Tab = shownTabs.some((t) => t.id === params.get("tab")) ? (params.get("tab") as Tab) : "stats";
   return (
     <div className="space-y-4">
       <PageTitle
         action={
           <div className="flex items-center gap-3">
-            {tab === "health" && active && (
+            {tab === "health" && active && canMonitor && (
               <Link to="/logs?tab=server" className="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-sky-600 dark:text-sky-400">
                 <ScrollText className="size-4" aria-hidden="true" /> Server log
               </Link>

@@ -185,6 +185,8 @@ function LibraryMenu({
   onOpenChange: (open: boolean) => void;
   onMessage: (text: string, failed?: boolean) => void;
 }) {
+  // Opening a library is for everyone; scanning, refreshing and cleaning it up needs Server management.
+  const canManage = useCan("server_management");
   const run = useMutation({
     mutationFn: (action: LibraryAction) => api.libraryAction(server.id, library.id, action),
     onSuccess: (result) => onMessage(result.message),
@@ -219,9 +221,9 @@ function LibraryMenu({
                 </Link>
               </li>
             ))}
-            <li role="separator" className="my-1 border-t border-slate-200 dark:border-slate-700" />
+            {canManage && <li role="separator" className="my-1 border-t border-slate-200 dark:border-slate-700" />}
             {libraryActions
-              .filter((action) => !action.plexOnly || server.kind === "plex")
+              .filter((action) => canManage && (!action.plexOnly || server.kind === "plex"))
               .map((action) => (
                 <li key={action.id} role="none">
                   <button
@@ -249,7 +251,6 @@ function LibraryTile({ server, library, counting }: { server: ServerStatus; libr
   const [message, setMessage] = useState<{ text: string; failed?: boolean }>();
   const counts = libraryCounts(library);
   const [menuOpen, setMenuOpen] = useState(false);
-  const canManage = useCan("server_management");
   return (
     // Raised while its menu is open, so the menu isn't covered by the next card.
     <article className={`relative isolate rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900 ${menuOpen ? "z-20" : ""}`}>
@@ -260,7 +261,7 @@ function LibraryTile({ server, library, counting }: { server: ServerStatus; libr
       )}
       <div className="flex items-start gap-2">
         <h3 className="min-w-0 flex-1 text-base font-semibold">{library.name}</h3>
-        {canManage && <LibraryMenu server={server} library={library} open={menuOpen} onOpenChange={setMenuOpen} onMessage={(text, failed) => setMessage({ text, failed })} />}
+        <LibraryMenu server={server} library={library} open={menuOpen} onOpenChange={setMenuOpen} onMessage={(text, failed) => setMessage({ text, failed })} />
       </div>
       <p className="mt-1 text-sm text-slate-700 dark:text-slate-300">{counts ?? (counting ? "Counting…" : "Not counted yet")}</p>
       <dl className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-sm">

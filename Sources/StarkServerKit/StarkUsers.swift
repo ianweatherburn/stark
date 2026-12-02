@@ -44,7 +44,7 @@ enum Permission: String, Codable, Sendable, CaseIterable {
         case .serverManagement: "Server management"
         case .metadata: "Metadata"
         case .collections: "Collections"
-        case .monitoring: "Logs and server resources"
+        case .monitoring: "Server logs"
         }
     }
 
@@ -55,7 +55,7 @@ enum Permission: String, Codable, Sendable, CaseIterable {
         case .serverManagement: "Scans, refreshes, scheduled tasks, emptying the trash, optimizing, and signing devices out."
         case .metadata: "Fix a match, change artwork, refresh or analyze a title."
         case .collections: "Add titles to collections, take them out and make new collections. Collections are shared by everyone on the server."
-        case .monitoring: "The Logs page, server CPU, memory and disk readings, and conversions."
+        case .monitoring: "Each server's own log on the Logs page, and downloading Plex's log files."
         }
     }
 }
@@ -112,7 +112,10 @@ enum AccessRules {
             case "address", "name", "silo": return .admin
             case "sessions": return .permission(.streamControl)
             case "activity", "tasks", "maintenance", "devices", "libraries", "conversions": return .permission(.serverManagement)
-            case "resources", "logs": return .permission(.monitoring)
+            // Server health (CPU, memory, network, disks) is for everyone: one shared sampler
+            // reads each server, however many people look.
+            case "resources": return reading ? .anyone : .admin
+            case "logs": return .permission(.monitoring)
             case "live": return .anyone
             case "artwork": return .permission(.metadata)
             case "items":

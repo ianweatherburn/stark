@@ -34,6 +34,8 @@ import Testing
         #expect(rule(.post, "/api/servers/p/items/10/match") == .permission(.metadata))
         #expect(rule(.put, "/api/servers/p/items/10/collections/5") == .permission(.collections))
         #expect(rule(.get, "/api/servers/p/logs") == .permission(.monitoring))
+        #expect(rule(.get, "/api/servers/p/resources") == .anyone)
+        #expect(rule(.get, "/api/servers/p/resources/history") == .anyone)
         #expect(rule(.delete, "/api/servers/p") == .admin)
         #expect(rule(.put, "/api/servers/p/name") == .admin)
         #expect(rule(.put, "/api/features/p/libraries/layout") == .admin)

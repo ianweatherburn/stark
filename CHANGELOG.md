@@ -42,7 +42,10 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
   Collection changes are named the same way.
 - Controls a person may not use are hidden: server settings, Stop, pause and message, Fix match,
   artwork, refresh and analyse, collections, library actions, Manage users, Link accounts, aliases,
-  hiding people, Server health, the server log, Choose alerts and Clear events.
+  hiding people, the server log, Choose alerts and Clear events.
+- Everyone sees Insights > Server health, and every library's ⋯ menu offers Library, Collections
+  and Statistics to everyone. Scan, Refresh, Analyse, Empty trash and Stop scan need Server
+  management.
 - While only the owner may use Stark, home-network devices still act as the owner without
   signing in, as before.
 
