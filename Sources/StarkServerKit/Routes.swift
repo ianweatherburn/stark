@@ -41,6 +41,7 @@ struct StarkServices: Sendable {
     let features: FeatureService
     let maintenance: MaintenanceCenter
     let ratings: RatingsCenter
+    let lists: ListsCenter
     let avatars: AvatarStore
     /// Wrong webhook secrets per address, so the secret can't be guessed by brute force.
     let webhookLimiter: AttemptLimiter
@@ -100,6 +101,7 @@ func buildRouter(_ services: StarkServices) -> Router<StarkRequestContext> {
     addServerManagementRoutes(protected, services)
     addItemActionRoutes(protected, services)
     addRatingRoutes(protected, services)
+    addListRoutes(protected, services)
     addAvatarRoutes(protected, services)
     addLinkSettingsRoutes(protected, services)
     addSearchRoutes(protected, services)
@@ -293,6 +295,7 @@ private func addServerRoutes(_ group: RouterGroup<StarkRequestContext>, _ servic
         await services.resources.forget(id)
         await services.logs.forget(id)
         await services.watchHistory.forget(id)
+        await services.lists.forget(id)
         await services.audit.record("server.removed", detail: id, ip: context.clientIP)
         return Response(status: .noContent)
     }

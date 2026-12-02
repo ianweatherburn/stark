@@ -247,6 +247,8 @@ struct StatsPlay: Codable, Sendable {
     var decision: String?
     var poster: String?
     var active: Bool
+    /// The title's id on its server, for the heart and Add to Collection.
+    var itemID: String? = nil
 }
 
 struct StatsOverview: ResponseCodable {
@@ -912,7 +914,8 @@ struct WatchStats: Sendable {
             player: row.column("platform")?.string ?? row.column("product")?.string ?? row.column("player")?.string,
             startedAt: started * 1000, percent: percent, decision: row.column("decision")?.string,
             poster: poster(serverID: server, kind: row.column("server_kind")?.string, image: row.column("poster_image")?.string, item: row.column("item_id")?.string),
-            active: row.column("status")?.string == "active"
+            active: row.column("status")?.string == "active",
+            itemID: row.column("item_id")?.string
         )
     }
 }

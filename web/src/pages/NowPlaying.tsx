@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Link, useNavigate } from "react-router";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { ArrowLeft, ChevronDown, Crosshair, CircleStop, Cpu, EllipsisVertical, Film, Gauge, Globe, History, ImagePlus, Info, Lock, LockOpen, MessageSquare, MonitorPlay, Music, Pause, Play, RefreshCw, ScanSearch, Tv, UserRound, Wifi, X } from "lucide-react";
+import { ArrowLeft, ChevronDown, Crosshair, CircleStop, Cpu, EllipsisVertical, Film, Gauge, Globe, History, ImagePlus, Info, Lock, LockOpen, MessageSquare, MonitorPlay, Music, Pause, Play, RefreshCw, ScanSearch, Star, Tv, UserRound, Wifi, X } from "lucide-react";
 import { ApiError, api, type NowPlayingSession, type PlaybackDecision, type ServerStatus, type Track } from "../lib/api";
 import { setServerChoice, useActivity, useServerChoice, useServers } from "../lib/hooks";
 import { ServerPicker } from "../components/ServerPicker";
@@ -13,9 +14,11 @@ import { FixMatchSheet } from "../components/FixMatchSheet";
 import { MenuAction, MenuButton, Sheet } from "../components/Sheet";
 import { HistoryDialog } from "./History";
 import type { CastMember } from "../lib/api";
-import { streamDetailsKey, useFlag } from "../lib/preferences";
+import { streamDetailsKey, suggestionsKey, useFlag } from "../lib/preferences";
+import { RecentShelf } from "../components/RecentShelf";
 import { linkClass, personHref } from "./WatchStats";
 import { TitleRating, canRate } from "../components/StarRating";
+import { TitleListActions } from "../components/TitleLists";
 import { PersonAvatar } from "../components/PersonAvatar";
 
 /// Stream details opened or closed by hand, per card, so opening one card leaves the others as
@@ -239,9 +242,12 @@ function SessionCard({ session: reportedSession, server, onOpen, onAction }: {
             <div className="min-w-0">
               <p className="truncate text-base font-semibold" title={session.title}>{session.title}</p>
               {session.subtitle && <p className="truncate text-sm text-slate-600 dark:text-slate-400">{session.subtitle}</p>}
-              {session.mediaID && (session.mediaType === "movie" || session.mediaType === "episode") && canRate(server.kind, session.mediaType) && (
-                <span className="mt-1 block" onKeyDown={(event) => event.stopPropagation()}>
-                  <TitleRating serverId={session.serverID} itemId={session.mediaID} size="size-5" compact />
+              {session.mediaID && (
+                <span className="mt-1 flex flex-wrap items-center gap-x-1" onKeyDown={(event) => event.stopPropagation()}>
+                  {(session.mediaType === "movie" || session.mediaType === "episode") && canRate(server.kind, session.mediaType) && (
+                    <TitleRating serverId={session.serverID} itemId={session.mediaID} size="size-5" compact />
+                  )}
+                  <TitleListActions serverId={session.serverID} itemId={session.mediaID} online={server.health !== "offline"} className="-my-1.5" />
                 </span>
               )}
             </div>
@@ -356,6 +362,7 @@ function CardMenu({ session, server, onAction }: { session: NowPlayingSession; s
   const navigate = useNavigate();
   const personID = usePersonID(session);
   const [note, setNote] = useState<{ text: string; failed: boolean } | null>(null);
+  const [rating, setRating] = useState<"season" | "show" | null>(null);
   const item = session.mediaID;
   const online = server.health !== "offline";
   const stopCapability = server.capabilities.find((capability) => capability.capability === "terminateStream");
@@ -376,6 +383,15 @@ function CardMenu({ session, server, onAction }: { session: NowPlayingSession; s
       <MenuButton label={`Actions for ${session.title}`} icon={<EllipsisVertical className="size-5" aria-hidden="true" />} bare>
         {(close) => (
           <div role="menu" aria-label={`Actions for ${session.title}`}>
+            {item && session.mediaType === "episode" && (
+              <>
+                {canRate(server.kind, "season") && (
+                  <MenuAction icon={<Star />} disabled={!online} onSelect={() => { close(); setRating("season"); }}>Rate season</MenuAction>
+                )}
+                <MenuAction icon={<Star />} disabled={!online} onSelect={() => { close(); setRating("show"); }}>Rate show</MenuAction>
+                <div role="separator" className="mx-2 my-1 border-t border-slate-200 dark:border-slate-700" />
+              </>
+            )}
             <MenuAction icon={<History />} disabled={!item} hint={noItem} onSelect={() => { close(); onAction("itemHistory"); }}>Item history</MenuAction>
             <MenuAction
               icon={<UserRound />}
@@ -406,6 +422,13 @@ function CardMenu({ session, server, onAction }: { session: NowPlayingSession; s
           </div>
         )}
       </MenuButton>
+      {rating && item &&
+        createPortal(
+          <span onClick={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()}>
+            <RateParentSheet serverId={session.serverID} itemId={item} kind={rating} onClose={() => setRating(null)} />
+          </span>,
+          document.body,
+        )}
       {note && (
         <span
           role="status"
@@ -417,6 +440,43 @@ function CardMenu({ session, server, onAction }: { session: NowPlayingSession; s
         </span>
       )}
     </span>
+  );
+}
+
+/// Rates the season or show of the episode playing. Its season and show are asked of the server
+/// once per episode, then remembered.
+function RateParentSheet({ serverId, itemId, kind, onClose }: { serverId: string; itemId: string; kind: "season" | "show"; onClose: () => void }) {
+  const parents = useQuery({
+    queryKey: ["rating-parents", serverId, itemId],
+    queryFn: () => api.ratingParents(serverId, itemId).then((r) => r.parents),
+    staleTime: Infinity,
+    retry: false,
+  });
+  const parent = parents.data?.find((entry) => entry.kind === kind);
+  const name = parent ? (parent.kind === "season" ? (parent.season !== undefined ? `Season ${parent.season}` : parent.title) : parent.title) : undefined;
+  return (
+    <Sheet title={kind === "season" ? "Rate season" : "Rate show"} onClose={onClose}>
+      <div className="space-y-3 p-4">
+        <ErrorText error={parents.error} />
+        {parents.isPending && <p className="text-sm text-slate-500">Finding the {kind}…</p>}
+        {parents.isSuccess && !parent && <p className="text-sm text-slate-500">The server didn't say which {kind} this episode belongs to.</p>}
+        {parent && (
+          <>
+            <div>
+              {parent.kind === "season" && parent.showTitle && <p className="text-sm text-slate-500">{parent.showTitle}</p>}
+              <p className="text-lg font-semibold">{name}</p>
+            </div>
+            <TitleRating
+              serverId={serverId}
+              itemId={parent.id}
+              size="size-7"
+              context={{ kind: parent.kind, title: parent.title, showTitle: parent.showTitle, season: parent.season }}
+              label={`Your rating of ${parent.kind === "season" && parent.showTitle ? `${parent.showTitle}, ${name}` : name}`}
+            />
+          </>
+        )}
+      </div>
+    </Sheet>
   );
 }
 
@@ -747,6 +807,7 @@ export function NowPlayingPage() {
   const closeDetails = useCallback(() => setOpened(null), []);
   const byServer = new Map((activity.data?.servers ?? []).map((entry) => [entry.serverID, entry]));
   const list = servers.data?.servers ?? [];
+  const [showSuggestions] = useFlag(suggestionsKey, true);
 
   if (servers.isSuccess && list.length === 0) {
     return (
@@ -782,6 +843,7 @@ export function NowPlayingPage() {
         </button>
       )}
       <p className="text-xs text-slate-500">Updates as streams start, pause, resume and stop. Tap a stream for its details.</p>
+      {showSuggestions && <RecentShelf servers={shown} />}
       {openSession && (opened?.action === undefined || opened.action === "media" || opened.action === "stop") && (
         <SessionDetails session={openSession} server={list.find((server) => server.id === openSession.serverID)} start={opened?.action as "media" | "stop" | undefined} onClose={closeDetails} />
       )}

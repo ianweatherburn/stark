@@ -6,7 +6,7 @@ import { Button, ErrorText, Field, PageTitle, Toggle } from "../components/Form"
 import { Section } from "../components/Section";
 import { NotificationSettings } from "./Alerts";
 import { useServers } from "../lib/hooks";
-import { streamDetailsKey, useFlag } from "../lib/preferences";
+import { streamDetailsKey, suggestionsKey, useFlag } from "../lib/preferences";
 import { ThemePicker } from "../components/ThemePicker";
 import { KindMark } from "../components/ServerBits";
 import { UpdateBadge } from "../components/UpdateBadge";
@@ -143,6 +143,7 @@ export function SettingsPage() {
   const version = useQuery({ queryKey: ["version"], queryFn: api.version, staleTime: Infinity });
   const servers = useServers();
   const [showDetails, setShowDetails] = useFlag(streamDetailsKey, true);
+  const [showSuggestions, setShowSuggestions] = useFlag(suggestionsKey, true);
   const serverCount = servers.data?.servers.length ?? 0;
 
   return (
@@ -158,6 +159,13 @@ export function SettingsPage() {
           <p className="text-sm text-slate-600 dark:text-slate-400">
             Video, audio, container, stream and address under each stream's progress bar. The arrow under any stream opens or closes them on every stream until you leave Stark.
             Saved for this browser.
+          </p>
+        </div>
+        <div>
+          <Toggle label="Show Just added" checked={showSuggestions} onChange={setShowSuggestions} />
+          <p className="text-sm text-slate-600 dark:text-slate-400">
+            The 10 newest shows and movies on each server, under the streams on Now Playing. Its line closes and opens it. Read from each server at most every 10 minutes, and
+            not at all while it's closed or turned off. Saved for this browser.
           </p>
         </div>
       </Section>

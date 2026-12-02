@@ -10,6 +10,7 @@ import { MediaDetailsView, PersonView } from "../components/MediaPanels";
 import { KindMark } from "../components/ServerBits";
 import { MenuButton, MenuChoice, MenuHeading, Sheet, iconButton } from "../components/Sheet";
 import { EpisodeRatings, TitleRating, canRate } from "../components/StarRating";
+import { TitleListActions } from "../components/TitleLists";
 import { DecisionBadge, Poster, duration, linkClass, personHref } from "./WatchStats";
 
 // History: every play Stark has recorded, newest first. Reads Stark's own history, never a server.
@@ -169,8 +170,8 @@ function HistoryList({ plays, servers, onOpen }: { plays: StatsPlay[]; servers: 
             {group.plays.map((play) => {
               const server = servers.get(play.serverID);
               return (
-                <li key={play.id}>
-                  <button onClick={() => onOpen(play)} className="flex w-full items-center gap-3 px-3 py-2.5 text-left hover:bg-slate-50 dark:hover:bg-slate-800/60">
+                <li key={play.id} className="flex items-center hover:bg-slate-50 dark:hover:bg-slate-800/60">
+                  <button onClick={() => onOpen(play)} className="flex min-w-0 flex-1 items-center gap-3 py-2.5 pl-3 pr-1 text-left">
                     <span className="w-11 shrink-0"><Poster src={play.poster} title={play.title} /></span>
                     <span className="min-w-0 flex-1 text-sm">
                       <span className="block truncate font-semibold">{play.title}</span>
@@ -187,6 +188,9 @@ function HistoryList({ plays, servers, onOpen }: { plays: StatsPlay[]; servers: 
                       <DecisionBadge decision={play.decision} />
                     </span>
                   </button>
+                  {play.itemID && server ? (
+                    <TitleListActions serverId={server.id} itemId={play.itemID} online={server.health !== "offline"} className="flex-col pr-1 sm:flex-row" size="size-4" />
+                  ) : null}
                 </li>
               );
             })}
@@ -238,6 +242,7 @@ export function HistoryDialog({ play, servers, onClose }: { play: StatsPlay; ser
             <div className="min-w-0 space-y-1">
               <p className="text-lg font-semibold leading-tight">{play.title}</p>
               {play.subtitle && <p className="text-sm">{play.subtitle}</p>}
+              {itemID && server && <TitleListActions serverId={server.id} itemId={itemID} online={server.health !== "offline"} className="-ml-2" />}
               {itemID && server && detail.data?.mediaType === "movie" && <TitleRating serverId={server.id} itemId={itemID} size="size-5" />}
               {itemID && server && detail.data?.mediaType === "episode" && <HistoryEpisodeRatings serverId={server.id} serverKind={server.kind} itemId={itemID} online={server.health !== "offline"} />}
               {detail.data && (

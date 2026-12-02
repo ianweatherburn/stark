@@ -338,6 +338,18 @@ Stark is built to stay out of your servers' way:
   ratings, and Stark looks up at most 100 titles a day it hasn't seen. Opening Media details
   updates Stark's copy of your rating from the answer it already reads. Insights > Ratings reads
   only Stark's database.
+- **Watchlist, Favorites and collections.** The heart and Add to Collection on Now Playing,
+  History, History details and Insights > Library cost almost nothing per page: Stark asks about
+  every title on the page in one request, reads each title's ids once (Plex: one read per 50
+  titles; Silo: one per 200) and remembers them while it runs, and reads your Plex Watchlist (from
+  plex.tv, not your server) or your Silo Favorites at most once every 10 minutes, only while a page
+  asks. Changes you make elsewhere can take up to 10 minutes to show. Tapping the heart is one
+  request. The collection list is read only when you open it: the library's collections and which
+  ones hold the title, about two requests, plus one for each change.
+- **"Just added"** on Now Playing reads each shown server's newest movies and
+  newest episodes (the same reads as Insights > Library > Recently Added, 40 per library) when the
+  page opens and then at most every 10 minutes while the page is visible. Nothing is read while
+  the section is closed, turned off in Settings, or the tab is hidden.
 - **Pictures** of people are read with the account names (every 6 hours: Silo asks for each
   account's profiles), and each picture is downloaded at most once a week, the first time a page
   shows it. Plex pictures come from plex.tv, not your server.
