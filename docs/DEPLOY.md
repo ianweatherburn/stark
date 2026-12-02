@@ -414,19 +414,70 @@ Every change is written to Stark's audit log. Temporary passwords are never stor
 The sign-in page offers **Sign in with Plex** when Stark has a Plex server and **Sign in with Silo**
 for each Silo server. Your username and password always work too.
 
-- **Plex** opens plex.tv in a new tab. Approve Stark with the Plex account you used to add your
-  Plex server to Stark. Any other Plex account is refused.
-- **Silo** shows an 8-digit code and a link to Silo's approval page. Approve it with the Silo account
-  that created Stark's API key. Stark reads who approved, signs that Silo session out straight away
-  and keeps no Silo or Plex token from the sign-in. The Silo server has to be reachable from Stark.
+- **Plex** opens plex.tv in a new tab. Approve Stark with your Plex account.
+- **Silo** shows an 8-digit code and a link to Silo's approval page. Approve it with your Silo
+  account. The Silo server has to be reachable from Stark.
 
-A refused account counts as a failed sign-in, the same as a wrong password, and is written to
-Stark's audit log.
+Who gets in:
+
+- **The owner**: the Plex account you used to add your Plex server, or the Silo account that created
+  Stark's API key. Stark keeps no token from the owner's sign-in, and signs that Silo session out
+  straight away.
+- **Other people** whom an admin has allowed under Settings > Stark users (see below). Stark keeps
+  their plex.tv token, or their Silo session, sealed with your secret key, so their ratings and
+  hearts can act as their own account.
+- **Anyone else** is refused with "can't use Stark yet. Ask an admin". A refused account counts as
+  a failed sign-in, the same as a wrong password, and is written to Stark's audit log.
+
+## Stark users
+
+Settings > Stark users (admins only) lists everyone with an account on your Plex and Silo servers.
+Nobody but the owner can use Stark until you allow them.
+
+1. Turn on **Show everyone**, find the person, and turn on **Allowed**.
+2. They open Stark and choose **Sign in with Plex** or **Sign in with Silo** with their own account.
+   Plex shared users and Silo users both work. Plex managed (Home) users have no plex.tv sign-in of
+   their own, so they can't sign in yet; a profile switcher for them is planned.
+3. To make someone an admin, turn on **Admin** as well. Only admins change who is allowed or who is
+   an admin, and nobody can take their own access away.
+
+What a person who isn't an admin sees:
+
+- Only the servers their own account reaches, and on them only their own Now Playing, History,
+  Users, statistics and Events.
+- Ratings and the heart act as their own Plex or Silo account, and the alert names them (for example
+  "Gavin rated Heat", or "Gavin added Heat to Watchlist"). That is true for admins too.
+- No Settings for servers, alerts, Apprise, webhooks, links, updates or Stark users. Apprise
+  messages and alert settings stay with admins.
+
+**Admin-only functions** on the same screen opens groups of functions to everyone. Each starts
+admin-only:
+
+| Group | What it covers |
+| --- | --- |
+| Stream control | Stop, pause and message streams |
+| User management | Manage users, invitations, Link accounts, aliases and hiding people |
+| Server management | Activities, scheduled tasks, maintenance, devices, conversions and library actions |
+| Metadata | Fix match, artwork, refresh and analyse |
+| Collections | Add to and remove from collections |
+| Monitoring | Server health and server logs |
+
+Stark's own settings (servers, alerts, Apprise, webhooks and Stark users) always stay admin-only.
+Turning **Allowed** off signs that person out everywhere and deletes the tokens Stark kept for them.
 
 ## Skip sign-in on your home network
 
-Set `STARK_LOCAL_NETWORKS` to let devices on your own network open Stark without signing in. They
-act as the owner. Devices anywhere else still sign in.
+Set `STARK_LOCAL_NETWORKS` to let devices on your own network open Stark without signing in.
+Devices anywhere else still sign in.
+
+- While nobody but the owner may use Stark, these devices act as the owner, as before.
+- Once you allow anyone else under Settings > Stark users, these devices show a profile picker
+  instead, like Plex's and Silo's own. Admin profiles, the owner's included, ask for their PIN.
+  Other profiles ask for one only if that person set one.
+- Set your PIN under Settings > Account > Profile PIN (4 to 8 digits). The owner confirms with the
+  password. An admin with no PIN can't be picked: sign in with Plex, Silo or the password, then set
+  one. Five wrong PINs from one address within 15 minutes lock it out for 15 minutes, like wrong passwords.
+- **Switch user or sign out** at the top of every page returns to the picker.
 
 1. In `.env`, add your network, for example `STARK_LOCAL_NETWORKS=192.168.0.0/24`. Several
    networks are separated by commas. A single address such as `192.168.0.20` also works.
@@ -437,9 +488,9 @@ act as the owner. Devices anywhere else still sign in.
 
 Things to know:
 
-- Anyone who can join that network, including guests on your Wi-Fi, can do what the owner can,
-  except change the password: see what everyone is watching, add, rename or remove servers, and
-  change alerts. Keep guests on a separate network if that matters.
+- While only the owner may use Stark, anyone who can join that network, including guests on your
+  Wi-Fi, can do what the owner can, except change the password. Allowing other people and setting
+  an owner PIN closes that. Keep guests on a separate network if that matters.
 - Stark ignores anything wider than a `/8` and logs an error for entries it can't read.
 - A request that came through a reverse proxy (it carries `X-Forwarded-For`, `Forwarded` or
   `X-Real-IP`) always signs in, because its address is the proxy's, not the viewer's.

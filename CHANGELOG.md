@@ -9,6 +9,40 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-02
+
+### Added
+
+- Other people can use Stark. Settings > Stark users lists everyone with an account on your Plex
+  and Silo servers; turn on Allowed and they sign in with their own Plex or Silo account. Nobody
+  but the owner can use Stark until an admin allows them. Plex managed (Home) users can't sign in
+  yet.
+- Several admins. Turn on Admin for an allowed person. Only admins change who is allowed or who is
+  an admin, and nobody can take their own access away. Taking someone's access away signs them
+  out everywhere and deletes the tokens Stark kept for them.
+- Admin-only functions in groups (stream control, user management, server management, metadata,
+  collections and monitoring), each of which an admin can open to everyone. Stark's own settings
+  (servers, alerts, Apprise, webhooks, links, updates and Stark users) always stay admin-only, and
+  the server refuses anything a person isn't allowed to do, whatever the page shows.
+- A profile picker on home-network devices (`STARK_LOCAL_NETWORKS`) once anyone besides the owner
+  may use Stark. Admin profiles ask for a 4 to 8 digit PIN; other people can set one too. Set it
+  under Settings > Account > Profile PIN. "Switch user or sign out" at the top of every page goes
+  back to the picker.
+- Settings > Account shows who is signed in and their role.
+
+### Changed
+
+- A person who isn't an admin sees only the servers their account reaches, and only their own Now
+  Playing, History, Users, statistics and Events. Admins still see everyone's.
+- Ratings and the heart act as the signed-in person's own Plex or Silo account, admins included,
+  and their alerts name who made the change ("Gavin rated Heat", "Gavin added Heat to Watchlist").
+  Collection changes are named the same way.
+- Controls a person may not use are hidden: server settings, Stop, pause and message, Fix match,
+  artwork, refresh and analyse, collections, library actions, Manage users, Link accounts, aliases,
+  hiding people, Server health, the server log, Choose alerts and Clear events.
+- While only the owner may use Stark, home-network devices still act as the owner without
+  signing in, as before.
+
 ## [0.9.0] - 2026-12-02
 
 ### Added
