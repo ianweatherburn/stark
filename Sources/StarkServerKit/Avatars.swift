@@ -98,7 +98,10 @@ actor AvatarStore {
             }
             let type = response.headers.first { $0.name.lowercased() == "content-type" }?.value.lowercased() ?? "image/jpeg"
             // SVG can carry script; only raster images are kept.
-            guard type.hasPrefix("image/"), !type.contains("svg") else { return nil }
+            guard type.hasPrefix("image/"), !type.contains("svg") else {
+                logger.info("Picture for an account on \(serverID) not kept: \(type) isn't a raster image")
+                return nil
+            }
             return (ByteBuffer(bytes: response.body), type)
         } catch {
             logger.info("Picture for an account on \(serverID) not read: \(error)")
