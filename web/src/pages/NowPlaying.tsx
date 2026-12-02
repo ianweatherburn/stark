@@ -13,7 +13,8 @@ import { FixMatchSheet } from "../components/FixMatchSheet";
 import { MenuAction, MenuButton, Sheet } from "../components/Sheet";
 import { HistoryDialog } from "./History";
 import type { CastMember } from "../lib/api";
-import { streamDetailsKey, useFlag } from "../lib/preferences";
+import { streamDetailsKey, suggestionsKey, useFlag } from "../lib/preferences";
+import { RecentShelf } from "../components/RecentShelf";
 import { linkClass, personHref } from "./WatchStats";
 import { TitleRating, canRate } from "../components/StarRating";
 import { TitleListActions } from "../components/TitleLists";
@@ -751,6 +752,7 @@ export function NowPlayingPage() {
   const closeDetails = useCallback(() => setOpened(null), []);
   const byServer = new Map((activity.data?.servers ?? []).map((entry) => [entry.serverID, entry]));
   const list = servers.data?.servers ?? [];
+  const [showSuggestions] = useFlag(suggestionsKey, true);
 
   if (servers.isSuccess && list.length === 0) {
     return (
@@ -786,6 +788,7 @@ export function NowPlayingPage() {
         </button>
       )}
       <p className="text-xs text-slate-500">Updates as streams start, pause, resume and stop. Tap a stream for its details.</p>
+      {showSuggestions && <RecentShelf servers={shown} />}
       {openSession && (opened?.action === undefined || opened.action === "media" || opened.action === "stop") && (
         <SessionDetails session={openSession} server={list.find((server) => server.id === openSession.serverID)} start={opened?.action as "media" | "stop" | undefined} onClose={closeDetails} />
       )}

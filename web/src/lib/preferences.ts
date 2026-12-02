@@ -48,3 +48,7 @@ export function useChoice<T extends string>(key: string, values: readonly T[], f
 export const streamDetailsKey = "stark.nowPlaying.details";
 /// Whether Logs hides the API requests Silo logs, which include Stark's own reads.
 export const hideRequestsKey = "stark.logs.hideRequests";
+/// Whether Now Playing ends with "You might like to try…" (recently added shows and movies).
+export const suggestionsKey = "stark.nowPlaying.suggestions";
+/// Whether that section is open; its separator line closes and opens it.
+export const suggestionsOpenKey = "stark.nowPlaying.suggestionsOpen";

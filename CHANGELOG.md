@@ -25,6 +25,10 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
   and imported (TMDB, MDBList) collections fill themselves, so they aren't listed. On Plex an
   episode offers its show or its season, and season pages and rows can be added too; Silo keeps
   only movies and shows in collections.
+- "You might like to try…" at the end of Now Playing, after any streams: the 10 newest shows
+  (each show once, by its newest episode) and the 10 newest movies on each server shown, as
+  posters you can scroll. Tap one for its Media details. The line above it closes and opens it,
+  and Settings > Playing turns it off. It follows the Server control, so All shows every server.
 - History rows carry the title's id, so the heart and collection button can act on them.
 
 ### Changed
