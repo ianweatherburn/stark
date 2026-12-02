@@ -416,6 +416,7 @@ actor RatingsCenter {
         case .me: parts.append("a.person_id IN \(StatsFilter.ownerPeople)")
         case .others: parts.append("a.person_id NOT IN \(StatsFilter.ownerPeople)")
         }
+        if let reach = filter.reach { parts.append(StatsFilter.reachSQL("r.server_id", reach, &binds)) }
         if case .person(let id) = filter.scope {
             parts.append("a.person_id = ?")
             binds.append(.integer(id))
@@ -550,10 +551,18 @@ func addRatingRoutes(_ group: RouterGroup<StarkRequestContext>, _ services: Star
             offsetMinutes: query.get("tz").flatMap { Int($0) }, who: query.get("who"), media: query.get("media")
         )
         if let person = query.get("person").flatMap({ Int($0) }) { filter.scope = .person(person) }
-        if let own = services.ownPerson(context) {
+        if let own = services.ownPerson(context), filter.scope != .none {
+            // A person's own page: only ever their own.
             filter.scope = .person(own)
             filter.who = .everyone
         }
+        return filter
+    }
+
+    /// Insights > Ratings shows everyone's ratings, on the servers the viewer reaches.
+    @Sendable func wide(_ request: Request, _ context: StarkRequestContext) async -> StatsFilter {
+        var filter = filter(request, context)
+        if filter.scope == .none, let scope = await services.visibility(context) { filter.reach = scope.reach }
         return filter
     }
 
@@ -597,11 +606,11 @@ func addRatingRoutes(_ group: RouterGroup<StarkRequestContext>, _ services: Star
     }
 
     group.get("stats/ratings") { request, context -> RatingsSummary in
-        try await services.ratings.summary(filter(request, context))
+        try await services.ratings.summary(await wide(request, context))
     }
 
     group.get("stats/ratings/titles") { request, context -> RatedTitles in
         let rating = request.uri.queryParameters.get("rating").flatMap { Int($0) }.flatMap { (1...10).contains($0) ? $0 : nil }
-        return try await services.ratings.titles(filter(request, context), rating: rating)
+        return try await services.ratings.titles(await wide(request, context), rating: rating)
     }
 }

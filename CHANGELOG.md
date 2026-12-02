@@ -40,6 +40,8 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
 
 - A person who isn't an admin sees only the servers their account reaches, and only their own Now
   Playing, History, Users, statistics and Events. Admins still see everyone's.
+- Insights > Stats > Playback and Ratings show everyone's streams and ratings on the servers a
+  person reaches, since they name no one. The rest of their statistics stay their own.
 - Ratings and the heart act as the signed-in person's own Plex or Silo account, admins included,
   and their alerts name who made the change ("Gavin rated Heat", "Gavin added Heat to Watchlist").
   Collection changes are named the same way.

@@ -15,7 +15,7 @@ import {
   type StatsTitleType,
   type StatsWho,
 } from "../lib/api";
-import { setServerChoice, useServerChoice, useServers } from "../lib/hooks";
+import { setServerChoice, useCan, useServerChoice, useServers } from "../lib/hooks";
 import { useFlag } from "../lib/preferences";
 import { ErrorText } from "../components/Form";
 import { KindMark } from "../components/ServerBits";
@@ -381,6 +381,7 @@ function StatsSection({ id, title, summary, children }: { id: SectionID; title: 
 
 /// Insights > Stats: filters, a jump bar, and the six sections.
 export function StatsView() {
+  const admin = useCan("admin");
   const filters = useStatsFilters();
   const { period, server, media, who, measure, set, setPeriod } = filters;
   const { byID } = useServerOptions();
@@ -447,7 +448,7 @@ export function StatsView() {
           <TitlesSection data={data} filters={filters} libraries={libraries.data?.libraries} servers={byID} />
           <PeopleSection data={data} filters={filters} />
           <PlaybackSection data={data} filters={filters} />
-          <StatsSection id="ratings" title="Ratings" summary="How titles are rated">
+          <StatsSection id="ratings" title="Ratings" summary={admin ? "How titles are rated" : "How everyone on your servers rates titles"}>
             <RatingsBody period={period} server={server} who={who} media={media} />
           </StatsSection>
           <p className="text-xs text-slate-500">
@@ -645,10 +646,11 @@ function PeopleSection({ data, filters }: { data: StatsOverview; filters: Filter
 }
 
 function PlaybackSection({ data, filters }: { data: StatsOverview; filters: Filters }) {
+  const admin = useCan("admin");
   const everyStream = filters.media !== "all" || filters.who !== "everyone";
   const labels = bucketLabels(data);
   return (
-    <StatsSection id="playback" title="Playback" summary="How streams play">
+    <StatsSection id="playback" title="Playback" summary={admin ? "How streams play" : "How everyone's streams play on your servers"}>
       <ChartCard
         title="Most concurrent streams"
         note={`The most streams playing at the same moment in this period, and when it first happened.${everyStream ? " Counts only the streams these filters include." : ""} Plays imported from Plex's own history have no start and end, so they aren't counted.`}

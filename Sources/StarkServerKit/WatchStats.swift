@@ -29,6 +29,9 @@ struct StatsFilter: Sendable {
     var period: Period
     var servers: Servers
     var scope: Scope = .none
+    /// The servers someone who isn't an admin reaches, for figures across everyone on them
+    /// (Playback, Ratings); nil for every server.
+    var reach: Set<String>?
     var who: Who = .everyone
     var media: Media = .all
     /// The browser's offset from UTC in seconds, so days and hours are the viewer's own.
@@ -78,6 +81,7 @@ struct StatsFilter: Sendable {
             parts.append("p.server_id = ?")
             binds.append(.text(id))
         }
+        if let reach { parts.append(Self.reachSQL("p.server_id", reach, &binds)) }
         switch scope {
         case .none: break
         case .person(let id):
@@ -104,6 +108,13 @@ struct StatsFilter: Sendable {
         return (parts.isEmpty ? "1 = 1" : parts.joined(separator: " AND "), binds)
     }
 
+    /// `column IN (…)` for the reached servers; matches nothing when there are none.
+    static func reachSQL(_ column: String, _ reach: Set<String>, _ binds: inout [SQLiteData]) -> String {
+        guard !reach.isEmpty else { return "0 = 1" }
+        binds.append(contentsOf: reach.sorted().map { .text($0) })
+        return "\(column) IN (\(Array(repeating: "?", count: reach.count).joined(separator: ", ")))"
+    }
+
     /// The people behind each server's owner account: account 1 on Plex, and the account
     /// `WatchHistory` noted as the owner on Silo.
     static let ownerPeople = """
@@ -127,6 +138,7 @@ struct StatsFilter: Sendable {
             parts.append("server_id = ?")
             binds.append(.text(id))
         }
+        if let reach { parts.append(Self.reachSQL("server_id", reach, &binds)) }
         return (parts.isEmpty ? "1 = 1" : parts.joined(separator: " AND "), binds)
     }
 

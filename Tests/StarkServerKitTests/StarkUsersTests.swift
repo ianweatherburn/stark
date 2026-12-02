@@ -51,6 +51,17 @@ import Testing
         #expect(AccessRules.serverIDs(path: "/api/servers", query: nil) == [])
     }
 
+    @Test func wideStatsStayOnReachedServers() {
+        var filter = StatsFilter(period: "all", server: nil, offsetMinutes: 0)
+        filter.reach = ["s", "p"]
+        let plays = filter.playsClause
+        #expect(plays.sql.contains("p.server_id IN (?, ?)"))
+        #expect(plays.binds == [.text("p"), .text("s")])
+        #expect(filter.minutesClause.sql.contains("server_id IN (?, ?)"))
+        filter.reach = []
+        #expect(filter.playsClause.sql.contains("0 = 1"))
+    }
+
     @Test func onlyOwnStreamsAreVisible() {
         func session(_ id: String, user: String) -> NowPlayingSession {
             NowPlayingSession(id: id, serverID: "p", user: user, title: "Heat", state: .playing, facts: PlayFacts(userID: user))

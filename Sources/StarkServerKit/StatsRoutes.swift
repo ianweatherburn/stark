@@ -94,7 +94,27 @@ func addStatsRoutes(_ group: RouterGroup<StarkRequestContext>, _ services: Stark
     }
 
     group.get("stats/overview") { request, context -> StatsOverview in
-        try await services.watchStats.overview(filter(request, context))
+        var own = filter(request, context)
+        let scope = await services.visibility(context)
+        own.reach = scope?.reach
+        var overview = try await services.watchStats.overview(own)
+        // Playback (how streams play) counts everyone's streams on the servers this person
+        // reaches; it names no one. Everything else stays their own.
+        if let scope {
+            var wide = own
+            wide.scope = .none
+            wide.who = .everyone
+            wide.reach = scope.reach
+            let all = try await services.watchStats.overview(wide)
+            overview.concurrency = all.concurrency
+            overview.quality = all.quality
+            overview.reasons = all.reasons
+            overview.devices = all.devices
+            overview.resolutions = all.resolutions
+            overview.platforms = all.platforms
+            overview.peakBandwidth = all.peakBandwidth
+        }
+        return overview
     }
 
     /// One title's statistics: ?type=movie|show&title=…&year=…
