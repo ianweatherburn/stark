@@ -47,7 +47,7 @@ function ReleaseNotes({ update, serverName, onClose }: { update: ServerUpdate; s
           <p className="font-semibold">{serverName ?? "Server"}</p>
           <p className="text-slate-600 dark:text-slate-400">
             {silo
-              ? `This build is ${update.current ?? "unknown"}. Silo's main branch has ${update.behindBy} ${update.behindBy === 1 ? "change" : "changes"} since, newest first.`
+              ? `This server runs ${update.current ?? "an unknown build"}. Silo's newest image is ${update.latest ?? "newer"}, with ${update.behindBy} ${update.behindBy === 1 ? "change" : "changes"} since, newest first.`
               : `This server runs ${update.current ?? "an older version"}. Plex Media Server ${update.latest ?? ""} is out${update.releasedAt ? `, released ${new Date(update.releasedAt).toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" })}` : ""}.`}
           </p>
         </div>
@@ -64,6 +64,11 @@ function ReleaseNotes({ update, serverName, onClose }: { update: ServerUpdate; s
           <a href={update.notesURL} target="_blank" rel="noreferrer noopener" className="inline-flex min-h-11 items-center gap-2 font-medium text-sky-600 dark:text-sky-400">
             <ExternalLink className="size-4" aria-hidden="true" /> {silo ? "All changes on GitHub" : "Plex's release announcements"}
           </a>
+        )}
+        {silo && (update.pendingCommits ?? 0) > 0 && (
+          <p className="text-xs text-slate-500">
+            Silo's main branch has {update.pendingCommits} newer {update.pendingCommits === 1 ? "commit" : "commits"} that no image includes yet. They arrive in a later image.
+          </p>
         )}
         {!silo && <p className="text-xs text-slate-500">These are the notes for the newest release only. Releases in between have their own notes in Plex's announcements.</p>}
       </div>

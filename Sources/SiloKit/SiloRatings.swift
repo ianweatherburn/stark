@@ -1,0 +1,113 @@
+import Foundation
+import StarkCore
+
+// Star ratings and avatars on Silo. A rating belongs to a profile; with Stark's API key and no
+// profile header, Silo acts as the key owner's primary profile. Silo keeps 1 to 10: five stars
+// with half stars (7 is 3.5 stars). Silo offers no way to read other people's ratings.
+
+struct SiloRatingsPage: Decodable {
+    struct Entry: Decodable {
+        var item_id: String
+        var rating: Int
+        var rated_at: String?
+    }
+    var items: [Entry]
+    var page: SiloHistoryPage.Page?
+}
+
+struct SiloProfilesPage: Decodable {
+    struct Profile: Decodable {
+        var id: String?
+        var name: String?
+        var is_primary: Bool?
+        var avatar_url: String?
+    }
+    var items: [Profile]?
+}
+
+/// A title the key owner's profile has rated.
+public struct SiloRating: Sendable, Equatable {
+    public var itemID: String
+    public var rating: Int
+    public var ratedAt: Date?
+}
+
+/// The facts Stark keeps about a rated title.
+public struct SiloRatedTitle: Sendable, Equatable {
+    public var type: String?
+    public var title: String
+    public var showTitle: String?
+    public var season: Int?
+    public var episode: Int?
+    public var year: Int?
+}
+
+extension SiloClient {
+    /// Sets the key owner's rating of a title, 1 to 10, or clears it with nil.
+    public func rate(contentID: String, rating: Int?) async throws {
+        guard Self.isSafeID(contentID) else { throw ServerClientError.notFound }
+        let path = "api/v2/ratings/\(Self.pathPart(contentID))"
+        if let rating {
+            _ = try await adminRequest("PUT", path, json: ["rating": min(10, max(1, rating))])
+        } else {
+            _ = try await adminRequest("DELETE", path)
+        }
+    }
+
+    /// Every rating of the key owner's profile, most recently rated first.
+    public func ratings(max: Int = 5000) async throws -> [SiloRating] {
+        var all: [SiloRating] = []
+        var cursor: String?
+        repeat {
+            var query = [("limit", "200")]
+            if let cursor { query.append(("cursor", cursor)) }
+            let page = try await get("api/v2/ratings", query: query, as: SiloRatingsPage.self)
+            all += page.items.compactMap { entry in
+                guard (1...10).contains(entry.rating), Self.isSafeID(entry.item_id) else { return nil }
+                return SiloRating(itemID: entry.item_id, rating: entry.rating, ratedAt: entry.rated_at.flatMap(Self.parseDate))
+            }
+            cursor = page.page?.has_more == true ? page.page?.next_cursor : nil
+        } while cursor != nil && all.count < max
+        return all
+    }
+
+    /// The title, show, season and episode of a catalog item.
+    public func ratedTitle(contentID: String) async throws -> SiloRatedTitle {
+        let item = try await catalogItem(contentID)
+        let isEpisode = item.type == "episode"
+        return SiloRatedTitle(
+            type: item.type == "series" ? "show" : item.type, title: item.title ?? "Untitled", showTitle: isEpisode ? item.series_title : nil,
+            season: isEpisode ? item.season_number : nil, episode: isEpisode ? item.episode_number : nil, year: item.year
+        )
+    }
+
+    /// The avatar of an account's primary profile, as a path on the Silo server, or nil.
+    public func avatarPath(userID: String) async throws -> String? {
+        guard Self.isSafeID(userID) else { return nil }
+        let response = try await adminRequest("GET", "api/v2/admin/users/\(Self.pathPart(userID))/profiles")
+        let profiles = try JSONDecoder().decodeBody(SiloProfilesPage.self, from: response).items ?? []
+        let profile = profiles.first { $0.is_primary == true } ?? profiles.first
+        guard let url = profile?.avatar_url, !url.isEmpty else { return nil }
+        return Self.serverPath(url, host: baseURL.host())
+    }
+
+    /// A path on this Silo server from an absolute or relative URL; nil for another host.
+    static func serverPath(_ url: String, host: String?) -> String? {
+        if url.hasPrefix("/") { return url.hasPrefix("//") ? nil : url }
+        guard let parsed = URL(string: url), let found = parsed.host(), found == host else { return nil }
+        return parsed.path() + (parsed.query().map { "?\($0)" } ?? "")
+    }
+
+    /// Reads an avatar image on the Silo server, with Stark's key.
+    public func avatarImage(path: String) async throws -> HTTPResponseData {
+        guard path.hasPrefix("/"), !path.hasPrefix("//"), !path.contains("..") else { throw ServerClientError.notFound }
+        var components = URLComponents(url: baseURL, resolvingAgainstBaseURL: false)!
+        let parts = path.split(separator: "?", maxSplits: 1)
+        components.path = String(parts[0])
+        if parts.count > 1 { components.percentEncodedQuery = String(parts[1]) }
+        guard let url = components.url else { throw ServerClientError.notFound }
+        let response = try await transport.send(HTTPRequestData(url: url, headers: authHeaders(accept: "image/*"), timeout: .seconds(10)))
+        try ServerClientError.check(response)
+        return response
+    }
+}

@@ -28,6 +28,8 @@ actor WatchHistory {
         var lastSeen: Date
         var position: Double?
         var state: NowPlayingSession.State
+        /// The title being played. Some apps keep one session id for every title they play.
+        var itemID: String?
     }
 
     private var trackers: [String: [String: Tracker]] = [:]
@@ -71,7 +73,12 @@ actor WatchHistory {
             for session in sessions {
                 let key = Self.sessionKey(session)
                 present.insert(key)
-                if var tracker = current[key] {
+                if let tracker = current[key], let item = session.mediaID, let before = tracker.itemID, item != before {
+                    // Same session id, new title (autoplay, or an app that reuses its id): a new play.
+                    try await finishLive(tracker.playID, endedAt: now)
+                    let id = try await startLive(server: server, session: session, now: now)
+                    current[key] = Tracker(playID: id, lastSeen: now, position: session.positionSeconds, state: session.state, itemID: item)
+                } else if var tracker = current[key] {
                     let step = min(now.timeIntervalSince(tracker.lastSeen), Self.maxStep)
                     var watched = 0.0, paused = 0.0
                     if tracker.state == .paused {
@@ -87,10 +94,11 @@ actor WatchHistory {
                     tracker.lastSeen = now
                     tracker.position = session.positionSeconds ?? tracker.position
                     tracker.state = session.state
+                    tracker.itemID = session.mediaID ?? tracker.itemID
                     current[key] = tracker
                 } else {
                     let id = try await startLive(server: server, session: session, now: now)
-                    current[key] = Tracker(playID: id, lastSeen: now, position: session.positionSeconds, state: session.state)
+                    current[key] = Tracker(playID: id, lastSeen: now, position: session.positionSeconds, state: session.state, itemID: session.mediaID)
                 }
             }
             var ended = false
@@ -118,7 +126,7 @@ actor WatchHistory {
     /// After a restart, picks up plays that were still active, and closes them if they ended.
     private func resumeTrackers(serverID: String, now: Date) async throws {
         let rows = try await database.query(
-            "SELECT id, session_key, updated_at, position_seconds FROM plays WHERE server_id = ? AND status = 'active'", [.text(serverID)]
+            "SELECT id, session_key, updated_at, position_seconds, item_id FROM plays WHERE server_id = ? AND status = 'active'", [.text(serverID)]
         )
         var current: [String: Tracker] = [:]
         for row in rows {
@@ -128,7 +136,9 @@ actor WatchHistory {
             if now.timeIntervalSince(last) > Self.maxStep {
                 try await finishLive(id, endedAt: last)
             } else {
-                current[key] = Tracker(playID: id, lastSeen: last, position: row.column("position_seconds")?.double, state: .playing)
+                current[key] = Tracker(
+                    playID: id, lastSeen: last, position: row.column("position_seconds")?.double, state: .playing, itemID: row.column("item_id")?.string
+                )
             }
         }
         trackers[serverID] = current
@@ -140,6 +150,7 @@ actor WatchHistory {
             serverID: server.id, externalID: facts.userID ?? facts.userName ?? session.user, name: facts.userName ?? session.user
         )
         let started = min(session.startedAt ?? now, now)
+        try await retireReusedKey(serverID: server.id, key: Self.sessionKey(session), itemID: session.mediaID, now: now)
         let rows = try await database.query(
             """
             INSERT INTO plays (server_id, server_kind, session_key, origin, status, account_id, user_name, profile_name, started_at, updated_at,
@@ -166,6 +177,25 @@ actor WatchHistory {
         )
         guard let id = rows.first?.column("id")?.integer else { throw WatchHistoryError.notStored }
         return id
+    }
+
+    /// How long after a play stops the same title on the same session continues it, as after a
+    /// short drop-out. Later, or with another title, it's a new play.
+    static let resumeWindow: TimeInterval = 600
+
+    /// Plex apps often send one session id for everything they play, and a server reuses its
+    /// session numbers after a restart. A stored play under the same id is continued only when it
+    /// is the same title and still active or just stopped; otherwise it keeps its own row under a
+    /// new key, so the new play gets a row of its own instead of overwriting an old one.
+    func retireReusedKey(serverID: String, key: String, itemID: String?, now: Date) async throws {
+        guard let row = try await database.query(
+            "SELECT id, item_id, status, updated_at FROM plays WHERE server_id = ? AND session_key = ?", [.text(serverID), .text(key)]
+        ).first, let id = row.column("id")?.integer else { return }
+        let sameItem = itemID != nil && row.column("item_id")?.string == itemID
+        let updated = row.column("updated_at")?.double ?? 0
+        let recent = row.column("status")?.string == "active" || now.timeIntervalSince1970 - updated <= Self.resumeWindow
+        if sameItem && recent { return }
+        try await database.query("UPDATE plays SET session_key = session_key || ':' || id WHERE id = ?", [.integer(id)])
     }
 
     private func updateLive(_ id: Int, session: NowPlayingSession, watched: Double, paused: Double, now: Date) async throws {
@@ -398,29 +428,36 @@ actor WatchHistory {
         }
     }
 
-    /// Account names and emails, so plays show names and a person's accounts can be linked.
+    /// Account names, emails and pictures, so plays show names and a person's accounts can be linked.
     private func syncAccounts(_ status: ServerStatus, client: ServerClient) async {
         do {
             switch client {
             case .silo(let silo):
                 for user in try await silo.users() {
-                    _ = try await accountID(serverID: status.id, externalID: user.id, name: user.username, email: user.email)
+                    let id = try await accountID(serverID: status.id, externalID: user.id, name: user.username, email: user.email)
                     // History's and Users' "Me" is the owner's plays.
                     if user.is_owner == true { try await setSetting("watch.\(status.id).owner", user.id) }
+                    if let path = try? await silo.avatarPath(userID: user.id) { try await setAvatar(accountID: id, url: path) }
                 }
             case .plex(let plex):
                 let names = (try? await plex.accounts()) ?? [:]
                 var emails: [String: String] = [:]
+                var thumbs = (try? await plex.accountThumbs()) ?? [:]
                 if let token = try? await servers.plexAccountToken(serverID: status.id) {
                     let plexTV = PlexTVClient(transport: servers.transport, identity: servers.plexIdentity)
                     for friend in (try? await plexTV.friends(token: token)) ?? [] {
                         if let email = friend.email { emails[String(friend.id)] = email }
+                        if let thumb = friend.thumb { thumbs[String(friend.id)] = thumb }
                     }
                     // The server owner is account 1 on the server.
-                    if let owner = try? await plexTV.account(token: token), let email = owner.email { emails["1"] = email }
+                    if let owner = try? await plexTV.account(token: token) {
+                        if let email = owner.email { emails["1"] = email }
+                        if let thumb = owner.thumb { thumbs["1"] = thumb }
+                    }
                 }
                 for (id, name) in names {
-                    _ = try await accountID(serverID: status.id, externalID: id, name: name, email: emails[id])
+                    let account = try await accountID(serverID: status.id, externalID: id, name: name, email: emails[id])
+                    if let thumb = thumbs[id], AvatarStore.isPlexAvatar(thumb) { try await setAvatar(accountID: account, url: thumb) }
                 }
             }
             try await autoLink()
@@ -429,10 +466,25 @@ actor WatchHistory {
         }
     }
 
+    /// Where an account's picture is; a changed picture is fetched again.
+    func setAvatar(accountID: Int, url: String) async throws {
+        let changed = try await database.query(
+            "UPDATE watch_accounts SET avatar_url = ? WHERE id = ? AND COALESCE(avatar_url, '') != ? RETURNING id",
+            [.text(String(url.prefix(500))), .integer(accountID), .text(String(url.prefix(500)))]
+        )
+        if !changed.isEmpty { try await database.query("DELETE FROM avatars WHERE account_id = ?", [.integer(accountID)]) }
+    }
+
     /// Imports Silo's history once, then reads only what ended since the last read.
     private func syncSilo(_ status: ServerStatus, client: SiloClient) async throws {
         let key = "watch.\(status.id).silo_after"
-        let after = try await setting(key).flatMap(Double.init).map { Date(timeIntervalSince1970: $0) }
+        var after = try await setting(key).flatMap(Double.init).map { Date(timeIntervalSince1970: $0) }
+        // 0.7.0: read the last week again once, for plays a reused session id hid. Storing is idempotent.
+        let rereadKey = "watch.\(status.id).silo_reread_070"
+        if let current = after, try await setting(rereadKey) == nil {
+            after = min(current, Date().addingTimeInterval(-7 * 86400))
+            try await setSetting(rereadKey, "1")
+        }
         var cursor: String?
         var newest = after
         var pages = 0

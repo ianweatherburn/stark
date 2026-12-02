@@ -157,6 +157,14 @@ extension PlexMediaServerClient {
         return components.url!
     }
 
+    /// The same websocket asking only for log lines. Plex sends its log to clients that ask for
+    /// it with `filters=log`, as Plex Web's console does; the plain connection carries none.
+    public var logNotificationsURL: URL {
+        var components = URLComponents(url: notificationsURL, resolvingAgainstBaseURL: false)!
+        components.queryItems = [URLQueryItem(name: "filters", value: "log")]
+        return components.url!
+    }
+
     /// Headers for the websocket handshake. The token goes in a header, never the URL.
     public var notificationHeaders: [(name: String, value: String)] {
         identity.headers(token: token)

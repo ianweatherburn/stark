@@ -71,10 +71,20 @@ both Plex and Silo. Jellyfin follows later.
 - Open in Plex or Silo, IMDb, TMDb, TVDB and Rotten Tomatoes links, each one optional.
 - Release notes for available Plex and Silo updates.
 
+## 0.7.0: Ratings, pictures and fixes
+
+- Star ratings with half stars on Plex and Silo, from Now Playing, History and Media details, with
+  a Ratings section in Insights and an optional alert.
+- People's pictures from Plex and Silo.
+- Fixes: History plays lost to reused session ids, Plex logs, Silo update check, Now Playing
+  details per card; Silo's API request lines hidden in Logs.
+
 ## Next
 
 - Web Push notifications, with the reverse-proxy and HTTPS release: iPhone and iPad allow Web Push
   only over HTTPS with Stark added to the Home Screen.
+- The stream count as an app icon badge, which needs Stark on the Home Screen and Web Push to stay
+  current in the background.
 
 ## Later
 

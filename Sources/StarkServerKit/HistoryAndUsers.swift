@@ -62,6 +62,8 @@ struct UserCard: Codable, Sendable {
     var isOwner: Bool
     /// Hidden from the Users page unless the person asks to see hidden people.
     var hidden: Bool
+    /// A picture from Plex or Silo is known: `/api/people/{id}/avatar`.
+    var hasAvatar: Bool = false
 }
 
 struct UsersSummary: ResponseCodable {
@@ -199,6 +201,9 @@ struct HistoryQueries: Sendable {
             if row.column("hidden")?.integer == 1 { hidden.insert(person) }
         }
         let owners = Set(try await database.query("SELECT DISTINCT person_id FROM \(StatsFilter.ownerPeople)", []).compactMap { $0.column("person_id")?.integer })
+        let pictures = Set(try await database.query(
+            "SELECT DISTINCT person_id FROM watch_accounts WHERE avatar_url IS NOT NULL AND avatar_url != ''"
+        ).compactMap { $0.column("person_id")?.integer })
 
         let (clause, binds) = filter.playsClause
         struct Totals { var plays = 0, moviePlays = 0, tvPlays = 0; var movie = 0.0, tv = 0.0; var last: Double? }
@@ -234,7 +239,7 @@ struct HistoryQueries: Sendable {
             return UserCard(
                 id: id, name: names[id] ?? "Unknown user", alias: aliases[id], accountName: realNames[id], accounts: accounts[id] ?? [], plays: entry.plays, movieSeconds: entry.movie,
                 tvSeconds: entry.tv, moviePlays: entry.moviePlays, tvPlays: entry.tvPlays, lastPlayed: entry.last.map { $0 * 1000 },
-                isOwner: owners.contains(id), hidden: hidden.contains(id)
+                isOwner: owners.contains(id), hidden: hidden.contains(id), hasAvatar: pictures.contains(id)
             )
         }.sorted { ($0.movieSeconds + $0.tvSeconds, $0.plays, $1.name.lowercased()) > ($1.movieSeconds + $1.tvSeconds, $1.plays, $0.name.lowercased()) }
         return UsersSummary(

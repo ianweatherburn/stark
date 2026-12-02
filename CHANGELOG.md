@@ -9,6 +9,50 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-02
+
+### Added
+
+- Star ratings, half stars included, on Plex and Silo. Tap the stars on a Now Playing card, in
+  History details or in Media details (from History, Library, search and Insights). The left half
+  of a star gives half a star, and the × clears the rating. Stark rates as the account it signs in
+  with, so these are your ratings.
+- Insights > Stats > Ratings: how many titles have each rating, movies and TV apart, the average,
+  and who rated. Tap a rating to list its titles; tap a title for its Media details. Your own
+  ratings come from Plex and Silo (read once a day). Other people's come only from Plex's rating
+  webhook (Plex Pass), as Silo doesn't share another account's ratings.
+- A "Rated in Stark" alert (Settings > Notifications > Ratings) for Apprise and the Events page,
+  off by default. When you rate a Plex title in Stark, Plex's own "Rated" webhook alert for it is
+  skipped, so you hear about it once.
+- People's pictures from Plex (plex.tv) and Silo (the account's main profile) in place of their
+  initials, on Users, a person's statistics and Now Playing cards. Stark fetches each picture at
+  most once a week and keeps it, so pictures don't ask the servers again on every visit.
+
+### Changed
+
+- Logs: Silo's API request lines (Silo logs every request, Stark's own reads among them) are
+  hidden by default. "Hide API requests" turns them back on. A request that ends in a warning or
+  error always shows, and request lines now show the method, path and status when Silo gives them.
+- Update monitoring compares Silo with the newest image Silo has published (`latest`), not with
+  the newest commit on Silo's main branch. Silo publishes an image only after its tests pass, so
+  main is often many commits ahead of anything you can pull. Commits waiting for an image are
+  mentioned separately.
+- Check now shows that it's checking, then the result ("everything is up to date" or how many
+  servers have an update).
+
+### Fixed
+
+- History missed plays from apps that reuse their session id, such as many Plex apps on Android
+  TV, and from autoplay into the next episode: the new play overwrote an old one instead of being
+  added. Each title now gets its own play. Silo's last 7 days are read again once, to bring back
+  any Silo plays this hid. Plex plays that were lost can't be brought back.
+- Logs showed nothing for Plex. Plex sends its log only to a connection that asks for it, so
+  Stark now opens one, only while a Plex server's Logs page is open.
+- Now Playing: showing a card's stream details opened every card. Each card opens on its own
+  again; Settings still sets how new cards start.
+- Silo titles whose ids contain ":" were sent to Silo encoded twice, so Edit artwork, Refresh
+  metadata and Fix match could fail for them. Their posters in History and Stats show again too.
+
 ## [0.6.0] - 2026-12-01
 
 ### Added

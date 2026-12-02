@@ -178,6 +178,43 @@ public actor Database {
         """
         ALTER TABLE watch_people ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0
         """,
+        // 7 (0.7.0): each account's picture on its server (a plex.tv URL or a path on the Silo server).
+        """
+        ALTER TABLE watch_accounts ADD COLUMN avatar_url TEXT
+        """,
+        // 8 (0.7.0): pictures Stark fetched, so the servers are asked at most once a day.
+        """
+        CREATE TABLE avatars (
+            account_id INTEGER PRIMARY KEY REFERENCES watch_accounts (id) ON DELETE CASCADE,
+            source TEXT,
+            content_type TEXT,
+            data BLOB,
+            fetched_at REAL NOT NULL
+        )
+        """,
+        // 9 (0.7.0): star ratings, 1 to 10 (half stars), by account. Set in Stark, read from the
+        // servers (the owner's own) and from Plex rating webhooks (anyone's).
+        """
+        CREATE TABLE ratings (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            server_id TEXT NOT NULL,
+            server_kind TEXT NOT NULL,
+            item_id TEXT NOT NULL,
+            account_id INTEGER NOT NULL REFERENCES watch_accounts (id),
+            rating INTEGER NOT NULL,
+            rated_at REAL NOT NULL,
+            origin TEXT NOT NULL,
+            media_type TEXT,
+            title TEXT,
+            series_title TEXT,
+            season INTEGER,
+            episode INTEGER,
+            year INTEGER,
+            poster_image TEXT,
+            UNIQUE (server_id, item_id, account_id)
+        );
+        CREATE INDEX ratings_rating ON ratings (rating)
+        """,
     ]
 
     private func migrate() async throws {

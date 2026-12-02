@@ -33,6 +33,8 @@ enum AlertKind: String, Codable, Sendable, CaseIterable {
     case taskOtherFinished = "server.task.other_finished"
     case taskFailed = "server.task.failed"
 
+    case itemRated = "rating.set"
+
     enum Source: String, Codable, Sendable {
         /// Plex and Silo, from Now Playing.
         case streams
@@ -44,6 +46,8 @@ enum AlertKind: String, Codable, Sendable, CaseIterable {
         case plexWebhook
         /// Plex and Silo: background work and scheduled tasks.
         case maintenance
+        /// Plex and Silo: ratings given in Stark.
+        case ratings
     }
 
     var source: Source {
@@ -52,6 +56,7 @@ enum AlertKind: String, Codable, Sendable, CaseIterable {
         case .serverOffline, .serverOnline, .serverUpdate: .health
         case .resourceCPU, .resourceMemory, .resourceDisk: .resources
         case .taskFinished, .taskOtherFinished, .taskFailed: .maintenance
+        case .itemRated: .ratings
         default: .plexWebhook
         }
     }
@@ -78,6 +83,7 @@ enum AlertKind: String, Codable, Sendable, CaseIterable {
         case .taskFinished: "Library scan finished"
         case .taskOtherFinished: "Other task finished"
         case .taskFailed: "Task failed"
+        case .itemRated: "Rated in Stark"
         }
     }
 
@@ -103,6 +109,7 @@ enum AlertKind: String, Codable, Sendable, CaseIterable {
         case .taskFinished: "A library scan or refresh finishes. Plex reports these the moment they end; for Silo, Stark checks its task list once a minute while this alert is on."
         case .taskOtherFinished: "Any other background task finishes, such as Plex processing subscriptions or Silo cleaning images. These run often, so this is noisy."
         case .taskFailed: "A Silo task ends with an error or is cancelled. Plex doesn't report failures, so this is Silo only."
+        case .itemRated: "You rate a movie or episode in Stark, on Plex or Silo. Plex's own Rated alert below covers ratings made anywhere else, by anyone."
         }
     }
 }

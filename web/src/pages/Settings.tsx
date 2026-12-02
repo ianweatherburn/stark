@@ -11,7 +11,17 @@ import { ThemePicker } from "../components/ThemePicker";
 import { KindMark } from "../components/ServerBits";
 import { UpdateBadge } from "../components/UpdateBadge";
 import { LinkSettingsForm } from "../components/ExternalLinks";
-import type { UpdateSettings } from "../lib/api";
+import type { ServerUpdate, UpdateSettings } from "../lib/api";
+import { Loader2, RefreshCw } from "lucide-react";
+
+/// "all up to date", or how many servers have an update, after Check now.
+function checkSummary(updates: ServerUpdate[]): string {
+  const behind = updates.filter((u) => u.upToDate === false).length;
+  const failed = updates.filter((u) => u.problem).length;
+  if (failed > 0 && behind === 0) return `${failed} ${failed === 1 ? "check" : "checks"} failed, see below`;
+  if (behind === 0) return "everything is up to date";
+  return `${behind} ${behind === 1 ? "server has" : "servers have"} an update`;
+}
 
 /// Settings > Update monitoring: whether Stark checks for new Plex and Silo versions.
 function UpdateMonitoring() {
@@ -31,7 +41,7 @@ function UpdateMonitoring() {
     <div className="space-y-3">
       <Toggle label="Check for media server updates" checked={settings.enabled} disabled={busy} onChange={(enabled) => save.mutate({ ...settings, enabled })} />
       <p className="text-sm text-slate-600 dark:text-slate-400">
-        Once a day, Stark checks plex.tv for a newer Plex Media Server and compares Silo's build with the newest commit on Silo's GitHub repository.
+        Once a day, Stark checks plex.tv for a newer Plex Media Server and compares Silo's build with the newest Silo image published on GitHub.
         Neither check asks your servers anything. Turn on the Update available alert to hear about it.
       </p>
       {hasPlex && (
@@ -63,16 +73,30 @@ function UpdateMonitoring() {
                   <span className="font-medium">{server?.name ?? "Server"}</span>
                   <span className="text-slate-500">{update.current}</span>
                   <UpdateBadge update={update} serverName={server?.name} />
+                  {server?.kind === "silo" && update.latest && <span className="text-xs text-slate-500">Newest image: {update.latest}</span>}
+                  {server?.kind === "silo" && (update.pendingCommits ?? 0) > 0 && (
+                    <span className="w-full text-xs text-slate-500">
+                      Silo's main branch has {update.pendingCommits} newer {update.pendingCommits === 1 ? "commit" : "commits"} without an image yet.
+                    </span>
+                  )}
                   {update.problem && <span className="w-full text-xs text-amber-700 dark:text-amber-300">{update.problem}</span>}
                 </li>
               );
             })}
           </ul>
           <div className="flex flex-wrap items-center gap-3">
-            <Button variant="secondary" onClick={() => check.mutate()} disabled={busy}>{check.isPending ? "Checking…" : "Check now"}</Button>
-            {report.data?.lastCheck && (
-              <span className="text-xs text-slate-500">Last checked {new Date(report.data.lastCheck).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}</span>
-            )}
+            <Button variant="secondary" onClick={() => check.mutate()} disabled={busy}>
+              {check.isPending ? <><Loader2 className="size-4 animate-spin" aria-hidden="true" /> Checking…</> : <><RefreshCw className="size-4" aria-hidden="true" /> Check now</>}
+            </Button>
+            <span className="text-xs text-slate-500" role="status" aria-live="polite">
+              {check.isPending
+                ? "Asking plex.tv and GitHub…"
+                : check.isSuccess && report.data?.lastCheck
+                  ? `Checked just now: ${checkSummary(report.data.servers)}`
+                  : report.data?.lastCheck
+                    ? `Last checked ${new Date(report.data.lastCheck).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}`
+                    : ""}
+            </span>
           </div>
         </>
       )}

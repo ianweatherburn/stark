@@ -140,4 +140,14 @@ struct NoNetwork: HTTPTransport {
         #expect(compare.aheadBy == 3 && compare.latest == "aaaa1111bbbb" && compare.latestDate != nil)
         #expect(compare.changes == ["Fix playback", "Add a thing"])
     }
+
+    @Test func readsNewestSiloImageAndBuildNumber() throws {
+        #expect(UpdateChecker.buildNumber("build 3105 (0a631fb9)") == 3105)
+        #expect(UpdateChecker.buildNumber("Build-3180") == 3180)
+        #expect(UpdateChecker.buildNumber("0a631fb9") == nil)
+        let json = #"{"total_count":2,"workflow_runs":[{"run_number":3180,"head_branch":"main","head_sha":"cafe1234beef","updated_at":"2026-12-01T20:00:00Z"}]}"#
+        let image = try UpdateChecker.siloImage(Data(json.utf8))
+        #expect(image.build == 3180 && image.sha == "cafe1234beef" && image.date != nil)
+        #expect(throws: (any Error).self) { try UpdateChecker.siloImage(Data(#"{"workflow_runs":[]}"#.utf8)) }
+    }
 }

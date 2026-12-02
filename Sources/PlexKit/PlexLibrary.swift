@@ -57,6 +57,9 @@ struct PlexLibraryItem: Decodable {
     var year: Lenient<Int>?
     var contentRating: String?
     var studio: String?
+    /// The token owner's rating, 0 to 10.
+    var userRating: Lenient<Double>?
+    var lastRatedAt: Lenient<Int>?
     struct GuidTag: Decodable { var id: String? }
     var guid: String?
     var Guid: [GuidTag]?
@@ -223,7 +226,7 @@ extension PlexMediaServerClient {
                 audio: audio, subtitles: subtitles
             )
         }
-        return MediaDetails(
+        var details = MediaDetails(
             id: item.ratingKey ?? "",
             title: (isEpisode ? item.grandparentTitle : nil) ?? item.title ?? "Untitled",
             subtitle: subtitle?.isEmpty == true ? nil : subtitle,
@@ -246,6 +249,8 @@ extension PlexMediaServerClient {
             },
             files: files
         )
+        details.userRating = PlexRatings.stars(item.userRating?.value)
+        return details
     }
 
     static func dynamicRange(colorTrc: String?, dolbyVision: Bool?) -> String? {

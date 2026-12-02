@@ -9,6 +9,7 @@ import { Button, Card, ErrorText, PageTitle } from "../components/Form";
 import { MediaDetailsView, PersonView } from "../components/MediaPanels";
 import { KindMark } from "../components/ServerBits";
 import { MenuButton, MenuChoice, MenuHeading, Sheet, iconButton } from "../components/Sheet";
+import { TitleRating } from "../components/StarRating";
 import { DecisionBadge, Poster, duration, linkClass, personHref } from "./WatchStats";
 
 // History: every play Stark has recorded, newest first. Reads Stark's own history, never a server.
@@ -237,6 +238,9 @@ export function HistoryDialog({ play, servers, onClose }: { play: StatsPlay; ser
             <div className="min-w-0 space-y-1">
               <p className="text-lg font-semibold leading-tight">{play.title}</p>
               {play.subtitle && <p className="text-sm">{play.subtitle}</p>}
+              {itemID && server && (detail.data?.mediaType === "movie" || detail.data?.mediaType === "episode") && (
+                <TitleRating serverId={server.id} itemId={itemID} size="size-5" />
+              )}
               {detail.data && (
                 <p className="text-sm text-slate-500">
                   {detail.data.plays.length === 1 ? "Played once" : `Played ${detail.data.plays.length} times`}

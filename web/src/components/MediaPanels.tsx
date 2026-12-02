@@ -4,6 +4,7 @@ import { Film, Music, Tv, User } from "lucide-react";
 import { api, type CastMember, type MediaDetails } from "../lib/api";
 import { Button, ErrorText } from "./Form";
 import { ExternalLinks } from "./ExternalLinks";
+import { TitleRating } from "./StarRating";
 import { useServers } from "../lib/hooks";
 
 /// A label and value, label right-aligned.
@@ -135,6 +136,9 @@ export function MediaDetailsView({ serverId, itemId, onPerson }: { serverId: str
           <p className="text-lg font-semibold">{details.title}</p>
           {details.subtitle && <p className="text-sm text-slate-600 dark:text-slate-400">{details.subtitle}</p>}
           {!details.subtitle && details.year && <p className="text-sm text-slate-600 dark:text-slate-400">{details.year}</p>}
+          <div className="mt-1">
+            <TitleRating serverId={serverId} itemId={itemId} initial={details.userRating ?? null} />
+          </div>
           {details.contentRating && (
             <span className="mt-1 inline-block rounded border border-slate-300 px-1.5 text-xs text-slate-600 dark:border-slate-700 dark:text-slate-400">
               {details.contentRating}

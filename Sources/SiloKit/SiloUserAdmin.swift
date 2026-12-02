@@ -222,8 +222,12 @@ extension SiloClient {
         _ = try await adminRequest("DELETE", "api/v2/admin/invite-codes/\(Self.pathPart(id))")
     }
 
+    /// One path segment for `URL.appending(path:)`, which percent-encodes it itself. Encoding here
+    /// too sent ids such as `movie:heat-1995` as `movie%253Aheat-1995`, which Silo doesn't know.
+    /// A value that would leave its segment ("/", "." or "..") becomes one that matches nothing.
     static func pathPart(_ value: String) -> String {
-        value.addingPercentEncoding(withAllowedCharacters: .alphanumerics.union(CharacterSet(charactersIn: "-_."))) ?? value
+        guard !value.isEmpty, !value.contains("/"), !value.contains("\\"), value != ".", value != ".." else { return "invalid" }
+        return value
     }
 }
 

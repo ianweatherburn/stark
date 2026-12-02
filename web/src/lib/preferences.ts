@@ -46,3 +46,5 @@ export function useChoice<T extends string>(key: string, values: readonly T[], f
 
 /// Whether Now Playing cards start with Video, Audio, Container, Stream and Address showing.
 export const streamDetailsKey = "stark.nowPlaying.details";
+/// Whether Logs hides the API requests Silo logs, which include Stark's own reads.
+export const hideRequestsKey = "stark.logs.hideRequests";

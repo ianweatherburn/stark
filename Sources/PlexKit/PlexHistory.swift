@@ -40,6 +40,7 @@ struct PlexAccountsEnvelope: Decodable {
         struct Account: Decodable {
             var id: Lenient<Int>?
             var name: String?
+            var thumb: String?
         }
         var Account: [Account]?
     }
@@ -68,6 +69,17 @@ extension PlexMediaServerClient {
         return names
     }
 
+    /// Each account's avatar on plex.tv, by the server's account id, where the server lists one.
+    public func accountThumbs() async throws -> [String: String] {
+        let accounts = try await get("accounts", query: [], as: PlexAccountsEnvelope.self).MediaContainer.Account ?? []
+        var thumbs: [String: String] = [:]
+        for account in accounts {
+            guard let id = account.id?.value, let thumb = account.thumb, thumb.hasPrefix("https://") else { continue }
+            thumbs[String(id)] = thumb
+        }
+        return thumbs
+    }
+
     /// Library names by section id.
     public func librarySections() async throws -> [String: String] {
         let sections = try await get("library/sections", query: [], as: PlexSectionsEnvelope.self).MediaContainer.Directory ?? []
@@ -86,6 +98,8 @@ public struct PlexFriend: Decodable, Sendable {
     public var title: String?
     public var username: String?
     public var email: String?
+    /// The person's plex.tv avatar.
+    public var thumb: String?
 }
 
 extension PlexTVClient {

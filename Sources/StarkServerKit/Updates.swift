@@ -19,8 +19,10 @@ struct ServerUpdate: Codable, Sendable, Equatable {
     var latest: String?
     /// nil when Stark couldn't tell.
     var upToDate: Bool?
-    /// Silo: commits on Silo's main branch since this build.
+    /// Silo: commits between this build and the newest published image.
     var behindBy: Int?
+    /// Silo: commits on main that no published image has yet.
+    var pendingCommits: Int?
     var releasedAt: Date?
     var checkedAt: Date
     var problem: String?
@@ -46,8 +48,9 @@ struct UpdateReport: ResponseCodable {
 ///
 /// - Plex: plex.tv's list of releases for Linux (public, or beta with the owner's Plex Pass
 ///   token). This asks plex.tv, not your Plex server.
-/// - Silo: Silo publishes no releases or tags, so Stark compares the server's build revision with
-///   the newest commit on github.com/Silo-Server/silo-server's main branch.
+/// - Silo: Silo publishes a Docker image (latest, build-N) from main only after its tests pass.
+///   Stark reads the newest successful image build from github.com/Silo-Server/silo-server's
+///   Actions and compares its build number and commit with the server's.
 actor UpdateChecker {
     static let settingsKey = "updates.settings"
     static let statusKey = "updates.status"
@@ -115,7 +118,7 @@ actor UpdateChecker {
                     kind: .serverUpdate, serverID: status.id, serverName: status.name,
                     title: "\(status.name): update available",
                     body: status.kind == .silo
-                        ? "Silo's main branch is \(result.behindBy.map { "\($0) \($0 == 1 ? "commit" : "commits")" } ?? "ahead") ahead of this build (\(result.current ?? "unknown"))."
+                        ? "Silo \(result.latest ?? "has a newer image") is out, \(result.behindBy.map { "\($0) \($0 == 1 ? "commit" : "commits")" } ?? "newer") ahead of this server's \(result.current ?? "build")."
                         : "Plex Media Server \(result.latest ?? "") is out. This server runs \(result.current ?? "an older version").",
                     severity: .info
                 ))
@@ -204,23 +207,66 @@ actor UpdateChecker {
             update.problem = "Silo didn't report which revision it was built from."
             return update
         }
-        let url = URL(string: "https://api.github.com/repos/Silo-Server/silo-server/compare/\(revision)...main")!
+        let build = status.version.flatMap(Self.buildNumber)
         do {
-            let response = try await transport.send(HTTPRequestData(
-                url: url, headers: [("Accept", "application/vnd.github+json"), ("User-Agent", "Stark")], timeout: .seconds(20)
-            ))
-            guard response.status == 200 else { throw ServerClientError.httpStatus(response.status) }
-            let compare = try Self.siloCompare(response.body)
-            update.behindBy = compare.aheadBy
-            update.upToDate = compare.aheadBy == 0
-            update.latest = compare.latest.map { String($0.prefix(8)) }
-            update.releasedAt = compare.latestDate
-            update.notes = compare.changes.isEmpty ? nil : [UpdateNotes(title: "Changes", items: compare.changes)]
-            update.notesURL = "https://github.com/Silo-Server/silo-server/compare/\(revision)...main"
+            // Silo publishes an image (latest, build-N) only after its tests pass, so main is often
+            // ahead of anything you can pull. Compare with the newest published image instead.
+            let image = try await newestSiloImage()
+            update.latest = "build \(image.build)"
+            update.releasedAt = image.date
+            let compare = try Self.siloCompare(try await github("compare/\(revision)...\(image.sha)"))
+            let upToDate = build.map { $0 >= image.build } ?? (compare.aheadBy == 0)
+            update.upToDate = upToDate
+            update.behindBy = upToDate ? 0 : compare.aheadBy
+            if !upToDate {
+                update.notes = compare.changes.isEmpty ? nil : [UpdateNotes(title: "Changes", items: compare.changes)]
+                update.notesURL = "https://github.com/Silo-Server/silo-server/compare/\(revision)...\(image.sha)"
+            }
+            // Commits on main that no published image has yet. Informational only.
+            if let pending = try? Self.siloCompare(try await github("compare/\(image.sha)...main")) {
+                update.pendingCommits = pending.aheadBy
+            }
         } catch {
-            update.problem = "Stark couldn't compare this build with Silo's GitHub repository (\(Self.short(error)))."
+            update.problem = "Stark couldn't compare this build with Silo's published images (\(Self.short(error)))."
         }
         return update
+    }
+
+    /// The newest Silo image published from main: the build number it's tagged with and its commit.
+    func newestSiloImage() async throws -> (build: Int, sha: String, date: Date?) {
+        try Self.siloImage(try await github("actions/workflows/docker.yml/runs?branch=main&status=success&per_page=1"))
+    }
+
+    private func github(_ path: String) async throws -> Data {
+        let url = URL(string: "https://api.github.com/repos/Silo-Server/silo-server/\(path)")!
+        let response = try await transport.send(HTTPRequestData(
+            url: url, headers: [("Accept", "application/vnd.github+json"), ("User-Agent", "Stark")], timeout: .seconds(20)
+        ))
+        guard response.status == 200 else { throw ServerClientError.httpStatus(response.status) }
+        return response.body
+    }
+
+    /// Silo's Docker workflow numbers its builds by run: the run number is the image's build-N tag
+    /// and the build number Silo reports.
+    static func siloImage(_ data: Data) throws -> (build: Int, sha: String, date: Date?) {
+        struct Runs: Decodable {
+            struct Run: Decodable {
+                var run_number: Int
+                var head_sha: String
+                var updated_at: String?
+            }
+            var workflow_runs: [Run]
+        }
+        guard let run = try JSONDecoder().decode(Runs.self, from: data).workflow_runs.first else {
+            throw ServerClientError.invalidResponse("no published Silo image")
+        }
+        return (run.run_number, run.head_sha, run.updated_at.flatMap { ISO8601DateFormatter().date(from: $0) })
+    }
+
+    /// The build number in Silo's build text, such as "build 3105 (0a631fb9)".
+    static func buildNumber(_ version: String) -> Int? {
+        guard let range = version.range(of: "build[ -]?[0-9]+", options: [.regularExpression, .caseInsensitive]) else { return nil }
+        return Int(version[range].filter(\.isNumber))
     }
 
     /// The hex revision in Silo's build text, such as "build 3105 (0a631fb9)".

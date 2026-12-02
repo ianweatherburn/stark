@@ -7,6 +7,7 @@ import { api, type StatsOverview, type StatsPeriod, type StatsTitleType } from "
 import { ErrorText } from "../components/Form";
 import { KindMark } from "../components/ServerBits";
 import { BarChart, BucketChart, ChartCard, Heatmap, RankedBars } from "../components/StatsCharts";
+import { PersonAvatar } from "../components/PersonAvatar";
 import {
   PlayList,
   Poster,
@@ -190,9 +191,7 @@ export function PersonStatsPage() {
     <div className="space-y-4">
       <div className="flex items-center gap-3">
         <BackButton period={period} server={server} />
-        <span className="flex size-12 shrink-0 items-center justify-center rounded-full bg-slate-200 text-lg font-semibold dark:bg-slate-800" aria-hidden="true">
-          {name.slice(0, 1).toUpperCase()}
-        </span>
+        <PersonAvatar personId={data?.person.id} name={name} size="size-12" text="text-lg" />
         {editing ? (
           <form
             className="flex min-w-0 flex-1 gap-2"

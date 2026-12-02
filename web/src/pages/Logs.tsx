@@ -5,9 +5,10 @@ import { AlertOctagon, AlertTriangle, Bell, Download, Info, Radio, Bug, ScrollTe
 import { api, type LogLevel, type LogLine, type ServerStatus } from "../lib/api";
 import { useActiveServer, useServers } from "../lib/hooks";
 import { ServerPicker } from "../components/ServerPicker";
-import { Card, ErrorText, PageTitle } from "../components/Form";
+import { Card, ErrorText, PageTitle, Toggle } from "../components/Form";
 import { KindMark } from "../components/ServerBits";
 import { EventsPanel } from "./Events";
+import { hideRequestsKey, useFlag } from "../lib/preferences";
 
 const levels: { value: LogLevel; label: string }[] = [
   { value: "debug", label: "All" },
@@ -61,9 +62,15 @@ function ServerLogs({ server }: { server: ServerStatus }) {
   const [filter, setFilter] = useState("");
   const [follow, setFollow] = useState(true);
   const listRef = useRef<HTMLDivElement>(null);
+  const [hideRequests, setHideRequests] = useFlag(hideRequestsKey, true);
   const needle = filter.trim().toLowerCase();
+  const hasRequests = lines.some((line) => line.isRequest);
+  // Warnings and errors always show, even for a request.
   const shown = lines.filter(
-    (line) => rank[line.level] >= rank[minimum] && (!needle || line.message.toLowerCase().includes(needle) || line.source?.toLowerCase().includes(needle)),
+    (line) =>
+      rank[line.level] >= rank[minimum] &&
+      !(hideRequests && line.isRequest && rank[line.level] < rank.warning) &&
+      (!needle || line.message.toLowerCase().includes(needle) || line.source?.toLowerCase().includes(needle) || line.detail?.toLowerCase().includes(needle)),
   );
 
   useLayoutEffect(() => {
@@ -120,7 +127,15 @@ function ServerLogs({ server }: { server: ServerStatus }) {
           aria-label="Filter log lines"
           className="min-h-11 min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-3 text-base sm:max-w-xs dark:border-slate-700 dark:bg-slate-950"
         />
+        {server.kind === "silo" && (
+          <Toggle label="Hide API requests" checked={hideRequests} onChange={setHideRequests} />
+        )}
       </div>
+      {server.kind === "silo" && hideRequests && hasRequests && (
+        <p className="text-xs text-slate-500">
+          API requests are hidden, including Stark's own reads while this page is open. Requests that end in a warning or error still show.
+        </p>
+      )}
       <ErrorText error={error} />
       {report?.problem && (
         <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-500/10 dark:text-amber-200">{report.problem}</p>
@@ -144,6 +159,7 @@ function ServerLogs({ server }: { server: ServerStatus }) {
               <p className="min-w-0 flex-1 whitespace-pre-wrap break-words">
                 {line.source && <span className="text-slate-500">{line.source} </span>}
                 {line.message}
+                {line.detail && <span className="text-slate-500"> {line.detail}</span>}
               </p>
             </div>
           ))}

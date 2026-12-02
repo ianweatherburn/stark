@@ -123,6 +123,9 @@ public struct MediaDetails: Codable, Sendable, Hashable {
     public var externalIDs: ExternalIDs?
     /// The title in Plex Web or Silo's web app, when Stark knows the address.
     public var openURL: String?
+    /// Your own rating of the title, 1 to 10 (five stars with halves), nil when unrated: the rating
+    /// of the Plex account or Silo profile Stark signs in with.
+    public var userRating: Int?
 
     public init(
         id: String, title: String, subtitle: String? = nil, mediaType: String? = nil, summary: String? = nil, tagline: String? = nil,

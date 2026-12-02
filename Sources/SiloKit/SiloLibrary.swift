@@ -3,6 +3,8 @@ import StarkCore
 
 /// `GET /api/v2/catalog/items/{content id}`: the fields of `CatalogItemDetail` that Media Details shows.
 struct SiloItemDetail: Decodable {
+    /// The acting profile's rating, 1 to 10.
+    var user_rating: Int?
     struct Cast: Decodable {
         var person_id: String?
         var name: String?
@@ -183,7 +185,7 @@ extension SiloClient {
     }
 
     /// Ids such as `movie:heat-1995` or a UUID. Nothing that changes the path.
-    static func isSafeID(_ id: String) -> Bool {
+    public static func isSafeID(_ id: String) -> Bool {
         !id.isEmpty && id.count <= 200 && id.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || ":-_.".contains($0)) } && !id.contains("..")
     }
 
@@ -233,7 +235,7 @@ extension SiloClient {
             )
         }
         let crew = item.crew ?? []
-        return MediaDetails(
+        var details = MediaDetails(
             id: item.content_id ?? "",
             title: (isEpisode ? item.series_title : nil) ?? item.title ?? "Untitled",
             subtitle: subtitle?.isEmpty == true ? nil : subtitle,
@@ -256,6 +258,8 @@ extension SiloClient {
             },
             files: files
         )
+        details.userRating = item.user_rating.flatMap { (1...10).contains($0) ? $0 : nil }
+        return details
     }
 
     /// Silo reports some track bitrates in bits per second and some in kilobits.

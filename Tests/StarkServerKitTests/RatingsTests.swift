@@ -1,0 +1,82 @@
+import Foundation
+import Testing
+@testable import StarkServerKit
+import Crypto
+import Logging
+import PlexKit
+import SQLiteNIO
+import StarkCore
+
+@Suite struct RatingsTests {
+    struct Setup {
+        let database: Database
+        let history: WatchHistory
+        let ratings: RatingsCenter
+    }
+
+    func setup() async throws -> Setup {
+        var logger = Logger(label: "test")
+        logger.logLevel = .critical
+        let database = try await Database.open(path: nil, logger: logger)
+        let board = await StatusBoard()
+        await board.update(ServerStatus(id: "p", kind: .plex, name: "Plex"))
+        let servers = ServerManager(
+            database: database, secrets: SecretBox(key: .init(size: .bits256)), transport: NoNetwork(),
+            plexIdentity: PlexClientIdentity(clientIdentifier: "stark-test", version: "0"), board: board, logger: logger
+        )
+        let history = WatchHistory(database: database, servers: servers, statusBoard: board, logger: logger)
+        let alerts = AlertCenter(database: database, notifier: Notifier(appriseURL: nil, database: database, transport: NoNetwork(), logger: logger),
+                                 feed: await EventFeed(), logger: logger)
+        try await database.query("INSERT INTO servers (id, kind, name, connections_json, credential_sealed, details_json, created_at) VALUES ('p', 'plex', 'Plex', '[]', '', '{}', 0)")
+        return Setup(database: database, history: history,
+                     ratings: RatingsCenter(database: database, servers: servers, statusBoard: board, watch: history, alerts: alerts, logger: logger))
+    }
+
+    @Test func episodeFactsFromMediaDetails() {
+        let parsed = RatingsCenter.Facts.episode("S2 · E6 – Barricades")
+        #expect(parsed.season == 2 && parsed.episode == 6 && parsed.name == "Barricades")
+        #expect(RatingsCenter.starsText(7) == "★★★½ (3.5 of 5 stars)")
+        #expect(RatingsCenter.starsText(10) == "★★★★★ (5 of 5 stars)")
+        #expect(RatingsCenter.plexImage("/api/servers/p/poster?p=/library/metadata/1/thumb/2") == "/library/metadata/1/thumb/2")
+    }
+
+    @Test func storesSummarisesAndDrillsDown() async throws {
+        let s = try await setup()
+        let me = try await s.history.accountID(serverID: "p", externalID: "1", name: "Ian")
+        let gavin = try await s.history.accountID(serverID: "p", externalID: "55", name: "Gavin")
+        let now = Date()
+        try await s.ratings.store(serverID: "p", kind: .plex, itemID: "10", account: me, rating: 9, ratedAt: now, origin: "stark",
+                                  facts: .init(mediaType: "movie", title: "Heat", year: 1995))
+        try await s.ratings.store(serverID: "p", kind: .plex, itemID: "20", account: gavin, rating: 7, ratedAt: now, origin: "webhook",
+                                  facts: .init(mediaType: "episode", title: "Barricades", seriesTitle: "Silo", season: 2, episode: 6))
+        // Rating again replaces; clearing removes.
+        try await s.ratings.store(serverID: "p", kind: .plex, itemID: "10", account: me, rating: 10, ratedAt: now, origin: "stark", facts: .init(mediaType: nil, title: nil))
+        try await s.ratings.store(serverID: "p", kind: .plex, itemID: "30", account: me, rating: 4, ratedAt: now, origin: "stark", facts: .init(mediaType: "movie", title: "Gone"))
+        try await s.ratings.store(serverID: "p", kind: .plex, itemID: "30", account: me, rating: nil, ratedAt: now, origin: "stark", facts: .init(mediaType: nil, title: nil))
+
+        let all = try await s.ratings.summary(StatsFilter(period: "all", server: nil, offsetMinutes: 0))
+        #expect(all.total == 2 && all.people == 2)
+        #expect(all.buckets[9].movies == 1 && all.buckets[6].tv == 1)
+        #expect(all.average == 8.5)
+        let mine = try await s.ratings.summary(StatsFilter(period: "all", server: nil, offsetMinutes: 0, who: "me"))
+        #expect(mine.total == 1)
+        let seven = try await s.ratings.titles(StatsFilter(period: "all", server: "p", offsetMinutes: 0), rating: 7)
+        #expect(seven.titles.count == 1)
+        #expect(seven.titles[0].title == "Silo" && seven.titles[0].subtitle == "S2 E6 · Barricades" && seven.titles[0].user == "Gavin")
+        let best = try await s.ratings.titles(StatsFilter(period: "all", server: nil, offsetMinutes: 0), rating: nil)
+        #expect(best.titles.map(\.title) == ["Heat", "Silo"])
+        #expect(try await s.ratings.stored(serverID: "p", itemID: "10") == 10)
+        try await s.database.close()
+    }
+
+    @Test func plexWebhookRecordsAnyonesRatingAndSpotsStarksEcho() async throws {
+        let s = try await setup()
+        let payload = try JSONDecoder().decode(PlexWebhookPayload.self, from: Data(#"{"event":"media.rate","rating":6,"owner":false,"Account":{"id":55,"title":"Gavin"},"Metadata":{"ratingKey":"10","type":"movie","title":"Heat","year":1995}}"#.utf8))
+        let echo = await s.ratings.plexWebhook(serverID: "p", payload: payload)
+        #expect(echo == false)
+        let rows = try await s.database.query("SELECT r.rating, a.external_id FROM ratings r JOIN watch_accounts a ON a.id = r.account_id")
+        #expect(rows.count == 1)
+        #expect(rows.first?.column("rating")?.integer == 6 && rows.first?.column("external_id")?.string == "55")
+        try await s.database.close()
+    }
+}

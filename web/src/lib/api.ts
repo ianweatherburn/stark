@@ -84,6 +84,8 @@ export interface MediaDetails {
   externalIDs?: ExternalIDs;
   /// Opens the title in Plex Web or Silo's web app.
   openURL?: string;
+  /** Your rating, 1 to 10 (half stars), when rated. */
+  userRating?: number;
 }
 
 export interface ExternalIDs {
@@ -181,7 +183,7 @@ export interface ServerActivity {
   problem?: string;
 }
 
-export type AlertSource = "streams" | "health" | "resources" | "plexWebhook" | "maintenance";
+export type AlertSource = "streams" | "health" | "resources" | "plexWebhook" | "maintenance" | "ratings";
 
 export interface AlertSetting {
   kind: string;
@@ -277,6 +279,10 @@ export interface LogLine {
   level: LogLevel;
   message: string;
   source?: string;
+  /** An API request's method, path and status. */
+  detail?: string;
+  /** Silo logged an API request (Stark's own reads among them). */
+  isRequest?: boolean;
 }
 
 export interface LogReport {
@@ -562,6 +568,8 @@ export interface ServerUpdate {
   latest?: string;
   upToDate?: boolean;
   behindBy?: number;
+  /** Silo: commits on main that no published image has yet. */
+  pendingCommits?: number;
   releasedAt?: string;
   checkedAt: string;
   problem?: string;
@@ -592,6 +600,38 @@ function statsQuery(period: StatsPeriod, server: StatsServers, who: StatsWho = "
   if (who !== "everyone") query.set("who", who);
   if (media !== "all") query.set("media", media);
   return query.toString();
+}
+
+export interface RatingResponse {
+  serverID: string;
+  itemID: string;
+  rating?: number;
+}
+
+export interface RatingsSummary {
+  /** Index 0 is half a star (1), index 9 five stars (10). */
+  buckets: StatsSplit[];
+  total: number;
+  average?: number;
+  people: number;
+  othersAvailable: boolean;
+}
+
+export interface RatedTitle {
+  serverID: string;
+  itemID: string;
+  mediaType?: string;
+  title: string;
+  subtitle?: string;
+  poster?: string;
+  rating: number;
+  ratedAt: number;
+  user: string;
+  personID?: number;
+}
+
+export function avatarUrl(personId: number): string {
+  return `/api/people/${personId}/avatar`;
 }
 
 export interface LibraryCard {
@@ -730,6 +770,8 @@ export interface UserCard {
   isOwner: boolean;
   /** Hidden from the Users page unless Show hidden is on. */
   hidden: boolean;
+  /** A picture from Plex or Silo: /api/people/{id}/avatar. */
+  hasAvatar?: boolean;
 }
 
 export interface UsersSummary {
@@ -979,6 +1021,17 @@ export const api = {
       "GET",
       // encodeURIComponent, not URLSearchParams: Stark's server reads "+" as a plus sign, not a space.
       `/api/stats/title?${statsQuery(period, server)}&type=${type}&title=${encodeURIComponent(title)}${year !== undefined ? `&year=${year}` : ""}`,
+    ),
+  rating: (serverId: string, itemId: string) =>
+    request<RatingResponse>("GET", `/api/servers/${encodeURIComponent(serverId)}/items/${encodeURIComponent(itemId)}/rating`),
+  setRating: (serverId: string, itemId: string, rating: number | null) =>
+    request<RatingResponse>("PUT", `/api/servers/${encodeURIComponent(serverId)}/items/${encodeURIComponent(itemId)}/rating`, { rating }),
+  statsRatings: (period: StatsPeriod, server: StatsServers, who?: StatsWho, media?: StatsMedia) =>
+    request<RatingsSummary>("GET", `/api/stats/ratings?${statsQuery(period, server, who, media)}`),
+  statsRatedTitles: (period: StatsPeriod, server: StatsServers, who: StatsWho | undefined, media: StatsMedia | undefined, rating?: number) =>
+    request<{ rating?: number; titles: RatedTitle[] }>(
+      "GET",
+      `/api/stats/ratings/titles?${statsQuery(period, server, who, media)}${rating ? `&rating=${rating}` : ""}`,
     ),
   statsPersonLookup: (serverId: string, userId: string | undefined, name: string) =>
     request<{ personID?: number }>(

@@ -40,6 +40,8 @@ struct StarkServices: Sendable {
     let updates: UpdateChecker
     let features: FeatureService
     let maintenance: MaintenanceCenter
+    let ratings: RatingsCenter
+    let avatars: AvatarStore
     /// Wrong webhook secrets per address, so the secret can't be guessed by brute force.
     let webhookLimiter: AttemptLimiter
     let logger: Logger
@@ -97,6 +99,8 @@ func buildRouter(_ services: StarkServices) -> Router<StarkRequestContext> {
     addFeatureRoutes(protected, services)
     addServerManagementRoutes(protected, services)
     addItemActionRoutes(protected, services)
+    addRatingRoutes(protected, services)
+    addAvatarRoutes(protected, services)
     addLinkSettingsRoutes(protected, services)
     addSearchRoutes(protected, services)
 

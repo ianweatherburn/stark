@@ -57,8 +57,30 @@ struct SiloLogPage: Decodable {
         var level: String?
         var message: String?
         var component: String?
+        /// Extra fields, such as an API request's method, path and status.
+        var attrs: [String: LogAttribute]?
     }
     var items: [Entry]?
+}
+
+/// One log attribute, kept as text whatever its JSON type. Objects and arrays are skipped.
+struct LogAttribute: Decodable {
+    var text: String?
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        if let value = try? container.decode(String.self) {
+            text = value
+        } else if let value = try? container.decode(Int.self) {
+            text = String(value)
+        } else if let value = try? container.decode(Double.self) {
+            text = String(format: "%.0f", value)
+        } else if let value = try? container.decode(Bool.self) {
+            text = value ? "true" : "false"
+        } else {
+            text = nil
+        }
+    }
 }
 
 /// What one Silo resource read returns, ready for Stark's charts.
@@ -132,14 +154,28 @@ extension SiloClient {
         return Self.lines(from: page)
     }
 
+    /// "GET /api/v2/admin/sessions 200 · 4 ms" from an API request's attributes, when it has them.
+    static func requestDetail(_ attrs: [String: LogAttribute]?) -> String? {
+        guard let attrs else { return nil }
+        func value(_ keys: String...) -> String? { keys.lazy.compactMap { attrs[$0]?.text }.first { !$0.isEmpty } }
+        guard let path = value("path", "route", "url", "uri") else { return nil }
+        var text = [value("method"), path, value("status", "status_code")].compactMap { $0 }.joined(separator: " ")
+        if let ms = value("duration_ms", "latency_ms", "elapsed_ms") { text += " · \(ms) ms" }
+        return text
+    }
+
     static func lines(from page: SiloLogPage) -> [LogLine] {
         (page.items ?? []).compactMap { entry in
             guard let message = entry.message else { return nil }
             let at = entry.timestamp.flatMap(parseDate) ?? Date()
-            return LogLine(
+            let request = requestDetail(entry.attrs)
+            var line = LogLine(
                 id: entry.id ?? "\(at.timeIntervalSince1970)-\(message.hashValue)",
                 at: at, level: LogLine.Level(loose: entry.level), message: message, source: entry.component
             )
+            line.detail = request
+            line.isRequest = request != nil || message.lowercased().hasSuffix("request")
+            return line
         }
     }
 

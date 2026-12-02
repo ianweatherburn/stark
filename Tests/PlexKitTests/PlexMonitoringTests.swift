@@ -71,3 +71,14 @@ import StarkCore
         #expect(PlexMediaServerClient.conversions(empty).isEmpty)
     }
 }
+
+@Suite struct PlexLogSocketTests {
+    @Test func logConnectionAsksForLogLines() {
+        let client = PlexMediaServerClient(
+            transport: StubPlexTransport(), identity: PlexClientIdentity(clientIdentifier: "stark-test", version: "0"),
+            baseURL: URL(string: "http://192.168.0.10:32400")!, token: "t"
+        )
+        #expect(client.logNotificationsURL.absoluteString == "ws://192.168.0.10:32400/:/websockets/notifications?filters=log")
+        #expect(client.notificationsURL.query() == nil)
+    }
+}

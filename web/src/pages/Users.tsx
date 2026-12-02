@@ -9,6 +9,7 @@ import { Card, ErrorText, PageTitle } from "../components/Form";
 import { KindMark } from "../components/ServerBits";
 import { MenuButton, MenuChoice, MenuHeading, iconButton } from "../components/Sheet";
 import { duration, personHref } from "./WatchStats";
+import { PersonAvatar } from "../components/PersonAvatar";
 import { useChoice, useFlag } from "../lib/preferences";
 
 // Users: everyone on the servers with their Movies and TV watch time. Reads Stark's own history.
@@ -221,9 +222,7 @@ function UserTile({ user, servers, period, server, onHide, busy }: {
         className={`block h-full rounded-xl border border-slate-200 bg-white p-4 shadow-sm hover:border-sky-300 dark:border-slate-800 dark:bg-slate-900 dark:hover:border-sky-500/50 ${user.hidden ? "opacity-60" : ""}`}
       >
         <div className="flex items-center gap-3 pr-8">
-          <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-slate-100 text-base font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-200" aria-hidden="true">
-            {user.name.trim().charAt(0).toUpperCase() || "?"}
-          </span>
+          <PersonAvatar personId={user.id} name={user.name} hasAvatar={user.hasAvatar ?? false} />
           <div className="min-w-0 flex-1">
             <p className="truncate font-semibold">
               {user.name}

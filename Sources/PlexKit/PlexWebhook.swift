@@ -47,6 +47,7 @@ public struct PlexWebhookPayload: Decodable, Sendable, Hashable {
     }
 
     public struct Metadata: Decodable, Sendable, Hashable {
+        public var ratingKey: String?
         public var type: String?
         public var title: String?
         public var parentTitle: String?

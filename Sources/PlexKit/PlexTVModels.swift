@@ -29,6 +29,7 @@ public struct PlexAccount: Codable, Sendable, Hashable {
     public var username: String?
     public var title: String?
     public var email: String?
+    public var thumb: String?
     public var subscription: Subscription?
 
     /// True when the account has an active Plex Pass.
