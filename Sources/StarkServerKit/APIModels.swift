@@ -39,6 +39,8 @@ struct MeResponse: ResponseCodable {
     var admin = false
     var owner = false
     var personId: Int?
+    /// Whose picture to show (`/api/people/{id}/avatar`): the person, or the owner's own account.
+    var avatarPersonId: Int?
     /// The admin-only functions (`Permission` ids) this user may use.
     var can: [String] = []
     var hasPin = false

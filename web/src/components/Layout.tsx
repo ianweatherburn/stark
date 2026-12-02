@@ -1,11 +1,13 @@
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChartNoAxesCombined, History, Info, LogOut, Menu, MonitorPlay, ScrollText, Server, Settings, Users } from "lucide-react";
+import { ChartNoAxesCombined, History, Info, LogOut, Menu, MonitorPlay, ScrollText, Server, Settings, UserRound, Users } from "lucide-react";
 import { api } from "../lib/api";
 import { useActivity, useLiveUpdates, useServers } from "../lib/hooks";
 import { ConnectionBadge, HealthIcon, KindMark } from "./ServerBits";
 import { ThemeCycleButton } from "./ThemePicker";
 import { SearchButton } from "./GlobalSearch";
+import { MenuAction, MenuButton } from "./Sheet";
+import { PersonAvatar } from "./PersonAvatar";
 
 // The sidebar lists every page. The phone tab bar has room for five: the pages with `tab`, then
 // More, which lists the rest (`more`).
@@ -81,20 +83,6 @@ export function Layout() {
           ))}
         </nav>
         <div className="mt-auto space-y-2 px-2">
-          {/* On a local network with nobody else using Stark there is no sign-in to end. */}
-          {me.data?.localNetwork ? null : (
-            <>
-              {me.data?.name && (
-                <p className="truncate px-1 text-xs text-slate-500">
-                  {me.data.name}
-                  {me.data.owner ? " · owner" : me.data.admin ? " · admin" : ""}
-                </p>
-              )}
-              <button onClick={signOut} className="flex min-h-11 w-full items-center gap-3 rounded-lg px-1 text-sm text-slate-600 hover:text-slate-950 dark:text-slate-400 dark:hover:text-white">
-                <LogOut className="size-4" aria-hidden="true" /> Switch user or sign out
-              </button>
-            </>
-          )}
           <NavLink to="/about" className="block text-xs text-slate-500">
             {versionText}
           </NavLink>
@@ -133,6 +121,9 @@ export function Layout() {
             <div className="flex shrink-0 items-center">
               <SearchButton />
               <ThemeCycleButton />
+              {me.data?.signedIn && (
+                <ProfileMenu name={me.data.name ?? me.data.username ?? "You"} personId={me.data.avatarPersonId ?? undefined} role={me.data.owner ? "Owner" : me.data.admin ? "Admin" : "User"} automatic={me.data.localNetwork} onSwitch={signOut} />
+              )}
             </div>
           </div>
         </header>
@@ -169,5 +160,43 @@ export function Layout() {
         </nav>
       </div>
     </div>
+  );
+}
+
+/// Who is signed in, at the top right of every page: tap for Switch user and Sign out. Both end
+/// this session; the sign-in page then shows the profile picker on a home-network device, or the
+/// sign-in choices elsewhere.
+function ProfileMenu({ name, personId, role, automatic, onSwitch }: {
+  name: string;
+  personId?: number;
+  role: string;
+  /// A home-network device with nobody else using Stark: there is no sign-in to end.
+  automatic?: boolean;
+  onSwitch: () => void;
+}) {
+  return (
+    <MenuButton label={`${name}, ${role.toLowerCase()}. Switch user or sign out`} bare icon={<PersonAvatar personId={personId} name={name} size="size-8" text="text-sm" />}>
+      {(close) => (
+        <div role="menu">
+          <div className="flex items-center gap-3 px-3 pb-3 pt-2">
+            <PersonAvatar personId={personId} name={name} size="size-10" />
+            <div className="min-w-0">
+              <p className="truncate font-semibold">{name}</p>
+              <p className="text-xs text-slate-500">{role}</p>
+            </div>
+          </div>
+          {automatic ? (
+            <p className="border-t border-slate-200 px-3 pt-2 text-xs text-slate-500 dark:border-slate-700">
+              Signed in automatically on your home network. Once you allow other people under Settings, Stark users, this device shows a profile picker.
+            </p>
+          ) : (
+            <div className="border-t border-slate-200 pt-1 dark:border-slate-700">
+              <MenuAction icon={<UserRound />} onSelect={() => { close(); onSwitch(); }}>Switch user</MenuAction>
+              <MenuAction icon={<LogOut />} onSelect={() => { close(); onSwitch(); }}>Sign out</MenuAction>
+            </div>
+          )}
+        </div>
+      )}
+    </MenuButton>
   );
 }

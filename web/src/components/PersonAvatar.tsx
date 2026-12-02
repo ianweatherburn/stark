@@ -2,8 +2,10 @@ import { useState } from "react";
 import { avatarUrl } from "../lib/api";
 
 /// A person's picture from Plex or Silo, through Stark, falling back to their initial.
-export function PersonAvatar({ personId, name, size = "size-10", text = "text-base", hasAvatar = true }: {
+export function PersonAvatar({ personId, name, size = "size-10", text = "text-base", hasAvatar = true, src }: {
   personId?: number;
+  /// Another address for the picture, such as the profile picker's.
+  src?: string;
   name: string;
   size?: string;
   text?: string;
@@ -15,7 +17,7 @@ export function PersonAvatar({ personId, name, size = "size-10", text = "text-ba
   if (personId !== undefined && hasAvatar && !failed) {
     return (
       <img
-        src={avatarUrl(personId)}
+        src={src ?? avatarUrl(personId)}
         alt=""
         loading="lazy"
         onError={() => setFailed(true)}

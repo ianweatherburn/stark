@@ -16,6 +16,8 @@ export interface Me {
   admin?: boolean;
   owner?: boolean;
   personId?: number | null;
+  /** Whose picture to show: the person, or the owner's own Plex or Silo account. */
+  avatarPersonId?: number | null;
   can?: Permission[];
   hasPin?: boolean;
   /** A local device that must pick whose Stark it is. */
@@ -28,6 +30,7 @@ export interface ProfileChoice {
   admin: boolean;
   needsPin: boolean;
   hasAvatar: boolean;
+  avatarPersonId?: number | null;
 }
 
 export interface StarkUser {

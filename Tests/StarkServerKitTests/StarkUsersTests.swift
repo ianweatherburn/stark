@@ -93,7 +93,10 @@ import Testing
                 try await client.execute(uri: "/api/auth/profiles", method: .get) { response in
                     let text = String(buffer: response.body)
                     #expect(text.contains(#""name":"owner""#) && text.contains(#""name":"gavin""#))
+                    #expect(text.contains("\"avatarPersonId\":\(person)"))
                 }
+                // Pictures only for profiles the picker lists.
+                try await client.execute(uri: "/api/auth/profiles/9999/avatar", method: .get) { response in #expect(response.status == .notFound) }
 
                 // The owner needs a PIN, and has none yet.
                 try await client.execute(

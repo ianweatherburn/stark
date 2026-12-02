@@ -349,6 +349,12 @@ actor StarkUserStore {
         return rows.compactMap { $0.column("id")?.integer }
     }
 
+    /// The person the owner's own Plex or Silo account belongs to, for the owner's picture.
+    func ownerPersonID() async throws -> Int? {
+        guard let account = try await ownerAccountIDs().min() else { return nil }
+        return try await database.query("SELECT person_id FROM watch_accounts WHERE id = ?", [.integer(account)]).first?.column("person_id")?.integer
+    }
+
     func setAccess(personID: Int, allowed: Bool, admin: Bool, now: Date = Date()) async throws {
         guard try await database.query("SELECT id FROM watch_people WHERE id = ?", [.integer(personID)]).first != nil else {
             throw HTTPError(.notFound, message: "That person isn't on the Users page.")

@@ -26,8 +26,11 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
   the server refuses anything a person isn't allowed to do, whatever the page shows.
 - A profile picker on home-network devices (`STARK_LOCAL_NETWORKS`) once anyone besides the owner
   may use Stark. Admin profiles ask for a 4 to 8 digit PIN; other people can set one too. Set it
-  under Settings > Account > Profile PIN. "Switch user or sign out" at the top of every page goes
+  under Settings > Account > Profile PIN. Switch user, from your picture at the top right, goes
   back to the picker.
+- Your picture at the top right of every page, next to the appearance button. Tap it for who is
+  signed in, Switch user and Sign out. The owner's picture is their own Plex or Silo account's.
+- Pictures on the profile picker.
 - Settings > Account shows who is signed in and their role.
 
 ### Changed

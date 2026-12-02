@@ -12,6 +12,8 @@ struct ProfileChoice: Codable, Sendable {
     /// The profile asks for its PIN. Admins always do.
     var needsPin: Bool
     var hasAvatar: Bool
+    /// The picture: `/api/auth/profiles/{avatarPersonId}/avatar`.
+    var avatarPersonId: Int?
 }
 
 struct ProfilesResponse: ResponseCodable {
@@ -36,10 +38,11 @@ extension StarkServices {
             can.append(permission.rawValue)
         }
         let hasPin = (try? await users.pinHash(personID: principal.personID)) != nil
+        let avatar = principal.isOwner ? try? await users.ownerPersonID() : principal.personID
         return MeResponse(
             signedIn: true, username: principal.isOwner ? principal.name : nil,
             localNetwork: context.session?.idHash == SessionRecord.localNetwork.idHash, address: context.clientIP,
-            name: principal.name, admin: principal.admin, owner: principal.isOwner, personId: principal.personID,
+            name: principal.name, admin: principal.admin, owner: principal.isOwner, personId: principal.personID, avatarPersonId: avatar ?? nil,
             can: can, hasPin: hasPin
         )
     }
@@ -69,7 +72,11 @@ func addProfilePickerRoutes(_ api: RouterGroup<StarkRequestContext>, _ services:
         guard context.localNetwork, let owner = try await services.owners.owner() else {
             throw HTTPError(.notFound)
         }
-        var profiles = [ProfileChoice(personId: nil, name: owner.account.username, admin: true, needsPin: true, hasAvatar: false)]
+        let ownerPerson = try? await services.users.ownerPersonID()
+        var profiles = [ProfileChoice(
+            personId: nil, name: owner.account.username, admin: true, needsPin: true,
+            hasAvatar: ownerPerson != nil, avatarPersonId: ownerPerson ?? nil
+        )]
         let rows = try await services.database.query(
             """
             SELECT u.person_id, u.admin, u.pin_hash IS NOT NULL AS has_pin, COALESCE(NULLIF(p.alias, ''), p.name) AS name
@@ -82,10 +89,31 @@ func addProfilePickerRoutes(_ api: RouterGroup<StarkRequestContext>, _ services:
             let admin = row.column("admin")?.integer == 1
             profiles.append(ProfileChoice(
                 personId: id, name: row.column("name")?.string ?? "Someone", admin: admin,
-                needsPin: admin || row.column("has_pin")?.integer == 1, hasAvatar: true
+                needsPin: admin || row.column("has_pin")?.integer == 1, hasAvatar: true, avatarPersonId: id
             ))
         }
         return ProfilesResponse(profiles: profiles)
+    }
+
+    /// A picker profile's picture, before anyone has signed in: only for profiles the picker lists.
+    api.get("auth/profiles/{id}/avatar") { _, context -> Response in
+        guard context.localNetwork, try await services.owners.hasOwner(),
+              let id = context.parameters.get("id").flatMap({ Int($0) }) else { throw HTTPError(.notFound) }
+        let ownerPerson = try? await services.users.ownerPersonID()
+        let listed: Bool
+        if id == ownerPerson ?? nil {
+            listed = true
+        } else {
+            listed = try await services.users.principal(personID: id) != nil
+        }
+        guard listed, let image = try await services.avatars.image(personID: id) else {
+            return Response(status: .notFound, headers: [.cacheControl: "private, max-age=3600"])
+        }
+        return Response(
+            status: .ok,
+            headers: [.contentType: image.type, .cacheControl: "private, max-age=86400", .init("X-Content-Type-Options")!: "nosniff"],
+            body: .init(byteBuffer: image.data)
+        )
     }
 
     api.post("auth/profiles/pick") { request, context -> Response in

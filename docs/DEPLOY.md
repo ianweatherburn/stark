@@ -477,7 +477,7 @@ Devices anywhere else still sign in.
 - Set your PIN under Settings > Account > Profile PIN (4 to 8 digits). The owner confirms with the
   password. An admin with no PIN can't be picked: sign in with Plex, Silo or the password, then set
   one. Five wrong PINs from one address within 15 minutes lock it out for 15 minutes, like wrong passwords.
-- **Switch user or sign out** at the top of every page returns to the picker.
+- Tap your picture at the top right of any page and choose **Switch user** to return to the picker.
 
 1. In `.env`, add your network, for example `STARK_LOCAL_NETWORKS=192.168.0.0/24`. Several
    networks are separated by commas. A single address such as `192.168.0.20` also works.

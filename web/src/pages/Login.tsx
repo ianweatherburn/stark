@@ -3,6 +3,7 @@ import { Navigate, useLocation, useNavigate } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type Me, type ProfileChoice, type ProviderLoginResult } from "../lib/api";
 import { KindMark } from "../components/ServerBits";
+import { PersonAvatar } from "../components/PersonAvatar";
 import { AuthShell } from "../components/AuthShell";
 import { Button, ErrorText, Field } from "../components/Form";
 
@@ -125,9 +126,14 @@ function ProfilePicker({ onSignedIn }: { onSignedIn: (result: Me) => void }) {
               disabled={pick.isPending}
               className="flex min-h-24 w-full flex-col items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white p-3 text-sm font-medium hover:border-sky-500 dark:border-slate-700 dark:bg-slate-900 dark:hover:border-sky-400"
             >
-              <span className="flex size-12 items-center justify-center rounded-full bg-sky-100 text-lg font-semibold text-sky-700 dark:bg-sky-950 dark:text-sky-300" aria-hidden="true">
-                {profile.name.slice(0, 1).toUpperCase()}
-              </span>
+              <PersonAvatar
+                personId={profile.avatarPersonId ?? undefined}
+                src={profile.avatarPersonId != null ? `/api/auth/profiles/${profile.avatarPersonId}/avatar` : undefined}
+                hasAvatar={profile.hasAvatar}
+                name={profile.name}
+                size="size-12"
+                text="text-lg"
+              />
               <span className="max-w-full truncate">{profile.name}</span>
               {profile.admin && <span className="text-xs font-normal text-slate-500">Admin</span>}
             </button>
