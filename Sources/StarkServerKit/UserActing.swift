@@ -25,12 +25,52 @@ actor UserClients {
         self.servers = servers
     }
 
-    /// The user's plex.tv token.
+    static let noPlexToken = "Sign in to Stark with Plex once, so Stark can act as your Plex account."
+
+    /// The user's plex.tv token: kept from their Plex sign-in, or, for a managed (Plex Home) user,
+    /// fetched once through the owner's Plex Home.
     func plexTVToken(personID: Int) async throws -> String {
-        guard let credential = try await users.credential(UserPlexCredential.self, personID: personID, scope: "plex.tv") else {
-            throw HTTPError(.conflict, message: "Sign in to Stark with Plex once, so Stark can act as your Plex account.")
+        if let credential = try await users.credential(UserPlexCredential.self, personID: personID, scope: "plex.tv") {
+            return credential.token
         }
-        return credential.token
+        return try await connectPlexHome(personID: personID, pin: nil)
+    }
+
+    /// Whether the person has a Plex account but no plex.tv token yet: a managed user whose
+    /// profile needs its Plex Home PIN, or someone who hasn't signed in with Plex.
+    func needsPlexToken(personID: Int) async -> Bool {
+        if (try? await users.credential(UserPlexCredential.self, personID: personID, scope: "plex.tv")) != nil { return false }
+        for key in await users.accounts(personID: personID) {
+            if (try? await servers.server(id: key.serverID))?.kind == .plex { return true }
+        }
+        return false
+    }
+
+    /// The signed-in person's own token from the owner's Plex Home, as Plex's profile switcher
+    /// gets it. Only for that person's own Home profile; `pin` is its Plex Home PIN if it has one.
+    /// Kept (sealed) like a Plex sign-in, so plex.tv is asked once.
+    @discardableResult
+    func connectPlexHome(personID: Int, pin: String?) async throws -> String {
+        let plexTV = PlexTVClient(transport: servers.transport, identity: servers.plexIdentity)
+        for key in await users.accounts(personID: personID) {
+            guard let server = try await servers.server(id: key.serverID), server.kind == .plex,
+                  let accountID = Int(key.externalID),
+                  let ownerToken = try await servers.plexAccountToken(serverID: key.serverID) else { continue }
+            guard let member = try await plexTV.homeUsers(token: ownerToken).first(where: { $0.id == accountID && $0.admin != true }) else { continue }
+            if member.protected == true, (pin ?? "").isEmpty {
+                throw HTTPError(.conflict, message: "Your Plex profile has a PIN. Enter it under Settings > Account, Plex profile, so Stark can act as you.")
+            }
+            let token: String
+            do {
+                token = try await plexTV.switchHomeUser(member, pin: pin, token: ownerToken)
+            } catch ServerClientError.unauthorized, ServerClientError.forbidden {
+                throw HTTPError(.forbidden, message: "Plex didn't accept that PIN.")
+            }
+            try await users.storeCredential(UserPlexCredential(token: token, accountID: accountID), personID: personID, scope: "plex.tv")
+            plexServerTokens[personID] = nil
+            return token
+        }
+        throw HTTPError(.conflict, message: Self.noPlexToken)
     }
 
     /// A client acting as the user on a server.

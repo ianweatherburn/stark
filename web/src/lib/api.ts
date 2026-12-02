@@ -20,6 +20,8 @@ export interface Me {
   avatarPersonId?: number | null;
   can?: Permission[];
   hasPin?: boolean;
+  /** Has a Plex account but no Plex token yet: Settings offers to connect it. */
+  plexPending?: boolean;
   /** A local device that must pick whose Stark it is. */
   pickProfile?: boolean;
 }
@@ -1021,6 +1023,7 @@ export const api = {
   profiles: () => request<{ profiles: ProfileChoice[] }>("GET", "/api/auth/profiles"),
   pickProfile: (personId: number | null, pin?: string) => request<Me>("POST", "/api/auth/profiles/pick", { personId, pin }),
   setPin: (pin: string, password?: string) => request<Me>("PUT", "/api/auth/pin", { pin, password }),
+  connectPlexHome: (pin?: string) => request<Me>("PUT", "/api/auth/plex-home", { pin }),
   starkUsers: () => request<StarkUsers>("GET", "/api/stark/users"),
   setStarkUser: (personId: number, allowed: boolean, admin: boolean) => request<StarkUsers>("PUT", `/api/stark/users/${personId}`, { allowed, admin }),
   setPermissions: (everyone: Record<string, boolean>) => request<StarkUsers>("PUT", "/api/stark/permissions", { everyone }),

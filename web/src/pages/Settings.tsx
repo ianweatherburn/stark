@@ -6,7 +6,7 @@ import { Button, ErrorText, Field, PageTitle, Toggle } from "../components/Form"
 import { Section } from "../components/Section";
 import { NotificationSettings } from "./Alerts";
 import { useCan, useServers } from "../lib/hooks";
-import { PinForm, StarkUsersSettings } from "./StarkUsers";
+import { PinForm, PlexProfileForm, StarkUsersSettings } from "./StarkUsers";
 import { streamDetailsKey, suggestionsKey, useFlag } from "../lib/preferences";
 import { ThemePicker } from "../components/ThemePicker";
 import { KindMark } from "../components/ServerBits";
@@ -209,6 +209,7 @@ export function SettingsPage() {
             </div>
           </div>
         )}
+        <PlexProfileForm />
         <PinForm />
         {me.data?.owner && <form onSubmit={submit} className="space-y-4">
           <h3 className="text-sm font-semibold">Change password</h3>

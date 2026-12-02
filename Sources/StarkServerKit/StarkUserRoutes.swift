@@ -39,11 +39,13 @@ extension StarkServices {
         }
         let hasPin = (try? await users.pinHash(personID: principal.personID)) != nil
         let avatar = principal.isOwner ? try? await users.ownerPersonID() : principal.personID
+        var plexPending = false
+        if let person = principal.personID { plexPending = await userClients.needsPlexToken(personID: person) }
         return MeResponse(
             signedIn: true, username: principal.isOwner ? principal.name : nil,
             localNetwork: context.session?.idHash == SessionRecord.localNetwork.idHash, address: context.clientIP,
             name: principal.name, admin: principal.admin, owner: principal.isOwner, personId: principal.personID, avatarPersonId: avatar ?? nil,
-            can: can, hasPin: hasPin
+            can: can, hasPin: hasPin, plexPending: plexPending
         )
     }
 
@@ -176,6 +178,28 @@ func addStarkUserRoutes(_ group: RouterGroup<StarkRequestContext>, _ services: S
         _ = try await services.users.setOpen(body.everyone)
         await services.audit.record("permissions.changed", ip: context.clientIP)
         return try await response()
+    }
+
+    /// Connects a managed (Plex Home) user's own Plex profile, with its Plex Home PIN if it has one,
+    /// so ratings and the heart act as them.
+    group.put("auth/plex-home") { request, context -> MeResponse in
+        guard let person = context.principal?.personID else {
+            throw HTTPError(.conflict, message: "The owner acts as the Plex account Stark was set up with.")
+        }
+        struct Body: Decodable { var pin: String? }
+        let body = try await request.decode(as: Body.self, context: context)
+        let ip = context.clientIP
+        if let wait = await services.loginLimiter.retryAfter(ip) {
+            throw HTTPError(.tooManyRequests, headers: [.retryAfter: "\(wait)"], message: "Too many wrong PINs. Try again in \(wait) seconds.")
+        }
+        do {
+            try await services.userClients.connectPlexHome(personID: person, pin: body.pin?.trimmingCharacters(in: .whitespaces))
+        } catch let error as HTTPError where error.status == .forbidden {
+            await services.loginLimiter.recordFailure(ip)
+            throw error
+        }
+        await services.audit.record("plex_home.connected", detail: context.principal?.name, ip: ip)
+        return try await services.me(context)
     }
 
     /// Sets or removes your own PIN, used on a local device's profile picker.

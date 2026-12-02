@@ -15,8 +15,11 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
 
 - Other people can use Stark. Settings > Stark users lists everyone with an account on your Plex
   and Silo servers; turn on Allowed and they sign in with their own Plex or Silo account. Nobody
-  but the owner can use Stark until an admin allows them. Plex managed (Home) users can't sign in
-  yet.
+  but the owner can use Stark until an admin allows them. Plex managed (Home) users have no
+  plex.tv sign-in, so they pick their profile on a home-network device.
+- Ratings and the heart for Plex managed users act as their own Plex account: Stark gets their
+  token through the owner's Plex Home, as Plex's profile switcher does, and keeps it. A profile with
+  a Plex PIN connects once under Settings > Account > Plex profile.
 - Several admins. Turn on Admin for an allowed person. Only admins change who is allowed or who is
   an admin, and nobody can take their own access away. Taking someone's access away signs them
   out everywhere and deletes the tokens Stark kept for them.

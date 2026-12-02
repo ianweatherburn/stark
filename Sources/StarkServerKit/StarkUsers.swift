@@ -84,7 +84,7 @@ enum AccessRules {
         case "auth":
             switch at(1) {
             case "password": return .owner
-            case "logout", "pin", "switch": return .anyone
+            case "logout", "pin", "switch", "plex-home": return .anyone
             default: return fallback
             }
         case "settings":

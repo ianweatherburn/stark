@@ -174,3 +174,40 @@ export function PinForm() {
     </form>
   );
 }
+
+/// A managed (Plex Home) user's own Plex profile, so ratings and the heart act as them. Shown only
+/// while Stark has no Plex token for the signed-in person.
+export function PlexProfileForm() {
+  const queryClient = useQueryClient();
+  const me = useMe().data;
+  const [pin, setPin] = useState("");
+  const connect = useMutation({
+    mutationFn: () => api.connectPlexHome(pin || undefined),
+    onSuccess: (result) => {
+      queryClient.setQueryData(["me"], result);
+      setPin("");
+    },
+  });
+  if (!me?.plexPending) return null;
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    connect.mutate();
+  }
+
+  return (
+    <form onSubmit={submit} className="space-y-3">
+      <h3 className="text-sm font-semibold">Plex profile</h3>
+      <p className="text-sm text-slate-600 dark:text-slate-400">
+        Ratings and the heart use your own Plex account. If you're on the owner's Plex Home, connect your profile here, with its Plex PIN if it has one. Otherwise, sign out and
+        sign in with Plex once.
+      </p>
+      <Field
+        label="Plex PIN (if your profile has one)" type="password" inputMode="numeric" pattern="[0-9]*" autoComplete="off" maxLength={8}
+        value={pin} onChange={(event) => setPin(event.target.value.replace(/\D/g, ""))}
+      />
+      <ErrorText error={connect.error} />
+      <Button type="submit" disabled={connect.isPending}>{connect.isPending ? "Connecting…" : "Connect Plex profile"}</Button>
+    </form>
+  );
+}

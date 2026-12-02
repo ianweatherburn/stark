@@ -44,6 +44,9 @@ struct MeResponse: ResponseCodable {
     /// The admin-only functions (`Permission` ids) this user may use.
     var can: [String] = []
     var hasPin = false
+    /// Has a Plex account but no plex.tv token yet (a managed user whose profile has a PIN, or
+    /// someone who hasn't signed in with Plex): Settings offers to connect it.
+    var plexPending = false
     /// A local-network device that must pick whose Stark it is before anything else.
     var pickProfile = false
 }

@@ -437,7 +437,10 @@ Nobody but the owner can use Stark until you allow them.
 1. Turn on **Show everyone**, find the person, and turn on **Allowed**.
 2. They open Stark and choose **Sign in with Plex** or **Sign in with Silo** with their own account.
    Plex shared users and Silo users both work. Plex managed (Home) users have no plex.tv sign-in of
-   their own, so they can't sign in yet; a profile switcher for them is planned.
+   their own, so they pick their profile on a home-network device. Their ratings and hearts still
+   act as their own Plex account: Stark gets their token through your Plex Home, as Plex's profile
+   switcher does. If their Plex profile has a Plex PIN, they enter it once under Settings > Account
+   > Plex profile.
 3. To make someone an admin, turn on **Admin** as well. Only admins change who is allowed or who is
    an admin, and nobody can take their own access away.
 
