@@ -15,6 +15,7 @@ struct StarkServices: Sendable {
     let database: Database
     let owners: OwnerStore
     let users: StarkUserStore
+    let userClients: UserClients
     let sessions: SessionStore
     let audit: AuditLog
     let setupGate: SetupGate
@@ -258,8 +259,8 @@ private func addAccountRoutes(_ group: RouterGroup<StarkRequestContext>, _ servi
 // MARK: - Servers
 
 private func addServerRoutes(_ group: RouterGroup<StarkRequestContext>, _ services: StarkServices) {
-    group.get("servers") { _, _ in
-        ServersResponse(servers: await services.board.snapshot)
+    group.get("servers") { _, context in
+        ServersResponse(servers: await services.visible(servers: services.board.snapshot, context))
     }
 
     group.post("servers/{id}/refresh") { _, context in
@@ -422,8 +423,10 @@ private func addEventRoutes(_ group: RouterGroup<StarkRequestContext>, _ service
     /// when the session is revoked or expires.
     group.get("events") { request, context -> Response in
         // A local-network viewer has no cookie; its stream lasts until the page closes it.
-        let token = context.localNetwork ? nil : request.cookies[SessionStore.cookieName]?.value
-        guard token != nil || context.localNetwork else { throw HTTPError(.unauthorized) }
+        let anonymousLocal = context.session?.idHash == SessionRecord.localNetwork.idHash
+        let token = anonymousLocal ? nil : request.cookies[SessionStore.cookieName]?.value
+        guard token != nil || anonymousLocal else { throw HTTPError(.unauthorized) }
+        let scope = await services.visibility(context)
         let board = services.board
         let sessions = services.sessions
         let encoder = JSONEncoder()
@@ -433,7 +436,7 @@ private func addEventRoutes(_ group: RouterGroup<StarkRequestContext>, _ service
             let updates = await board.updates()
             let producer = Task {
                 for await snapshot in updates {
-                    guard let data = try? encoder.encode(ServersResponse(servers: snapshot)) else { continue }
+                    guard let data = try? encoder.encode(ServersResponse(servers: scope?.servers(snapshot) ?? snapshot)) else { continue }
                     continuation.yield("event: servers\ndata: \(String(decoding: data, as: UTF8.self))\n\n")
                 }
             }
@@ -448,8 +451,8 @@ private func addEventRoutes(_ group: RouterGroup<StarkRequestContext>, _ service
                     }
                 }
             }
-            let activityProducer = forward(await services.activityBoard.updates(), event: "activity") { ActivityResponse(servers: $0) }
-            let eventsProducer = forward(await services.eventFeed.updates(), event: "alerts") { EventsResponse(events: $0) }
+            let activityProducer = forward(await services.activityBoard.updates(), event: "activity") { ActivityResponse(servers: scope?.activity($0) ?? $0) }
+            let eventsProducer = forward(await services.eventFeed.updates(), event: "alerts") { EventsResponse(events: scope?.events($0) ?? $0) }
             let heartbeat = Task {
                 while !Task.isCancelled {
                     try? await Task.sleep(for: .seconds(25))

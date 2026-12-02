@@ -1,6 +1,7 @@
 import Foundation
 import Hummingbird
 import HTTPTypes
+import StarkCore
 
 /// One profile on a local device's picker.
 struct ProfileChoice: Codable, Sendable {
@@ -164,5 +165,52 @@ func addStarkUserRoutes(_ group: RouterGroup<StarkRequestContext>, _ services: S
         try await services.users.setPIN(personID: principal.personID, pin: pin.isEmpty ? nil : pin)
         await services.audit.record(pin.isEmpty ? "pin.removed" : "pin.set", detail: principal.name, ip: context.clientIP)
         return try await services.me(context)
+    }
+}
+
+// MARK: - What each user sees
+
+extension StarkServices {
+    /// The person whose things a non-admin sees; nil for admins, who see everyone's.
+    func ownPerson(_ context: StarkRequestContext) -> Int? {
+        guard let principal = context.principal, !principal.admin else { return nil }
+        return principal.personID
+    }
+
+    /// What a non-admin may see, read once (for a live stream that lasts a page's lifetime).
+    struct Visibility: Sendable {
+        var person: Int
+        var reach: Set<String>
+        var mine: Set<StarkUserStore.AccountKey>
+
+        func servers(_ list: [ServerStatus]) -> [ServerStatus] { list.filter { reach.contains($0.id) } }
+
+        /// Only their own streams, on their servers.
+        func activity(_ list: [ServerActivity]) -> [ServerActivity] {
+            list.filter { reach.contains($0.serverID) }.map { server in
+                var server = server
+                server.sessions = server.sessions.filter { session in
+                    let key = session.facts?.userID ?? session.facts?.userName ?? session.user
+                    return mine.contains(.init(serverID: server.serverID, externalID: key))
+                }
+                return server
+            }
+        }
+
+        func events(_ list: [EventRecord]) -> [EventRecord] { list.filter { $0.personID == person } }
+    }
+
+    /// nil for admins, who see everything.
+    func visibility(_ context: StarkRequestContext) async -> Visibility? {
+        guard let person = ownPerson(context) else { return nil }
+        return Visibility(person: person, reach: await users.servers(personID: person), mine: await users.accounts(personID: person))
+    }
+
+    func visible(servers list: [ServerStatus], _ context: StarkRequestContext) async -> [ServerStatus] {
+        await visibility(context)?.servers(list) ?? list
+    }
+
+    func visible(activity list: [ServerActivity], _ context: StarkRequestContext) async -> [ServerActivity] {
+        await visibility(context)?.activity(list) ?? list
     }
 }

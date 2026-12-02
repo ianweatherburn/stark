@@ -158,6 +158,8 @@ struct StarkAlert: Sendable {
     /// The server's image path for the title's poster, attached to Apprise messages when the
     /// owner switches that on.
     var posterImage: String?
+    /// The person the alert is about (whose stream, who rated), so they see it on their Events page.
+    var personID: Int?
 }
 
 /// Fetches a poster from a server: (server id, image path) to image bytes and type.
@@ -175,6 +177,8 @@ struct EventRecord: Codable, Sendable, Hashable, Identifiable {
     var severity: String
     /// `sent`, `off`, `no_apprise`, `throttled` or `failed: <why>`.
     var apprise: String
+    /// The person it's about, if any.
+    var personID: Int?
 }
 
 /// The newest events, observed by the browser's live event stream.
@@ -302,8 +306,8 @@ actor AlertCenter {
         do {
             let rows = try await database.query(
                 """
-                INSERT INTO events (at, kind, server_id, server_name, title, body, severity, account, player, media, apprise)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id
+                INSERT INTO events (at, kind, server_id, server_name, title, body, severity, account, player, media, apprise, person_id)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id
                 """,
                 [
                     .float(now.timeIntervalSince1970), .text(alert.kind.rawValue),
@@ -312,6 +316,7 @@ actor AlertCenter {
                     .text(alert.severity.rawValue),
                     Self.text(alert.account, limit: 200), Self.text(alert.player, limit: 200), Self.text(alert.media, limit: 300),
                     .text(String(apprise.prefix(300))),
+                    alert.personID.map { .integer($0) } ?? .null,
                 ]
             )
             try await database.query(
@@ -320,7 +325,7 @@ actor AlertCenter {
             let record = EventRecord(
                 id: rows.first?.column("id")?.integer ?? 0, at: now, kind: alert.kind.rawValue,
                 serverID: alert.serverID, serverName: alert.serverName, title: alert.title, body: alert.body,
-                severity: alert.severity.rawValue, apprise: apprise
+                severity: alert.severity.rawValue, apprise: apprise, personID: alert.personID
             )
             await feed.add(record)
             return record
@@ -344,22 +349,26 @@ actor AlertCenter {
 
     // MARK: Reading
 
-    /// The newest events; with a server, only that server's and Stark's own (no server).
-    func recentEvents(limit: Int = EventFeed.limit, serverID: String? = nil) async throws -> [EventRecord] {
-        let rows = if let serverID {
-            try await database.query(
-                """
-                SELECT id, at, kind, server_id, server_name, title, body, severity, apprise FROM events
-                WHERE server_id = ? OR server_id IS NULL ORDER BY id DESC LIMIT ?
-                """,
-                [.text(serverID), .integer(limit)]
-            )
-        } else {
-            try await database.query(
-                "SELECT id, at, kind, server_id, server_name, title, body, severity, apprise FROM events ORDER BY id DESC LIMIT ?",
-                [.integer(limit)]
-            )
+    /// The newest events; with a server, only that server's and Stark's own (no server); with a
+    /// person, only theirs.
+    func recentEvents(limit: Int = EventFeed.limit, serverID: String? = nil, personID: Int? = nil) async throws -> [EventRecord] {
+        var clauses: [String] = []
+        var binds: [SQLiteData] = []
+        if let serverID {
+            clauses.append("(server_id = ? OR server_id IS NULL)")
+            binds.append(.text(serverID))
         }
+        if let personID {
+            clauses.append("person_id = ?")
+            binds.append(.integer(personID))
+        }
+        let rows = try await database.query(
+            """
+            SELECT id, at, kind, server_id, server_name, title, body, severity, apprise, person_id FROM events
+            \(clauses.isEmpty ? "" : "WHERE " + clauses.joined(separator: " AND ")) ORDER BY id DESC LIMIT ?
+            """,
+            binds + [.integer(limit)]
+        )
         return rows.compactMap { row in
             guard let id = row.column("id")?.integer, let at = row.column("at")?.double,
                   let kind = row.column("kind")?.string, let title = row.column("title")?.string,
@@ -369,7 +378,7 @@ actor AlertCenter {
             return EventRecord(
                 id: id, at: Date(timeIntervalSince1970: at), kind: kind,
                 serverID: row.column("server_id")?.string, serverName: row.column("server_name")?.string,
-                title: title, body: body, severity: severity, apprise: apprise
+                title: title, body: body, severity: severity, apprise: apprise, personID: row.column("person_id")?.integer
             )
         }
     }

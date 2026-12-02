@@ -258,6 +258,13 @@ actor WatchHistory {
     // MARK: Accounts and people
 
     /// The account's row, created with its own person when new.
+    /// The person behind an account already known to Stark.
+    func personID(serverID: String, externalID: String) async throws -> Int? {
+        try await database.query(
+            "SELECT person_id FROM watch_accounts WHERE server_id = ? AND external_id = ?", [.text(serverID), .text(externalID)]
+        ).first?.column("person_id")?.integer
+    }
+
     func accountID(serverID: String, externalID: String, name: String?, email: String? = nil) async throws -> Int {
         if let row = try await database.query(
             "SELECT id, name, email FROM watch_accounts WHERE server_id = ? AND external_id = ?", [.text(serverID), .text(externalID)]

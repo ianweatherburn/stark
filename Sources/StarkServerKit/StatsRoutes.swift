@@ -53,12 +53,18 @@ actor PosterLinks {
 func addStatsRoutes(_ group: RouterGroup<StarkRequestContext>, _ services: StarkServices) {
     let posterLinks = PosterLinks()
 
-    @Sendable func filter(_ request: Request) -> StatsFilter {
+    /// A non-admin's statistics are their own plays only.
+    @Sendable func filter(_ request: Request, _ context: StarkRequestContext) -> StatsFilter {
         let query = request.uri.queryParameters
-        return StatsFilter(
+        var filter = StatsFilter(
             period: query.get("period"), server: query.get("server"),
             offsetMinutes: query.get("tz").flatMap { Int($0) }, who: query.get("who"), media: query.get("media")
         )
+        if let own = services.ownPerson(context) {
+            filter.scope = .person(own)
+            filter.who = .everyone
+        }
+        return filter
     }
 
     /// Whether Stark has a live connection to a server, and for Silo whether a live events key is set.
@@ -87,15 +93,15 @@ func addStatsRoutes(_ group: RouterGroup<StarkRequestContext>, _ services: Stark
         return Response(status: .noContent)
     }
 
-    group.get("stats/overview") { request, _ -> StatsOverview in
-        try await services.watchStats.overview(filter(request))
+    group.get("stats/overview") { request, context -> StatsOverview in
+        try await services.watchStats.overview(filter(request, context))
     }
 
     /// One title's statistics: ?type=movie|show&title=…&year=…
-    group.get("stats/title") { request, _ -> StatsTitleDetail in
+    group.get("stats/title") { request, context -> StatsTitleDetail in
         let query = request.uri.queryParameters
         guard let title = query.get("title"), (1...300).contains(title.count) else { throw HTTPError(.badRequest) }
-        var scoped = filter(request)
+        var scoped = filter(request, context)
         switch query.get("type") {
         case "movie": scoped.scope = .movie(title: title, year: query.get("year").flatMap { Int($0) })
         case "show": scoped.scope = .show(title)
@@ -115,17 +121,22 @@ func addStatsRoutes(_ group: RouterGroup<StarkRequestContext>, _ services: Stark
 
     group.get("stats/people/{id}") { request, context -> StatsPersonDetail in
         guard let id = context.parameters.get("id").flatMap({ Int($0) }) else { throw HTTPError(.badRequest) }
-        var scoped = filter(request)
+        if let own = services.ownPerson(context), own != id { throw HTTPError(.notFound) }
+        var scoped = filter(request, context)
         scoped.scope = .person(id)
         return try await services.watchStats.person(scoped)
     }
 
-    group.get("stats/people") { request, _ -> StatsPeople in
-        try await services.watchStats.people(filter(request))
+    group.get("stats/people") { request, context -> StatsPeople in
+        var everyone = filter(request, context)
+        everyone.scope = .none
+        var people = try await services.watchStats.people(everyone)
+        if let own = services.ownPerson(context) { people.people = people.people.filter { $0.id == own } }
+        return people
     }
 
-    group.get("stats/libraries") { request, _ -> StatsLibraries in
-        try await services.watchStats.libraries(filter(request))
+    group.get("stats/libraries") { request, context -> StatsLibraries in
+        try await services.watchStats.libraries(filter(request, context))
     }
 
     /// Links an account to a person, or splits it off on its own.

@@ -195,18 +195,26 @@ actor ActivityMonitor {
         guard let previous = known[server.id] else { return }
         for session in sessions {
             guard let before = previous[session.id] else {
-                await alerts.raise(Self.alert(.streamStarted, session, server: server))
+                await alerts.raise(await owned(Self.alert(.streamStarted, session, server: server), session, server: server))
                 continue
             }
             if before.state != .paused, session.state == .paused {
-                await alerts.raise(Self.alert(.streamPaused, session, server: server))
+                await alerts.raise(await owned(Self.alert(.streamPaused, session, server: server), session, server: server))
             } else if before.state == .paused, session.state == .playing {
-                await alerts.raise(Self.alert(.streamResumed, session, server: server))
+                await alerts.raise(await owned(Self.alert(.streamResumed, session, server: server), session, server: server))
             }
         }
         for (id, session) in previous where current[id] == nil {
-            await alerts.raise(Self.alert(.streamStopped, session, server: server))
+            await alerts.raise(await owned(Self.alert(.streamStopped, session, server: server), session, server: server))
         }
+    }
+
+    /// Notes whose stream an alert is about, so it shows on their own Events page.
+    private func owned(_ alert: StarkAlert, _ session: NowPlayingSession, server: ServerStatus) async -> StarkAlert {
+        var alert = alert
+        let facts = session.facts
+        alert.personID = try? await watch?.personID(serverID: server.id, externalID: facts?.userID ?? facts?.userName ?? session.user) ?? nil
+        return alert
     }
 
     static func alert(_ kind: AlertKind, _ session: NowPlayingSession, server: ServerStatus) -> StarkAlert {

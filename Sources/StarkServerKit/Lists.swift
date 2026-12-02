@@ -7,8 +7,9 @@ import StarkCore
 
 // The heart (your Plex Watchlist or Silo Favorites) and Add to Collection, on titles across Stark.
 //
-// Both act as the account Stark signs in with, so they change your Watchlist or Favorites, never
-// the viewer's. Plex's Watchlist and Silo's Favorites take movies and shows only, so the heart on
+// The heart acts as whoever is using Stark: the owner's account, or a Stark user's own (from their
+// sign-in), so it changes your Watchlist or Favorites, never someone else's. Collections are shared
+// by everyone on the server and change through the owner's account. Plex's Watchlist and Silo's Favorites take movies and shows only, so the heart on
 // a season or an episode stands for its show.
 //
 // Load on the servers: a page asks about all its titles at once. Stark reads each title's ids once
@@ -76,6 +77,7 @@ actor ListsCenter {
     let servers: ServerManager
     let board: StatusBoard
     let alerts: AlertCenter
+    let userClients: UserClients
     let logger: Logger
 
     static let listLifetime: TimeInterval = 600
@@ -86,10 +88,11 @@ actor ListsCenter {
     /// Watchlist guids (Plex) or Favorite ids (Silo) per server, and when they were read.
     private var lists: [String: (ids: Set<String>, readAt: Date)] = [:]
 
-    init(servers: ServerManager, board: StatusBoard, alerts: AlertCenter, logger: Logger) {
+    init(servers: ServerManager, board: StatusBoard, alerts: AlertCenter, userClients: UserClients, logger: Logger) {
         self.servers = servers
         self.board = board
         self.alerts = alerts
+        self.userClients = userClients
         self.logger = logger
     }
 
@@ -135,26 +138,43 @@ actor ListsCenter {
         return Dictionary(items.compactMap { id in siloFacts["\(serverID)|\(id)"].map { (id, $0) } }, uniquingKeysWith: { first, _ in first })
     }
 
+    static func listKey(_ serverID: String, _ who: Principal) -> String { "\(serverID)|\(who.personID ?? 0)" }
+
+    /// The plex.tv token whose Watchlist the heart changes.
+    func watchlistToken(_ serverID: String, _ who: Principal) async throws -> String {
+        if let person = who.personID { return try await userClients.plexTVToken(personID: person) }
+        return try await plexAccount(serverID).token
+    }
+
+    /// The Silo client whose Favorites the heart changes.
+    func favoritesClient(_ status: ServerStatus, _ owner: SiloClient, _ who: Principal) async throws -> SiloClient {
+        guard let person = who.personID else { return owner }
+        guard case .silo(let silo) = try await userClients.client(personID: person, status: status) else { throw HTTPError(.notFound) }
+        return silo
+    }
+
     /// Your Watchlist guids or Favorite ids, read at most every 10 minutes.
-    func list(_ status: ServerStatus, _ client: ServerClient, now: Date = Date()) async throws -> Set<String> {
-        if let known = lists[status.id], now.timeIntervalSince(known.readAt) < Self.listLifetime { return known.ids }
+    func list(_ status: ServerStatus, _ client: ServerClient, who: Principal, now: Date = Date()) async throws -> Set<String> {
+        let key = Self.listKey(status.id, who)
+        if let known = lists[key], now.timeIntervalSince(known.readAt) < Self.listLifetime { return known.ids }
         let ids: Set<String>
         switch client {
-        case .plex: ids = try await plexTV.watchlistGuids(token: try await plexAccount(status.id).token)
-        case .silo(let silo): ids = try await silo.favoriteIDs()
+        case .plex: ids = try await plexTV.watchlistGuids(token: try await watchlistToken(status.id, who))
+        case .silo(let silo): ids = try await favoritesClient(status, silo, who).favoriteIDs()
         }
-        lists[status.id] = (ids, now)
+        lists[key] = (ids, now)
         return ids
     }
 
-    func note(serverID: String, id: String, on: Bool) {
-        guard var known = lists[serverID] else { return }
+    func note(serverID: String, who: Principal, id: String, on: Bool) {
+        let key = Self.listKey(serverID, who)
+        guard var known = lists[key] else { return }
         if on { known.ids.insert(id) } else { known.ids.remove(id) }
-        lists[serverID] = known
+        lists[key] = known
     }
 
     func forget(_ serverID: String) {
-        lists[serverID] = nil
+        lists = lists.filter { !$0.key.hasPrefix("\(serverID)|") }
         plexKeys = plexKeys.filter { !$0.key.hasPrefix("\(serverID)|") }
         siloFacts = siloFacts.filter { !$0.key.hasPrefix("\(serverID)|") }
     }
@@ -197,14 +217,14 @@ actor ListsCenter {
         }
     }
 
-    func lookup(serverID: String, items: [String]) async throws -> ListLookupResponse {
+    func lookup(serverID: String, items: [String], who: Principal) async throws -> ListLookupResponse {
         let wanted = Array(items.filter { !$0.isEmpty && $0.count <= 200 }.prefix(400))
         let status = try await status(serverID)
         let client = try await client(status)
         switch client {
         case .plex(let plex):
             let keys = try await keys(plex, serverID: serverID, items: wanted)
-            let guids = try await list(status, client)
+            let guids = try await list(status, client, who: who)
             return ListLookupResponse(list: "watchlist", items: wanted.compactMap { id in
                 guard let found = keys[id] else { return nil }
                 let targets = Self.plexTargets(found)
@@ -213,7 +233,7 @@ actor ListsCenter {
             })
         case .silo(let silo):
             let facts = try await facts(silo, serverID: serverID, items: wanted)
-            let favorites = try await list(status, client)
+            let favorites = try await list(status, client, who: who)
             return ListLookupResponse(list: "favorites", items: wanted.compactMap { id in
                 guard let found = facts[id] else { return nil }
                 let targets = Self.siloTargets(found)
@@ -225,7 +245,7 @@ actor ListsCenter {
 
     // MARK: Heart
 
-    func setFavorite(serverID: String, itemID: String, on: Bool) async throws -> FavoriteResponse {
+    func setFavorite(serverID: String, itemID: String, on: Bool, who: Principal) async throws -> FavoriteResponse {
         let status = try await status(serverID)
         let client = try await client(status)
         switch client {
@@ -234,14 +254,14 @@ actor ListsCenter {
                   let guid = keys.guid, let plexID = PlexWatchlist.plexID(guid: guid) else {
                 throw HTTPError(.unprocessableContent, message: "Plex's Watchlist takes movies and shows matched by Plex's own agent.")
             }
-            try await plexTV.setWatchlisted(plexID: plexID, on: on, token: try await plexAccount(serverID).token)
-            note(serverID: serverID, id: guid, on: on)
-            await raiseFavorite(status, itemID: itemID, title: keys.title, list: "Watchlist", on: on)
+            try await plexTV.setWatchlisted(plexID: plexID, on: on, token: try await watchlistToken(serverID, who))
+            note(serverID: serverID, who: who, id: guid, on: on)
+            await raiseFavorite(status, itemID: itemID, title: keys.title, list: "Watchlist", on: on, by: who)
         case .silo(let silo):
-            try await silo.setFavorite(contentID: itemID, on: on)
-            note(serverID: serverID, id: itemID, on: on)
+            try await favoritesClient(status, silo, who).setFavorite(contentID: itemID, on: on)
+            note(serverID: serverID, who: who, id: itemID, on: on)
             let title = try? await facts(silo, serverID: serverID, items: [itemID])[itemID]?.title
-            await raiseFavorite(status, itemID: itemID, title: title, list: "Favorites", on: on)
+            await raiseFavorite(status, itemID: itemID, title: title, list: "Favorites", on: on, by: who)
         }
         return FavoriteResponse(itemID: itemID, isFavorite: on)
     }
@@ -287,7 +307,7 @@ actor ListsCenter {
         keys.type == "season" ? [keys.parentTitle, keys.title].compactMap { $0 }.joined(separator: " · ") : keys.title
     }
 
-    func setInCollection(serverID: String, itemID: String, collection: String, on: Bool) async throws -> CollectionsResponse {
+    func setInCollection(serverID: String, itemID: String, collection: String, on: Bool, by who: Principal = .owner("")) async throws -> CollectionsResponse {
         let status = try await status(serverID)
         switch try await client(status) {
         case .plex(let plex):
@@ -302,11 +322,11 @@ actor ListsCenter {
         }
         let result = try await collections(serverID: serverID, itemID: itemID)
         let name = result.collections.first { $0.id == collection }?.title
-        await raiseCollection(status, itemID: itemID, title: result.title, collection: name, on: on, isNew: false)
+        await raiseCollection(status, itemID: itemID, title: result.title, collection: name, on: on, isNew: false, by: who)
         return result
     }
 
-    func createCollection(serverID: String, itemID: String, title: String) async throws -> CollectionsResponse {
+    func createCollection(serverID: String, itemID: String, title: String, by who: Principal = .owner("")) async throws -> CollectionsResponse {
         let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard (1...200).contains(name.count) else { throw HTTPError(.badRequest, message: "Give the collection a name of up to 200 characters.") }
         let status = try await status(serverID)
@@ -324,34 +344,44 @@ actor ListsCenter {
             try await silo.setInCollection(id, contentID: itemID, on: true)
         }
         let result = try await collections(serverID: serverID, itemID: itemID)
-        await raiseCollection(status, itemID: itemID, title: result.title, collection: name, on: true, isNew: true)
+        await raiseCollection(status, itemID: itemID, title: result.title, collection: name, on: true, isNew: true, by: who)
         return result
     }
 
     // MARK: Alerts
 
     /// "Hearted in Stark" or "Heart removed in Stark".
-    func raiseFavorite(_ status: ServerStatus, itemID: String, title: String?, list: String, on: Bool) async {
+    func raiseFavorite(_ status: ServerStatus, itemID: String, title: String?, list: String, on: Bool, by who: Principal = .owner("")) async {
         let shown = Self.shownTitle(title)
         var alert = StarkAlert(
             kind: on ? .favoriteAdded : .favoriteRemoved, serverID: status.id, serverName: status.name,
-            title: on ? "Added \(shown) to \(list)" : "Removed \(shown) from \(list)",
+            title: Self.byline(who, on ? "added \(shown) to \(list)" : "removed \(shown) from \(list)"),
             body: status.kind == .plex ? "Your Plex Watchlist, from \(status.name)." : "Your Favorites on \(status.name).", severity: .info
         )
         alert.media = shown
+        alert.account = who.name.isEmpty ? nil : who.name
+        alert.personID = who.personID
         await raise(alert, status: status, itemID: itemID)
     }
 
+    /// "Gavin added Heat to Watchlist", or "Added Heat to Watchlist" when nobody is named.
+    static func byline(_ who: Principal, _ action: String) -> String {
+        guard !who.name.isEmpty else { return action.prefix(1).uppercased() + action.dropFirst() }
+        return "\(who.name) \(action)"
+    }
+
     /// "Added to a collection" or "Removed from a collection".
-    func raiseCollection(_ status: ServerStatus, itemID: String, title: String, collection: String?, on: Bool, isNew: Bool) async {
+    func raiseCollection(_ status: ServerStatus, itemID: String, title: String, collection: String?, on: Bool, isNew: Bool, by who: Principal = .owner("")) async {
         let shown = Self.shownTitle(title)
         let target = collection.map { "\(isNew ? "the new collection " : "")\($0)" } ?? "a collection"
         var alert = StarkAlert(
             kind: on ? .collectionAdded : .collectionRemoved, serverID: status.id, serverName: status.name,
-            title: on ? "Added \(shown) to \(target)" : "Removed \(shown) from \(target)",
+            title: Self.byline(who, on ? "added \(shown) to \(target)" : "removed \(shown) from \(target)"),
             body: "Collections on \(status.name).", severity: .info
         )
         alert.media = shown
+        alert.account = who.name.isEmpty ? nil : who.name
+        alert.personID = who.personID
         await raise(alert, status: status, itemID: itemID)
     }
 
@@ -398,14 +428,14 @@ func addListRoutes(_ group: RouterGroup<StarkRequestContext>, _ services: StarkS
     group.post("servers/{id}/lists/lookup") { request, context -> ListLookupResponse in
         let id = try context.parameters.require("id")
         let body = try await request.decode(as: ListLookupRequest.self, context: context)
-        return try await run("List lookup on \(id)") { try await center.lookup(serverID: id, items: body.items) }
+        return try await run("List lookup on \(id)") { try await center.lookup(serverID: id, items: body.items, who: context.principal ?? .owner("")) }
     }
 
     /// Puts a movie or show on your Watchlist (Plex) or Favorites (Silo), or takes it off.
     group.put("servers/{id}/items/{itemId}/favorite") { request, context -> FavoriteResponse in
         let (id, item) = try ids(context)
         let body = try await request.decode(as: FavoriteRequest.self, context: context)
-        let result = try await run("Favorite \(item) on \(id)") { try await center.setFavorite(serverID: id, itemID: item, on: body.on) }
+        let result = try await run("Favorite \(item) on \(id)") { try await center.setFavorite(serverID: id, itemID: item, on: body.on, who: context.principal ?? .owner("")) }
         await services.audit.record(body.on ? "favorite.add" : "favorite.remove", detail: "\(id) \(item)", ip: context.clientIP)
         return result
     }
@@ -420,7 +450,7 @@ func addListRoutes(_ group: RouterGroup<StarkRequestContext>, _ services: StarkS
     group.post("servers/{id}/items/{itemId}/collections") { request, context -> CollectionsResponse in
         let (id, item) = try ids(context)
         let body = try await request.decode(as: NewCollectionRequest.self, context: context)
-        let result = try await run("New collection for \(item) on \(id)") { try await center.createCollection(serverID: id, itemID: item, title: body.title) }
+        let result = try await run("New collection for \(item) on \(id)") { try await center.createCollection(serverID: id, itemID: item, title: body.title, by: context.principal ?? .owner("")) }
         await services.audit.record("collection.create", detail: "\(id) \(item) \(body.title.prefix(100))", ip: context.clientIP)
         return result
     }
@@ -429,7 +459,7 @@ func addListRoutes(_ group: RouterGroup<StarkRequestContext>, _ services: StarkS
         let (id, item) = try ids(context)
         let collection = try context.parameters.require("collectionId")
         guard (1...200).contains(collection.count) else { throw HTTPError(.badRequest) }
-        let result = try await run("Add \(item) to collection on \(id)") { try await center.setInCollection(serverID: id, itemID: item, collection: collection, on: true) }
+        let result = try await run("Add \(item) to collection on \(id)") { try await center.setInCollection(serverID: id, itemID: item, collection: collection, on: true, by: context.principal ?? .owner("")) }
         await services.audit.record("collection.add", detail: "\(id) \(item) → \(collection)", ip: context.clientIP)
         return result
     }
@@ -438,7 +468,7 @@ func addListRoutes(_ group: RouterGroup<StarkRequestContext>, _ services: StarkS
         let (id, item) = try ids(context)
         let collection = try context.parameters.require("collectionId")
         guard (1...200).contains(collection.count) else { throw HTTPError(.badRequest) }
-        let result = try await run("Remove \(item) from collection on \(id)") { try await center.setInCollection(serverID: id, itemID: item, collection: collection, on: false) }
+        let result = try await run("Remove \(item) from collection on \(id)") { try await center.setInCollection(serverID: id, itemID: item, collection: collection, on: false, by: context.principal ?? .owner("")) }
         await services.audit.record("collection.remove", detail: "\(id) \(item) ← \(collection)", ip: context.clientIP)
         return result
     }

@@ -108,17 +108,22 @@ struct HistoryQueries: Sendable {
     }
 
     /// The newest play of an item on a server.
-    func latestPlay(serverID: String, itemID: String) async throws -> Int? {
-        try await database.query(
-            "SELECT id FROM plays WHERE server_id = ? AND item_id = ? ORDER BY started_at DESC, id DESC LIMIT 1", [.text(serverID), .text(itemID)]
+    /// The newest play of a title; with a person, only theirs.
+    func latestPlay(serverID: String, itemID: String, personID: Int? = nil) async throws -> Int? {
+        let mine = personID == nil ? "" : " AND account_id IN (SELECT id FROM watch_accounts WHERE person_id = ?)"
+        return try await database.query(
+            "SELECT id FROM plays WHERE server_id = ? AND item_id = ?\(mine) ORDER BY started_at DESC, id DESC LIMIT 1",
+            [.text(serverID), .text(itemID)] + (personID.map { [.integer($0)] } ?? [])
         ).first?.column("id")?.integer
     }
 
     /// The tapped play's title and every play of it. Movies match by title and year and episodes by
     /// show, season and episode, so the same title on Plex and Silo shows together.
-    func detail(playID: Int) async throws -> HistoryDetail {
+    /// With a person, only their plays: the tapped one must be theirs, and the list holds only theirs.
+    func detail(playID: Int, personID: Int? = nil) async throws -> HistoryDetail {
         guard let row = try await database.query("SELECT \(Self.playColumns) \(Self.joins) WHERE p.id = ?", [.integer(playID)]).first,
               let play = WatchStats.play(row) else { throw HTTPError(.notFound) }
+        if let personID, row.column("person_id")?.integer != personID { throw HTTPError(.notFound) }
         let type = row.column("media_type")?.string
         let item = row.column("item_id")?.string
         let match: (String, [SQLiteData])
@@ -133,13 +138,18 @@ struct HistoryQueries: Sendable {
         } else {
             match = ("p.id = ?", [.integer(playID)])
         }
+        var match2 = match
+        if let personID {
+            match2.0 = "(\(match.0)) AND a.person_id = ?"
+            match2.1.append(.integer(personID))
+        }
         let plays = try await database.query(
             """
             SELECT p.id, p.server_id, p.started_at, p.ended_at, p.updated_at, p.watched_seconds, p.position_seconds, p.duration_seconds,
                 p.completed, p.player, p.product, p.platform, p.decision, p.transcode_reasons, p.source_resolution, p.output_resolution,
                 p.location, p.status, p.origin, a.person_id, COALESCE(COALESCE(NULLIF(w.alias, ''), w.name), p.user_name) AS user
-            \(Self.joins) WHERE \(match.0) ORDER BY p.started_at DESC LIMIT 500
-            """, match.1
+            \(Self.joins) WHERE \(match2.0) ORDER BY p.started_at DESC LIMIT 500
+            """, match2.1
         ).compactMap(Self.playDetail)
         return HistoryDetail(play: play, itemID: item, mediaType: type, plays: plays)
     }
@@ -252,36 +262,49 @@ struct HistoryQueries: Sendable {
 func addHistoryRoutes(_ group: RouterGroup<StarkRequestContext>, _ services: StarkServices) {
     let queries = HistoryQueries(database: services.database)
 
-    /// History: every play, newest first, for everyone, the owner (Me) or everyone else.
-    group.get("history") { request, _ -> HistoryPage in
+    /// History: every play, newest first, for everyone, the owner (Me) or everyone else. A
+    /// non-admin sees only their own.
+    group.get("history") { request, context -> HistoryPage in
         let query = request.uri.queryParameters
         var filter = StatsFilter(period: query.get("period") ?? "all", server: query.get("server"), offsetMinutes: nil)
         filter.who = query.get("who").flatMap(StatsFilter.Who.init(rawValue:)) ?? .everyone
         if let person = query.get("person").flatMap({ Int($0) }) { filter.scope = .person(person) }
+        if let own = services.ownPerson(context) {
+            filter.scope = .person(own)
+            filter.who = .everyone
+        }
         let limit = query.get("limit").flatMap { Int($0) }.map { max(1, min(100, $0)) } ?? 50
         return try await queries.history(filter, before: query.get("before").map { String($0.prefix(60)) }, search: query.get("q"), limit: limit)
     }
 
     /// History Details for a title on a server, from its latest recorded play: for "Item history"
     /// on a Now Playing card. 404 when Stark has no play of it yet.
-    group.get("history/item") { request, _ -> HistoryDetail in
+    group.get("history/item") { request, context -> HistoryDetail in
         let query = request.uri.queryParameters
         let server = try ServerManagement.validID(query.get("server"))
         let item = try ServerManagement.validID(query.get("item"), extra: "-_.:")
-        guard let id = try await queries.latestPlay(serverID: server, itemID: item) else {
+        let own = services.ownPerson(context)
+        guard let id = try await queries.latestPlay(serverID: server, itemID: item, personID: own) else {
             throw HTTPError(.notFound, message: "Stark hasn't recorded a play of this yet.")
         }
-        return try await queries.detail(playID: id)
+        return try await queries.detail(playID: id, personID: own)
     }
 
     group.get("history/{id}") { _, context -> HistoryDetail in
         guard let id = context.parameters.get("id").flatMap({ Int($0) }) else { throw HTTPError(.badRequest) }
-        return try await queries.detail(playID: id)
+        return try await queries.detail(playID: id, personID: services.ownPerson(context))
     }
 
-    /// Users: everyone on the servers, with Movies and TV watch time in the period.
-    group.get("users") { request, _ -> UsersSummary in
+    /// Users: everyone on the servers, with Movies and TV watch time in the period. A non-admin
+    /// sees only themselves.
+    group.get("users") { request, context -> UsersSummary in
         let query = request.uri.queryParameters
-        return try await queries.users(StatsFilter(period: query.get("period") ?? "month", server: query.get("server"), offsetMinutes: nil))
+        var summary = try await queries.users(StatsFilter(period: query.get("period") ?? "month", server: query.get("server"), offsetMinutes: nil))
+        if let own = services.ownPerson(context) {
+            summary.users = summary.users.filter { $0.id == own }
+            summary.totalPlays = summary.users.reduce(0) { $0 + $1.plays }
+            summary.totalSeconds = summary.users.reduce(0) { $0 + $1.movieSeconds + $1.tvSeconds }
+        }
+        return summary
     }
 }

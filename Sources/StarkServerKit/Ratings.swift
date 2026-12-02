@@ -164,16 +164,25 @@ actor RatingsCenter {
         }
     }
 
+    /// The account someone rates as on a server: the owner's, or the Stark user's own.
+    func account(_ principal: Principal, _ status: ServerStatus) async throws -> Int? {
+        guard let person = principal.personID else { return try await ownerAccount(status) }
+        return try await database.query(
+            "SELECT id FROM watch_accounts WHERE person_id = ? AND server_id = ? ORDER BY id LIMIT 1", [.integer(person), .text(status.id)]
+        ).first?.column("id")?.integer
+    }
+
     /// Your rating of a title, from what Stark knows. No server is asked.
-    func stored(serverID: String, itemID: String) async throws -> Int? {
-        guard let status = await statusBoard.statuses[serverID], let account = try await ownerAccount(status) else { return nil }
+    func stored(serverID: String, itemID: String, principal: Principal = .owner("")) async throws -> Int? {
+        guard let status = await statusBoard.statuses[serverID], let account = try await account(principal, status) else { return nil }
         return try await database.query(
             "SELECT rating FROM ratings WHERE server_id = ? AND item_id = ? AND account_id = ?", [.text(serverID), .text(itemID), .integer(account)]
         ).first?.column("rating")?.integer
     }
 
     /// Sets or clears your rating on the server, keeps it, and raises the "Rated in Stark" alert.
-    func set(_ status: ServerStatus, client: ServerClient, itemID: String, rating: Int?, context: RatingContext? = nil, now: Date = Date()) async throws -> RatingResponse {
+    func set(_ status: ServerStatus, client: ServerClient, itemID: String, rating: Int?, context: RatingContext? = nil,
+             by principal: Principal = .owner(""), now: Date = Date()) async throws -> RatingResponse {
         if let rating, !(1...10).contains(rating) { throw HTTPError(.badRequest, message: "A rating is 1 to 10 (half a star to five stars).") }
         switch client {
         case .plex(let plex):
@@ -195,16 +204,19 @@ actor RatingsCenter {
                 facts.season = context.season ?? facts.season
             }
         }
-        if let account = try await ownerAccount(status) {
+        if let account = try await account(principal, status) {
             try await store(serverID: status.id, kind: status.kind, itemID: itemID, account: account, rating: rating, ratedAt: now, origin: "stark", facts: facts)
         }
         if let rating {
             let shown = Self.displayTitle(facts) ?? "a title"
             var alert = StarkAlert(
                 kind: .itemRated, serverID: status.id, serverName: status.name,
-                title: "Rated \(shown)", body: "\(Self.starsText(rating)) on \(status.name).", severity: .info
+                title: principal.name.isEmpty ? "Rated \(shown)" : "\(principal.name) rated \(shown)",
+                body: "\(Self.starsText(rating)) on \(status.name).", severity: .info
             )
             alert.media = shown
+            alert.account = principal.name.isEmpty ? nil : principal.name
+            alert.personID = principal.personID
             if let poster = details?.posterPath, let image = Self.plexImage(poster) { alert.posterImage = image }
             await alerts.raise(alert, now: now)
         }
@@ -530,20 +542,26 @@ func addRatingRoutes(_ group: RouterGroup<StarkRequestContext>, _ services: Star
         return (id, item)
     }
 
-    @Sendable func filter(_ request: Request) -> StatsFilter {
+    /// A non-admin sees only their own ratings.
+    @Sendable func filter(_ request: Request, _ context: StarkRequestContext) -> StatsFilter {
         let query = request.uri.queryParameters
         var filter = StatsFilter(
             period: query.get("period"), server: query.get("server"),
             offsetMinutes: query.get("tz").flatMap { Int($0) }, who: query.get("who"), media: query.get("media")
         )
         if let person = query.get("person").flatMap({ Int($0) }) { filter.scope = .person(person) }
+        if let own = services.ownPerson(context) {
+            filter.scope = .person(own)
+            filter.who = .everyone
+        }
         return filter
     }
 
     /// Your rating of a title, from what Stark keeps. No server is asked.
     group.get("servers/{id}/items/{itemId}/rating") { _, context -> RatingResponse in
         let (id, item) = try ids(context)
-        return RatingResponse(serverID: id, itemID: item, rating: try await services.ratings.stored(serverID: id, itemID: item))
+        let principal = context.principal ?? .owner("")
+        return RatingResponse(serverID: id, itemID: item, rating: try await services.ratings.stored(serverID: id, itemID: item, principal: principal))
     }
 
     /// Sets your rating (1 to 10), or clears it with `null`.
@@ -552,7 +570,13 @@ func addRatingRoutes(_ group: RouterGroup<StarkRequestContext>, _ services: Star
         let body = try await request.decode(as: RatingRequest.self, context: context)
         let status = try await manage.status(id)
         do {
-            let result = try await services.ratings.set(status, client: try await manage.client(status), itemID: item, rating: body.rating, context: body.context)
+            let principal = context.principal ?? .owner("")
+            let client = if let person = principal.personID {
+                try await services.userClients.client(personID: person, status: status)
+            } else {
+                try await manage.client(status)
+            }
+            let result = try await services.ratings.set(status, client: client, itemID: item, rating: body.rating, context: body.context, by: principal)
             await services.audit.record("rating.set", detail: "\(id) \(item) \(body.rating.map(String.init) ?? "cleared")", ip: context.clientIP)
             return result
         } catch {
@@ -572,12 +596,12 @@ func addRatingRoutes(_ group: RouterGroup<StarkRequestContext>, _ services: Star
         }
     }
 
-    group.get("stats/ratings") { request, _ -> RatingsSummary in
-        try await services.ratings.summary(filter(request))
+    group.get("stats/ratings") { request, context -> RatingsSummary in
+        try await services.ratings.summary(filter(request, context))
     }
 
-    group.get("stats/ratings/titles") { request, _ -> RatedTitles in
+    group.get("stats/ratings/titles") { request, context -> RatedTitles in
         let rating = request.uri.queryParameters.get("rating").flatMap { Int($0) }.flatMap { (1...10).contains($0) ? $0 : nil }
-        return try await services.ratings.titles(filter(request), rating: rating)
+        return try await services.ratings.titles(filter(request, context), rating: rating)
     }
 }
