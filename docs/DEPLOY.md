@@ -329,9 +329,9 @@ Stark is built to stay out of your servers' way:
   one is switched on, Stark reads Silo every 30 seconds and Plex every 60 seconds, even with nobody
   looking. They are all off until you turn them on.
 - **Logs.** Silo: Stark asks for new lines only, every 5 seconds, and only while the Logs page is
-  open. Plex: while a Plex server's Logs page is open, Stark opens a second websocket that asks
-  Plex only for log lines (`filters=log`), and closes it a minute after the page closes; nothing
-  is polled. Downloading Plex's log files is a one-off request when you press the button.
+  open. Plex: while a Plex server's Logs page is open, Stark reconnects its one Plex websocket
+  asking for every notification, log lines included (`filters=`), and reconnects it without them
+  a minute after the page closes; nothing is polled. Downloading Plex's log files is a one-off request when you press the button.
 - **Ratings.** Setting a rating is one request to the server. Your own ratings set elsewhere are
   read once a day: Plex lists each movie and TV library best rated first, 200 titles a page, and
   Stark stops at the first unrated title, so only the rated part is read; Silo lists the profile's

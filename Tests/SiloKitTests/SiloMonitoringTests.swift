@@ -137,6 +137,27 @@ import StarkCore
         #expect(try await client.avatarPath(userID: "u1") == "/avatars/presets/fox.png")
     }
 
+    @Test func passesOnSilosReasonForARefusedRating() async throws {
+        let transport = StubTransport([
+            "/api/v2/profiles": (200, #"{"items":[{"id":"p1","is_primary":true}]}"#),
+            "/api/v2/ratings/season:x-s1": (403, #"{"type":"about:blank","title":"Forbidden","status":403,"detail":"API keys can't rate."}"#),
+        ])
+        let client = SiloClient(transport: transport, baseURL: base, apiKey: "sa_refused")
+        do {
+            try await client.rate(contentID: "season:x-s1", rating: 6)
+            Issue.record("expected a refusal")
+        } catch ServerClientError.refused(let status, let text) {
+            #expect(status == 403 && text == "API keys can't rate.")
+        }
+    }
+
+    @Test func dolbyVisionAsTextOrBoolean() throws {
+        struct Holder: Decodable { var flag: SiloFlag }
+        for (json, on) in [(#"{"flag":"dvhe.08"}"#, true), (#"{"flag":""}"#, false), (#"{"flag":true}"#, true), (#"{"flag":"false"}"#, false)] {
+            #expect(try JSONDecoder().decode(Holder.self, from: Data(json.utf8)).flag.isOn == on)
+        }
+    }
+
     @Test func avatarPathsStayOnTheServer() {
         #expect(SiloClient.serverPath("/avatars/a.png", host: "silo.lan") == "/avatars/a.png")
         #expect(SiloClient.serverPath("//evil.example/a.png", host: "silo.lan") == nil)

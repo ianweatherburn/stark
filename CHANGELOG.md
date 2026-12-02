@@ -17,10 +17,10 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
   History details or in Media details (from History, Library, search and Insights). The left half
   of a star gives half a star, and the × clears the rating. Stark rates as the account it signs in
   with, so these are your ratings.
-- Rate a show or a season as well as an episode. Media details and History details for an episode
-  show three rows of stars: Episode, Season N and Show. In Insights > Library, a show's page rates
-  the show and a season's page rates the season. Plex and Silo keep them like any other rating,
-  and Insights counts them under TV, labelled Show or Season.
+- Rate a show or a season as well as an episode. Next to an episode's stars in Media details and
+  History details, the ⋮ menu rates its season and its show. In Insights > Library, a show's page
+  rates the show and a season's page rates the season. Plex and Silo keep them like any other
+  rating, and Insights counts them under TV, labelled Show or Season.
 - Insights > Stats > Ratings: how many titles have each rating, movies and TV apart, the average,
   and who rated. Tap a rating to list its titles; tap a title for its Media details. Your own
   ratings come from Plex and Silo (read once a day). Other people's come only from Plex's rating
@@ -52,16 +52,20 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
   added. Each title now gets its own play. Silo's last 7 days are read again once, to bring back
   any Silo plays this hid. Plex plays that were lost can't be brought back.
 - Logs showed nothing for Plex. Plex sends its log only to a connection that asks for it, so
-  Stark now opens one, only while a Plex server's Logs page is open, and reads the lines in the
-  form Plex sends them. If Plex won't open it, the page says why.
+  Stark asks for it on its one Plex connection, only while a Plex server's Logs page is open (and
+  for a minute after), and reads the lines in the form Plex sends them.
 - Now Playing: showing a card's stream details opened every card. Each card opens on its own
   again; Settings still sets how new cards start.
 - Rating a Silo title failed: Silo wants ratings to name a household profile, so Stark now acts as
-  your primary profile, as it already does for Media details.
+  your primary profile, as it already does for Media details. When a server refuses a rating, the
+  stars now say why.
+- Media details failed for Silo titles whose video track reports Dolby Vision as text (Silo now
+  sends a profile name where it used to send true or false).
 - A rating could show its earlier value after you changed it: Plex's rating webhook for Stark's own
   change no longer overwrites it, a webhook without a rating no longer clears one, and what Plex
   or Silo reports when a title opens always wins.
-- Pictures for Plex Home (managed) users, and for accounts whose plex.tv picture is from Gravatar.
+- Pictures for Plex Home (managed) users, including ones the server's account list leaves out, and
+  for accounts whose plex.tv picture is from Gravatar.
 - Silo titles whose ids contain ":" were sent to Silo encoded twice, so Edit artwork, Refresh
   metadata and Fix match could fail for them. Their posters in History and Stats show again too.
 

@@ -49,11 +49,22 @@ extension SiloClient {
         let path = "api/v2/ratings/\(Self.pathPart(contentID))"
         // Ratings belong to a household profile, and Silo refuses (422) a request that names none.
         let profile: [(name: String, value: String)] = try await profileID().map { [("X-Profile-Id", $0)] } ?? []
+        var request = HTTPRequestData(method: rating == nil ? "DELETE" : "PUT", url: baseURL.appending(path: path),
+                                      headers: authHeaders() + profile, timeout: .seconds(15))
         if let rating {
-            _ = try await adminRequest("PUT", path, json: ["rating": min(10, max(1, rating))], headers: profile)
-        } else {
-            _ = try await adminRequest("DELETE", path, headers: profile)
+            request.headers.append(("Content-Type", "application/json"))
+            request.body = try JSONSerialization.data(withJSONObject: ["rating": min(10, max(1, rating))])
         }
+        let response = try await transport.send(request)
+        // Pass on Silo's own reason for any refusal, so the page can show it.
+        if (400..<500).contains(response.status) {
+            if let problem = try? JSONSerialization.jsonObject(with: response.body) as? [String: Any] {
+                let error = problem["error"] as? [String: Any]
+                let text = (problem["detail"] as? String) ?? (problem["title"] as? String) ?? (error?["message"] as? String) ?? (problem["message"] as? String)
+                if let text, !text.isEmpty { throw ServerClientError.refused(response.status, String(text.prefix(300))) }
+            }
+        }
+        try ServerClientError.check(response)
     }
 
     /// Every rating of the key owner's profile, most recently rated first.

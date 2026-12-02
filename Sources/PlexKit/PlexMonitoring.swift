@@ -159,11 +159,11 @@ extension PlexMediaServerClient {
         return components.url!
     }
 
-    /// The same websocket asking only for log lines. Plex sends its log to clients that ask for
-    /// it with `filters=log`, as Plex Web's console does; the plain connection carries none.
-    public var logNotificationsURL: URL {
+    /// The same websocket asking for every kind of notification, Plex's log lines included
+    /// (`filters=` with nothing after it; without it Plex leaves the log out).
+    public var allNotificationsURL: URL {
         var components = URLComponents(url: notificationsURL, resolvingAgainstBaseURL: false)!
-        components.queryItems = [URLQueryItem(name: "filters", value: "log")]
+        components.queryItems = [URLQueryItem(name: "filters", value: "")]
         return components.url!
     }
 

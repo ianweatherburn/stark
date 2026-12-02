@@ -27,7 +27,8 @@ struct SiloItemDetail: Decodable {
             var bit_depth: Int?
             var pixel_format: String?
             var video_range_type: String?
-            var dolby_vision: Bool?
+            /// Silo sends a string (such as a Dolby Vision profile); older builds sent true or false.
+            var dolby_vision: SiloFlag?
         }
         struct Audio: Decodable {
             var codec: String?
@@ -227,7 +228,7 @@ extension SiloClient {
             let resolution = video.flatMap { track in
                 track.width.flatMap { width in track.height.map { MediaFormat.list("\(width)x\($0)", track.aspect_ratio) ?? "" } }
             }
-            let range: String? = video?.dolby_vision == true ? "Dolby Vision" : video?.video_range_type.flatMap { $0.uppercased() == "SDR" ? nil : $0.uppercased() }
+            let range: String? = video?.dolby_vision?.isOn == true ? "Dolby Vision" : video?.video_range_type.flatMap { $0.uppercased() == "SDR" ? nil : $0.uppercased() }
             let videoLine = MediaFormat.list(
                 version.resolution,
                 (video?.codec ?? version.codec_video)?.uppercased(),
@@ -311,4 +312,23 @@ actor SiloProfiles {
     private var ids: [String: String] = [:]
     func id(for key: String) -> String? { ids[key] }
     func store(_ id: String, for key: String) { ids[key] = id }
+}
+
+/// A yes-or-no field Silo sends as a boolean or as text: "", "false", "0" and "none" are no;
+/// any other text (such as a profile name) is yes.
+struct SiloFlag: Decodable, Sendable {
+    var isOn: Bool
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        if let value = try? container.decode(Bool.self) {
+            isOn = value
+        } else if let value = try? container.decode(String.self) {
+            isOn = !["", "false", "0", "no", "none", "off"].contains(value.trimmingCharacters(in: .whitespaces).lowercased())
+        } else if let value = try? container.decode(Int.self) {
+            isOn = value != 0
+        } else {
+            isOn = false
+        }
+    }
 }

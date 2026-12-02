@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Star, StarHalf, X } from "lucide-react";
+import { EllipsisVertical, Star, StarHalf, X } from "lucide-react";
+import { MenuButton } from "./Sheet";
 import { api, type RatingContext, type RatingParent } from "../lib/api";
 
 /// "3.5 stars" from Stark's 1 to 10 scale.
@@ -150,43 +151,51 @@ export function TitleRating({ serverId, itemId, initial, size, compact, context,
   return (
     <span className="inline-flex flex-wrap items-center gap-x-2">
       <StarInput value={value} onChange={(rating) => save.mutate(rating)} disabled={save.isPending} size={size} label={label} />
-      {!compact && (
+      {(!compact || save.isError) && (
         <span className="text-xs text-slate-500" aria-live="polite">
-          {save.isError ? "Couldn't save the rating." : save.isPending ? "Saving…" : value ? starsLabel(value) : "Not rated"}
+          {save.isError ? `Couldn't save the rating${save.error instanceof Error && save.error.message ? `: ${save.error.message}` : "."}` : save.isPending ? "Saving…" : value ? starsLabel(value) : "Not rated"}
         </span>
       )}
     </span>
   );
 }
 
-/// An episode's own stars, then its season's and its show's, each on a labelled row.
-export function EpisodeRatings({ serverId, itemId, initial, parents, size = "size-5" }: {
+/// An episode's stars, with a ⋮ menu to rate its season and its show.
+export function EpisodeRatings({ serverId, itemId, initial, parents, size = "size-5", compact }: {
   serverId: string;
   itemId: string;
   initial?: number | null;
   parents: RatingParent[];
   size?: string;
+  compact?: boolean;
 }) {
-  const rows: { key: string; label: string; aria: string; id: string; initial?: number | null; context?: RatingContext }[] = [
-    { key: "episode", label: "Episode", aria: "Your rating of this episode", id: itemId, initial },
-    ...parents.map((parent) => ({
-      key: parent.kind,
-      label: parent.kind === "season" ? (parent.season !== undefined ? `Season ${parent.season}` : parent.title) : "Show",
-      aria: parent.kind === "season" ? `Your rating of ${parent.title}` : `Your rating of ${parent.title}`,
-      id: parent.id,
-      // The show's rating comes with Media details; a season's is Stark's copy.
-      initial: parent.kind === "show" && initial !== undefined ? (parent.userRating ?? null) : undefined,
-      context: { kind: parent.kind, title: parent.title, showTitle: parent.showTitle, season: parent.season },
-    })),
-  ];
   return (
-    <div className="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-1">
-      {rows.map((row) => (
-        <div key={row.key} className="contents">
-          <span className="text-xs font-medium text-slate-500">{row.label}</span>
-          <TitleRating serverId={serverId} itemId={row.id} initial={row.initial} size={size} compact context={row.context} label={row.aria} />
-        </div>
-      ))}
-    </div>
+    <span className="inline-flex flex-wrap items-center gap-x-1">
+      <TitleRating serverId={serverId} itemId={itemId} initial={initial} size={size} compact={compact} label="Your rating of this episode" />
+      <MenuButton label="Rate the season or show" icon={<EllipsisVertical className="size-5" aria-hidden="true" />} bare>
+        {() => (
+          <div className="space-y-2 p-1">
+            {parents.map((parent) => {
+              const name = parent.kind === "season" ? (parent.season !== undefined ? `Season ${parent.season}` : parent.title) : parent.title;
+              return (
+                <div key={parent.kind}>
+                  <p className="px-1 text-xs font-semibold uppercase tracking-wide text-slate-500">{parent.kind === "season" ? "Rate the season" : "Rate the show"}</p>
+                  <p className="truncate px-1 text-sm font-medium">{name}</p>
+                  <TitleRating
+                    serverId={serverId}
+                    itemId={parent.id}
+                    // The show's rating comes with Media details; a season's is Stark's copy.
+                    initial={parent.kind === "show" && initial !== undefined ? (parent.userRating ?? null) : undefined}
+                    size="size-5"
+                    context={{ kind: parent.kind, title: parent.title, showTitle: parent.showTitle, season: parent.season }}
+                    label={`Your rating of ${parent.kind === "season" && parent.showTitle ? `${parent.showTitle}, ${name}` : name}`}
+                  />
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </MenuButton>
+    </span>
   );
 }

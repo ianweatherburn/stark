@@ -450,9 +450,11 @@ actor WatchHistory {
                         if let thumb = friend.thumb { thumbs[String(friend.id)] = thumb }
                     }
                     // Managed users of a Plex Home aren't friends; their pictures are listed here.
-                    for member in (try? await plexTV.homeUsers(token: token)) ?? [] {
+                    let home = (try? await plexTV.homeUsers(token: token)) ?? []
+                    for member in home {
                         if let thumb = member.thumb, thumbs[String(member.id)] == nil { thumbs[String(member.id)] = thumb }
                     }
+                    logger.info("Plex Home pictures on \(status.name): \(home.map { "\($0.title ?? "?") (account \($0.id)\($0.thumb == nil ? ", no picture" : ""))" }.joined(separator: ", "))")
                     // The server owner is account 1 on the server.
                     if let owner = try? await plexTV.account(token: token) {
                         if let email = owner.email { emails["1"] = email }
@@ -471,6 +473,15 @@ actor WatchHistory {
                     } else {
                         logger.info("No picture for \(name) (account \(id)) on \(status.name): the server, plex.tv friends and Plex Home list none for this account")
                     }
+                }
+                // Pictures for accounts the server's account list leaves out (some Plex Home users
+                // have no name there) but whose plays Stark has recorded.
+                for (id, thumb) in thumbs where names[id] == nil && AvatarStore.isPlexAvatar(thumb) {
+                    guard let row = try await database.query(
+                        "SELECT id FROM watch_accounts WHERE server_id = ? AND external_id = ?", [.text(status.id), .text(id)]
+                    ).first, let account = row.column("id")?.integer else { continue }
+                    try await setAvatar(accountID: account, url: thumb)
+                    pictured += 1
                 }
                 logger.info("Accounts on \(status.name): \(names.count), \(pictured) with a picture from plex.tv")
             }

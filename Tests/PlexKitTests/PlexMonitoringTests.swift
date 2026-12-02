@@ -78,7 +78,7 @@ import StarkCore
             transport: StubPlexTransport(), identity: PlexClientIdentity(clientIdentifier: "stark-test", version: "0"),
             baseURL: URL(string: "http://192.168.0.10:32400")!, token: "t"
         )
-        #expect(client.logNotificationsURL.absoluteString == "ws://192.168.0.10:32400/:/websockets/notifications?filters=log")
+        #expect(client.allNotificationsURL.absoluteString == "ws://192.168.0.10:32400/:/websockets/notifications?filters=")
         #expect(client.notificationsURL.query() == nil)
     }
 

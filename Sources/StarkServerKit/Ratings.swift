@@ -556,6 +556,7 @@ func addRatingRoutes(_ group: RouterGroup<StarkRequestContext>, _ services: Star
             await services.audit.record("rating.set", detail: "\(id) \(item) \(body.rating.map(String.init) ?? "cleared")", ip: context.clientIP)
             return result
         } catch {
+            services.logger.info("Rating \(item) on \(status.name) not saved: \(error)")
             throw ServerManagement.readable(error)
         }
     }
