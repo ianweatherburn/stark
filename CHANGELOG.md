@@ -9,6 +9,23 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-02
+
+### Added
+
+- Alerts for the heart and for collections: "Hearted in Stark" and "Heart removed in Stark"
+  (your Plex Watchlist or Silo Favorites), and "Added to a collection" and "Removed from a
+  collection" (making a new collection for a title counts as adding it). Each has its own Apprise
+  and Events switches in Settings > Alerts, under "Ratings, hearts and collections", and the
+  Apprise message carries the title's poster when posters are on.
+
+### Changed
+
+- "Rated in Stark" and the four new alerts start on, sent to Apprise and listed under Events, so
+  changes you make in Stark leave a record without any setup. Every other alert still starts off.
+  An alert you have already switched off stays off.
+- "Rated in Stark" messages now carry the poster for Silo titles too, not only Plex.
+
 ## [0.8.0] - 2026-12-02
 
 ### Added

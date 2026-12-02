@@ -75,6 +75,7 @@ struct NewCollectionRequest: Decodable {
 actor ListsCenter {
     let servers: ServerManager
     let board: StatusBoard
+    let alerts: AlertCenter
     let logger: Logger
 
     static let listLifetime: TimeInterval = 600
@@ -85,9 +86,10 @@ actor ListsCenter {
     /// Watchlist guids (Plex) or Favorite ids (Silo) per server, and when they were read.
     private var lists: [String: (ids: Set<String>, readAt: Date)] = [:]
 
-    init(servers: ServerManager, board: StatusBoard, logger: Logger) {
+    init(servers: ServerManager, board: StatusBoard, alerts: AlertCenter, logger: Logger) {
         self.servers = servers
         self.board = board
+        self.alerts = alerts
         self.logger = logger
     }
 
@@ -234,9 +236,12 @@ actor ListsCenter {
             }
             try await plexTV.setWatchlisted(plexID: plexID, on: on, token: try await plexAccount(serverID).token)
             note(serverID: serverID, id: guid, on: on)
+            await raiseFavorite(status, itemID: itemID, title: keys.title, list: "Watchlist", on: on)
         case .silo(let silo):
             try await silo.setFavorite(contentID: itemID, on: on)
             note(serverID: serverID, id: itemID, on: on)
+            let title = try? await facts(silo, serverID: serverID, items: [itemID])[itemID]?.title
+            await raiseFavorite(status, itemID: itemID, title: title, list: "Favorites", on: on)
         }
         return FavoriteResponse(itemID: itemID, isFavorite: on)
     }
@@ -295,7 +300,10 @@ actor ListsCenter {
         case .silo(let silo):
             try await silo.setInCollection(collection, contentID: itemID, on: on)
         }
-        return try await collections(serverID: serverID, itemID: itemID)
+        let result = try await collections(serverID: serverID, itemID: itemID)
+        let name = result.collections.first { $0.id == collection }?.title
+        await raiseCollection(status, itemID: itemID, title: result.title, collection: name, on: on, isNew: false)
+        return result
     }
 
     func createCollection(serverID: String, itemID: String, title: String) async throws -> CollectionsResponse {
@@ -315,7 +323,55 @@ actor ListsCenter {
             let id = try await silo.createCollection(title: name, library: library)
             try await silo.setInCollection(id, contentID: itemID, on: true)
         }
-        return try await collections(serverID: serverID, itemID: itemID)
+        let result = try await collections(serverID: serverID, itemID: itemID)
+        await raiseCollection(status, itemID: itemID, title: result.title, collection: name, on: true, isNew: true)
+        return result
+    }
+
+    // MARK: Alerts
+
+    /// "Hearted in Stark" or "Heart removed in Stark".
+    func raiseFavorite(_ status: ServerStatus, itemID: String, title: String?, list: String, on: Bool) async {
+        let shown = Self.shownTitle(title)
+        var alert = StarkAlert(
+            kind: on ? .favoriteAdded : .favoriteRemoved, serverID: status.id, serverName: status.name,
+            title: on ? "Added \(shown) to \(list)" : "Removed \(shown) from \(list)",
+            body: status.kind == .plex ? "Your Plex Watchlist, from \(status.name)." : "Your Favorites on \(status.name).", severity: .info
+        )
+        alert.media = shown
+        await raise(alert, status: status, itemID: itemID)
+    }
+
+    /// "Added to a collection" or "Removed from a collection".
+    func raiseCollection(_ status: ServerStatus, itemID: String, title: String, collection: String?, on: Bool, isNew: Bool) async {
+        let shown = Self.shownTitle(title)
+        let target = collection.map { "\(isNew ? "the new collection " : "")\($0)" } ?? "a collection"
+        var alert = StarkAlert(
+            kind: on ? .collectionAdded : .collectionRemoved, serverID: status.id, serverName: status.name,
+            title: on ? "Added \(shown) to \(target)" : "Removed \(shown) from \(target)",
+            body: "Collections on \(status.name).", severity: .info
+        )
+        alert.media = shown
+        await raise(alert, status: status, itemID: itemID)
+    }
+
+    static func shownTitle(_ title: String?) -> String {
+        let trimmed = (title ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? "a title" : String(trimmed.prefix(300))
+    }
+
+    /// Raises the alert, reading the title's poster only when it goes to Apprise, so an alert
+    /// that's off costs the server nothing.
+    private func raise(_ alert: StarkAlert, status: ServerStatus, itemID: String) async {
+        let route = await alerts.route(for: alert.kind)
+        guard route.apprise || route.events else { return }
+        var alert = alert
+        if route.apprise, let connection = status.activeConnection,
+           let details = try? await servers.mediaDetails(serverID: status.id, itemID: itemID, connection: connection),
+           let poster = details.posterPath {
+            alert.posterImage = RatingsCenter.plexImage(poster)
+        }
+        await alerts.raise(alert)
     }
 }
 

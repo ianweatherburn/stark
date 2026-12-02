@@ -41,7 +41,10 @@ const sourceInfo: Record<AlertSource, { title: string; help: string }> = {
   health: { title: "Servers", help: "Plex and Silo. From Stark's own check of each server every minute." },
   resources: { title: "Server resources", help: "Plex (Plex Pass) and Silo. While one of these is on, Stark reads the server's CPU, memory and disks every 30 seconds on Silo and every minute on Plex, even with nobody looking." },
   plexWebhook: { title: "Plex webhooks", help: "Plex only. Needs Plex Pass and the webhook set up below." },
-  ratings: { title: "Ratings", help: "Plex and Silo. Sent when you rate a movie or episode in Stark. Other people's Plex ratings come from Plex webhooks below." },
+  ratings: {
+    title: "Ratings, hearts and collections",
+    help: "Plex and Silo. Sent when you rate a title, tap the heart (Plex Watchlist or Silo Favorites) or add a title to or remove it from a collection in Stark. These start on. Other people's Plex ratings come from Plex webhooks below.",
+  },
   maintenance: {
     title: "Scans and tasks",
     help: "Plex and Silo. Plex reports these on the live connection Stark already has open. For Silo, Stark reads its task list once a minute while one of these is on.",
@@ -90,7 +93,7 @@ function AlertChoices() {
   return (
     <div className="space-y-2">
       <p className="text-sm text-slate-600 dark:text-slate-400">
-        Every alert is off until you turn it on. Send it to Apprise, list it under Logs, Events, or both.
+        Most alerts are off until you turn them on; ratings, hearts and collections start on. Send each to Apprise, list it under Logs, Events, or both.
         {!appriseConfigured && " Apprise isn't set up, so only Events is available."}
       </p>
       <ErrorText error={settings.error ?? update.error} />

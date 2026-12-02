@@ -160,7 +160,7 @@ func addWebhookSettingsRoutes(_ group: RouterGroup<StarkRequestContext>, _ servi
         let routes = await services.alerts.routes()
         return AlertSettingsResponse(
             alerts: AlertKind.allCases.map { kind in
-                let route = routes[kind] ?? AlertRoute()
+                let route = routes[kind] ?? kind.defaultRoute
                 return AlertSetting(kind: kind.rawValue, label: kind.label, help: kind.help, source: kind.source.rawValue, apprise: route.apprise, events: route.events)
             },
             appriseConfigured: services.notifier.isConfigured

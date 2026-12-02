@@ -158,7 +158,7 @@ public enum StarkApplication {
             features: FeatureService(database: database, servers: servers, board: board, logger: logger),
             maintenance: maintenance,
             ratings: ratings,
-            lists: ListsCenter(servers: servers, board: board, logger: logger),
+            lists: ListsCenter(servers: servers, board: board, alerts: alerts, logger: logger),
             avatars: AvatarStore(database: database, servers: servers, statusBoard: board, logger: logger),
             webhookLimiter: AttemptLimiter(maxFailures: 10),
             logger: logger

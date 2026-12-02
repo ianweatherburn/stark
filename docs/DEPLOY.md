@@ -198,11 +198,15 @@ test**.
 
 ## Alerts
 
-Every alert is off until you turn it on in **Settings**, **Notifications**. Each one has two
-switches: **Apprise** sends it through Apprise, and **Events** lists it on the Events tab of the Logs page.
+Most alerts are off until you turn them on in **Settings**, **Alerts**. The exceptions are the
+changes you make in Stark itself (rating a title, the heart, adding to or removing from a
+collection), which start on so you have a record of them. Each alert has two switches: **Apprise**
+sends it through Apprise, and **Events** lists it on the Events tab of the Logs page. These alerts
+cost your servers nothing when they're off; when Apprise is on, Stark reads the title's details
+once to find its poster.
 
-To include a title's poster with Apprise messages about it (streams, and Plex's new in library,
-On Deck, watched and rated), switch on **Attach posters** under **Apprise**. It is off by default.
+To include a title's poster with Apprise messages about it (streams, ratings, hearts, collections,
+and Plex's new in library, On Deck, watched and rated), switch on **Attach posters** under **Apprise**. It is off by default.
 Stark fetches the poster from your Plex or Silo server, one image per message, and uploads it to
 Apprise as a file, so Apprise needs no access to your servers. Services that can't show images get
 the text only.
