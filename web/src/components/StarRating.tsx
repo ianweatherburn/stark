@@ -160,15 +160,44 @@ export function TitleRating({ serverId, itemId, initial, size, compact, context,
   );
 }
 
-/// An episode's stars, with a ⋮ menu to rate its season and its show.
-export function EpisodeRatings({ serverId, itemId, initial, parents, size = "size-5", compact }: {
+/// What a server lets you rate. Silo rates movies and shows only: not seasons or episodes.
+export function canRate(serverKind: string | undefined, mediaType: string | undefined): boolean {
+  if (!mediaType) return false;
+  if (serverKind === "silo") return mediaType === "movie" || mediaType === "show" || mediaType === "series";
+  return ["movie", "show", "series", "season", "episode"].includes(mediaType);
+}
+
+/// An episode's stars, with a ⋮ menu to rate its season and its show. Where the server can't rate
+/// episodes (Silo), the show's stars stand in their place.
+export function EpisodeRatings({ serverId, serverKind, itemId, initial, parents, size = "size-5", compact }: {
   serverId: string;
+  serverKind?: string;
   itemId: string;
   initial?: number | null;
   parents: RatingParent[];
   size?: string;
   compact?: boolean;
 }) {
+  if (!canRate(serverKind, "episode")) {
+    const show = parents.find((parent) => parent.kind === "show");
+    if (!show) return null;
+    return (
+      <span className="inline-flex flex-wrap items-center gap-x-2">
+        <span className="text-xs font-medium text-slate-500">Show</span>
+        <TitleRating
+          serverId={serverId}
+          itemId={show.id}
+          initial={initial !== undefined ? (show.userRating ?? null) : undefined}
+          size={size}
+          compact={compact}
+          context={{ kind: "show", title: show.title }}
+          label={`Your rating of ${show.title}`}
+        />
+      </span>
+    );
+  }
+  parents = parents.filter((parent) => canRate(serverKind, parent.kind));
+  if (parents.length === 0) return <TitleRating serverId={serverId} itemId={itemId} initial={initial} size={size} compact={compact} label="Your rating of this episode" />;
   return (
     <span className="inline-flex flex-wrap items-center gap-x-1">
       <TitleRating serverId={serverId} itemId={itemId} initial={initial} size={size} compact={compact} label="Your rating of this episode" />

@@ -121,8 +121,8 @@ extension SiloClient {
         return details
     }
 
-    /// The season and show above an episode, for rating them: the episode names its show, and the
-    /// show's season list gives the season's id.
+    /// The show above an episode, for rating it. Silo rates movies and shows only: a season or an
+    /// episode isn't a catalog item, so Silo answers "Item not found" for them.
     public func ratingParents(contentID: String) async throws -> [RatingParent] {
         try await ratingParents(of: try await catalogItem(contentID), showRating: nil, showTitle: nil) ?? []
     }
@@ -131,11 +131,6 @@ extension SiloClient {
         guard item.type == "episode", let series = item.series_id, Self.isSafeID(series) else { return nil }
         let show = showTitle ?? item.series_title
         var parents: [RatingParent] = []
-        if let number = item.season_number,
-           let season = try? await get("api/v2/catalog/series/\(series)/seasons", as: SiloBrowseCards.self).items.first(where: { $0.season_number == number }),
-           let id = season.content_id, Self.isSafeID(id) {
-            parents.append(RatingParent(id: id, kind: "season", title: season.title ?? "Season \(number)", showTitle: show, season: number))
-        }
         parents.append(RatingParent(id: series, kind: "show", title: show ?? "Show", userRating: showRating.flatMap { (1...10).contains($0) ? $0 : nil }))
         return parents
     }

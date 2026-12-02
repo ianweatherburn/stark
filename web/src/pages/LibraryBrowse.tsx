@@ -8,7 +8,7 @@ import { ErrorText } from "../components/Form";
 import { Sheet, iconButton } from "../components/Sheet";
 import { MediaDialog, libraryHref } from "./Library";
 import { Poster } from "./WatchStats";
-import { TitleRating } from "../components/StarRating";
+import { TitleRating, canRate } from "../components/StarRating";
 
 // Insights > Library > a library: its titles (A to Z, with filters), its collections, and a
 // chart of its resolutions. Titles open shows, seasons and episodes, then Media details. Each
@@ -24,7 +24,8 @@ function useLibraryParams() {
   const card = libraries.data?.libraries.find((l) => l.id === library);
   const servers = useServers();
   const serverName = servers.data?.servers.find((s) => s.id === server)?.name;
-  return { server, library, kind, card, libraries, serverName };
+  const serverKind = servers.data?.servers.find((s) => s.id === server)?.kind;
+  return { server, library, kind, card, libraries, serverName, serverKind };
 }
 
 /// Back to where the person came from, or to Insights > Library when opened directly.
@@ -407,7 +408,7 @@ export function LibraryCollectionsPage() {
 
 /// What's in a collection, a show's seasons, or a season's episodes.
 export function LibraryChildrenPage() {
-  const { server, library, kind, serverName } = useLibraryParams();
+  const { server, library, kind, serverName, serverKind } = useLibraryParams();
   const { id = "" } = useParams();
   const [params] = useSearchParams();
   const of = (["collection", "show", "season"].includes(params.get("of") ?? "") ? params.get("of") : "collection") as "collection" | "show" | "season";
@@ -427,7 +428,7 @@ export function LibraryChildrenPage() {
   return (
     <div className="space-y-3">
       <Header title={title || "Library"} subtitle={[of === "season" ? show : undefined, serverName, query.hasNextPage ? undefined : query.data ? plural(items.length, what[0], what[1]) : undefined].filter(Boolean).join(" · ")} />
-      {(of === "show" || of === "season") && (
+      {(of === "show" || of === "season") && canRate(serverKind, of) && (
         <div className="flex flex-wrap items-center gap-x-3">
           <span className="text-sm font-medium text-slate-600 dark:text-slate-400">{of === "show" ? "Your rating of the show" : "Your rating of this season"}</span>
           <TitleRating

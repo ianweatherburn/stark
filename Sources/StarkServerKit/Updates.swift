@@ -63,6 +63,7 @@ actor UpdateChecker {
     let alerts: AlertCenter
     let logger: Logger
     private var checking = false
+    private var checkedSinceStart = false
 
     init(database: Database, transport: any HTTPTransport, servers: ServerManager, statusBoard: StatusBoard, alerts: AlertCenter, logger: Logger) {
         self.database = database
@@ -90,16 +91,27 @@ actor UpdateChecker {
         )
     }
 
-    /// Background pass: checks when monitoring is on and the last check is a day old.
+    /// Background pass: checks when monitoring is on and the last check is a day old, or at once
+    /// when a server now reports a different version than the one last checked (you updated it),
+    /// and once after Stark itself starts.
     func tick(now: Date = Date()) async {
         guard await settings().enabled else { return }
-        let last = await report().lastCheck
-        if last == nil || now.timeIntervalSince(last!) >= Self.interval { await checkAll(now: now) }
+        let report = await report()
+        let current = Dictionary(await statusBoard.snapshot.compactMap { status in status.version.map { (status.id, $0) } }, uniquingKeysWith: { a, _ in a })
+        let changed = report.servers.contains { update in current[update.serverID].map { $0 != update.current } ?? false }
+        let due = report.lastCheck.map { now.timeIntervalSince($0) >= Self.interval } ?? true
+        let snapshot = await statusBoard.snapshot.filter { $0.kind == .plex || $0.kind == .silo }
+        let allKnown = !snapshot.isEmpty && snapshot.allSatisfy { $0.version != nil }
+        if due || changed || (!checkedSinceStart && allKnown) {
+            checkedSinceStart = true
+            await checkAll(now: now)
+        }
     }
 
     /// Checks every server now, and raises an alert for each newly found update.
     func checkAll(now: Date = Date()) async {
         guard !checking else { return }
+        checkedSinceStart = true
         checking = true
         defer { checking = false }
         let settings = await settings()

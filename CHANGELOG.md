@@ -19,8 +19,9 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
   with, so these are your ratings.
 - Rate a show or a season as well as an episode. Next to an episode's stars in Media details and
   History details, the ⋮ menu rates its season and its show. In Insights > Library, a show's page
-  rates the show and a season's page rates the season. Plex and Silo keep them like any other
-  rating, and Insights counts them under TV, labelled Show or Season.
+  rates the show and a season's page rates the season. Insights counts them under TV, labelled
+  Show or Season. Silo rates only movies and shows, so for a Silo episode Stark offers the show's
+  stars instead, and Silo seasons have none.
 - Insights > Stats > Ratings: how many titles have each rating, movies and TV apart, the average,
   and who rated. Tap a rating to list its titles; tap a title for its Media details. Your own
   ratings come from Plex and Silo (read once a day). Other people's come only from Plex's rating
@@ -37,6 +38,8 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
 - Logs: API request lines (Plex and Silo log every request, Stark's own reads among them) are
   hidden by default. "Hide API requests" turns them back on. A request that ends in a warning or
   error always shows, and request lines now show the method, path and status when Silo gives them.
+- Update monitoring checks again as soon as a server reports a new version (you updated it) and
+  once after Stark starts, instead of waiting for the day to pass.
 - Update monitoring compares Silo with the newest image Silo has published (`latest`), not with
   the newest commit on Silo's main branch. Silo publishes an image only after its tests pass, so
   main is often many commits ahead of anything you can pull. Stark reads that image's build number
