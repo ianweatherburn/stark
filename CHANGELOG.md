@@ -31,6 +31,9 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
 - Insights > Stats has a Collapse all / Expand all button at the end of the section chips (it stays
   in place while the chips scroll on a phone). Tapping a chip for a folded section opens it. The
   note about how Stark records plays at the bottom of Stats is gone.
+- Each Insights > Stats section has its own icon, on its chip and its heading: Overview (dashboard),
+  Activity (calendar clock), Titles (clapperboard), People (people), Playback (screen) and Ratings
+  (star).
 - Stark reads the ratings of everyone else on a Plex server once a day, as it does yours, when it
   holds their Plex sign-in or can get it without a PIN through your Plex Home. A rating whose
   webhook never arrived, or was lost, still shows.

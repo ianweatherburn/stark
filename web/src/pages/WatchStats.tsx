@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronDown, ChevronsDownUp, ChevronsUpDown, Film, Link2, SlidersHorizontal, Users as UsersIcon } from "lucide-react";
+import { CalendarClock, ChevronDown, ChevronsDownUp, ChevronsUpDown, Clapperboard, Film, LayoutDashboard, MonitorPlay, Star, Link2, SlidersHorizontal, Users as UsersIcon } from "lucide-react";
 import {
   api,
   type ServerStatus,
@@ -345,13 +345,14 @@ function timeLabel(seconds: number) {
   return hours >= 10 ? `${Math.round(hours).toLocaleString()}h` : hours >= 1 ? `${hours.toFixed(1)}h` : duration(seconds);
 }
 
+// Each section's icon shows on its jump-bar chip and its heading, so the two are easy to match up.
 const sections = [
-  { id: "overview", label: "Overview" },
-  { id: "activity", label: "Activity" },
-  { id: "titles", label: "Titles" },
-  { id: "people", label: "People" },
-  { id: "playback", label: "Playback" },
-  { id: "ratings", label: "Ratings" },
+  { id: "overview", label: "Overview", icon: LayoutDashboard },
+  { id: "activity", label: "Activity", icon: CalendarClock },
+  { id: "titles", label: "Titles", icon: Clapperboard },
+  { id: "people", label: "People", icon: UsersIcon },
+  { id: "playback", label: "Playback", icon: MonitorPlay },
+  { id: "ratings", label: "Ratings", icon: Star },
 ] as const;
 type SectionID = (typeof sections)[number]["id"];
 
@@ -369,6 +370,7 @@ function useSectionFolds() {
 /// One section of the stats: a heading that folds it away, remembered per browser.
 function StatsSection({ id, title, summary, children }: { id: SectionID; title: string; summary?: string; children: ReactNode }) {
   const [open, setOpen] = useFlag(`stark.insights.${id}`, true);
+  const Icon = sections.find((section) => section.id === id)!.icon;
   return (
     <section id={`stats-${id}`} aria-labelledby={`stats-${id}-title`} className="scroll-mt-32 space-y-3">
       <h2 id={`stats-${id}-title`}>
@@ -378,6 +380,7 @@ function StatsSection({ id, title, summary, children }: { id: SectionID; title: 
           aria-controls={`stats-${id}-body`}
           className="flex min-h-11 w-full items-center gap-2 border-b border-slate-200 text-left dark:border-slate-800"
         >
+          <Icon className="size-5 shrink-0 text-sky-600 dark:text-sky-400" aria-hidden="true" />
           <span className="text-base font-semibold">{title}</span>
           {summary && <span className="min-w-0 flex-1 truncate text-sm text-slate-500">{summary}</span>}
           <ChevronDown className={`ml-auto size-5 shrink-0 text-slate-500 transition-transform ${open ? "rotate-180" : ""}`} aria-hidden="true" />
@@ -449,8 +452,9 @@ export function StatsView() {
                 // Let an opened section render before scrolling to it.
                 requestAnimationFrame(() => document.getElementById(`stats-${section.id}`)?.scrollIntoView({ behavior: "smooth", block: "start" }));
               }}
-              className="inline-flex min-h-10 shrink-0 items-center rounded-full border border-slate-300 px-3 text-sm font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+              className="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-full border border-slate-300 px-3 text-sm font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
             >
+              <section.icon className="size-4 shrink-0 text-sky-600 dark:text-sky-400" aria-hidden="true" />
               {section.label}
             </a>
           ))}
