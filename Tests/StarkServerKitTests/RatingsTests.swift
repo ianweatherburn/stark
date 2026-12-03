@@ -71,6 +71,26 @@ import StarkCore
         try await s.database.close()
     }
 
+    @Test func copiesInTwoLibrariesCountOnceButServersStayApart() async throws {
+        let s = try await setup()
+        let me = try await s.history.accountID(serverID: "p", externalID: "1", name: "Ian")
+        let now = Date()
+        // The same film in Movies and Movies 4K: two items, one rating.
+        for item in ["50", "51"] {
+            try await s.ratings.store(serverID: "p", kind: .plex, itemID: item, account: me, rating: 8, ratedAt: now, origin: "server",
+                                      facts: .init(mediaType: "movie", title: "Dune", year: 2021))
+        }
+        let all = StatsFilter(period: "all", server: nil, offsetMinutes: 0)
+        #expect(try await s.ratings.summary(all).total == 1)
+        #expect(try await s.ratings.titles(all, rating: 8).titles.map(\.title) == ["Dune"])
+        // Another server's rating of the same film is its own.
+        let silo = try await s.history.accountID(serverID: "s", externalID: "owner", name: "Ian")
+        try await s.ratings.store(serverID: "s", kind: .silo, itemID: "x", account: silo, rating: 8, ratedAt: now, origin: "server",
+                                  facts: .init(mediaType: "movie", title: "Dune", year: 2021))
+        #expect(try await s.ratings.summary(all).total == 2)
+        try await s.database.close()
+    }
+
     @Test func seasonsAndShowsCountAsTVAndReadClearly() async throws {
         let s = try await setup()
         let me = try await s.history.accountID(serverID: "p", externalID: "1", name: "Ian")

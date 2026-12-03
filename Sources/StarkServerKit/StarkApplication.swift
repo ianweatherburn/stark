@@ -120,6 +120,7 @@ public enum StarkApplication {
             await activity.pollNow(serverID: serverID)
         }
         let ratings = RatingsCenter(database: database, servers: servers, statusBoard: board, watch: watchHistory, alerts: alerts, logger: logger)
+        await ratings.attach(userClients)
         await plexWebhooks.onRating { serverID, payload in
             await ratings.plexWebhook(serverID: serverID, payload: payload)
         }

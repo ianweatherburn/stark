@@ -415,7 +415,10 @@ function AddedRow({ item, onOpen }: { item: AddedItem; onOpen: () => void }) {
       <span className="min-w-0 flex-1">
         <span className="block truncate font-medium">{heading}</span>
         {detail && <span className="block truncate text-sm text-slate-600 dark:text-slate-400">{detail}</span>}
-        <span className="mt-0.5 block text-xs text-slate-500">Added {ago(item.addedAt)}</span>
+        <span className="mt-0.5 block text-xs text-slate-500">
+          Added {ago(item.addedAt)}
+          {item.libraries && ` · In ${item.libraries.join(", ")}`}
+        </span>
       </span>
     </button>
   );

@@ -78,27 +78,54 @@ extension PlexMediaServerClient {
     /// The newest movies and episodes across the server's libraries.
     public func recentlyAdded(movies: Bool, episodes: Bool, limit: Int, posterPath: (String) -> String?) async throws -> [AddedItem] {
         var found: [PlexLibraryItem] = []
+        var libraryOf: [String: String] = [:]
         for library in try await libraries() {
-            if library.kind == "movie", movies { found += try await libraryPage(section: library.id, type: 1, start: 0, size: limit).items }
-            if library.kind == "show", episodes { found += try await libraryPage(section: library.id, type: 4, start: 0, size: limit).items }
+            var items: [PlexLibraryItem] = []
+            if library.kind == "movie", movies { items = try await libraryPage(section: library.id, type: 1, start: 0, size: limit).items }
+            if library.kind == "show", episodes { items = try await libraryPage(section: library.id, type: 4, start: 0, size: limit).items }
+            for item in items { if let key = item.ratingKey { libraryOf[key] = library.name } }
+            found += items
         }
-        return Self.added(found, limit: limit, posterPath: posterPath)
+        return Self.added(found, limit: limit, libraryOf: libraryOf, posterPath: posterPath)
     }
 
-    static func added(_ items: [PlexLibraryItem], limit: Int, posterPath: (String) -> String?) -> [AddedItem] {
-        items
-            .sorted { ($0.addedAt?.value ?? 0) > ($1.addedAt?.value ?? 0) }
+    /// The same title in two libraries (a 1080p and a 4K copy) shares its Plex guid: it's listed
+    /// once, at its newest copy, naming every library that holds it.
+    static func copyKey(_ item: PlexLibraryItem) -> String {
+        if let guid = item.guid, !guid.isEmpty, !guid.hasPrefix("local://") { return guid }
+        return [item.type ?? "", (item.title ?? "").lowercased(), item.year?.value.map(String.init) ?? "",
+                (item.grandparentTitle ?? "").lowercased(), item.parentIndex?.value.map(String.init) ?? "", item.index?.value.map(String.init) ?? ""]
+            .joined(separator: "|")
+    }
+
+    static func added(_ items: [PlexLibraryItem], limit: Int, libraryOf: [String: String] = [:], posterPath: (String) -> String?) -> [AddedItem] {
+        var order: [String] = []
+        var newest: [String: PlexLibraryItem] = [:]
+        var libraries: [String: [String]] = [:]
+        for item in items.sorted(by: { ($0.addedAt?.value ?? 0) > ($1.addedAt?.value ?? 0) }) {
+            let key = copyKey(item)
+            if newest[key] == nil {
+                newest[key] = item
+                order.append(key)
+            }
+            if let ratingKey = item.ratingKey, let name = libraryOf[ratingKey], !(libraries[key] ?? []).contains(name) {
+                libraries[key, default: []].append(name)
+            }
+        }
+        return order
             .prefix(limit)
-            .compactMap { item in
-                guard let key = item.ratingKey else { return nil }
+            .compactMap { copy in
+                guard let item = newest[copy], let key = item.ratingKey else { return nil }
                 let episode = item.type == "episode"
+                let held = libraries[copy] ?? []
                 return AddedItem(
                     id: key, kind: episode ? "episode" : "movie", title: item.title ?? "Untitled",
                     show: episode ? item.grandparentTitle : nil, season: episode ? item.parentIndex?.value : nil, episode: episode ? item.index?.value : nil,
                     year: item.year?.value,
                     posterPath: ((episode ? item.grandparentThumb ?? item.parentThumb : nil) ?? item.thumb).flatMap(posterPath),
                     backdropPath: (episode ? item.grandparentArt ?? item.art : item.art).flatMap(posterPath),
-                    addedAt: item.addedAt?.value.map { Date(timeIntervalSince1970: TimeInterval($0)) }
+                    addedAt: item.addedAt?.value.map { Date(timeIntervalSince1970: TimeInterval($0)) },
+                    libraries: held.count > 1 ? held : nil
                 )
             }
     }

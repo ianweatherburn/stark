@@ -24,6 +24,13 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
   next to the Servers and profile icons. Escape, the ✕ or a tap outside closes it.
 - The All servers choice in every page's Server control uses the same server-rack icon as the header
   and the Servers tab, in place of the stacked layers.
+- The same title kept in two Plex libraries (say Movies and Movies 4K) shows once: in Ratings (one
+  row per title per person on each server; servers stay separate), in Just added and Insights >
+  Library > Recently added (naming both libraries), and in search results (one result per server
+  listing both libraries). History details already counted plays of every copy together.
+- Stark reads the ratings of everyone else on a Plex server once a day, as it does yours, when it
+  holds their Plex sign-in or can get it without a PIN through your Plex Home. A rating whose
+  webhook never arrived, or was lost, still shows.
 - The phone tab bar gains Servers: Now Playing, History, Insights, Users, Servers, More. Servers
   moves above Logs in the sidebar to match.
 

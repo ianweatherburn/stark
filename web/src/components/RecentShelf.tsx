@@ -96,6 +96,9 @@ function Shelf({ server, kind, onOpen }: { server: ServerStatus; kind: "movie" |
                 <Poster src={item.posterPath} title={title} />
                 <span className="mt-1 block truncate text-xs font-medium">{title}</span>
                 {detail && <span className="block truncate text-[11px] text-slate-500">{detail}</span>}
+                {item.libraries && (
+                  <span className="block truncate text-[11px] text-slate-500" title={`In ${item.libraries.join(", ")}`}>{item.libraries.join(" · ")}</span>
+                )}
               </button>
             </li>
           );

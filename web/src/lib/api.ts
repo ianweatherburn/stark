@@ -772,6 +772,8 @@ export interface AddedItem {
   posterPath?: string;
   backdropPath?: string;
   addedAt?: string;
+  /** Every library holding a copy, when the server has it in more than one (Plex 1080p and 4K). */
+  libraries?: string[];
 }
 
 // History, Users and Manage Users.

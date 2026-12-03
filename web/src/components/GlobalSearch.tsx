@@ -220,7 +220,24 @@ function usePanelPlace(fieldRef: React.RefObject<HTMLDivElement | null>) {
   return place;
 }
 
-function ServerResults({ server, hits, problem, onOpen }: { server?: ServerStatus; hits: SearchHit[]; problem?: string; onOpen: (hit: SearchHit) => void }) {
+/// A title kept in two libraries on one server (a 1080p and a 4K copy) is one result naming both
+/// libraries; it opens the first copy the server listed.
+export function groupCopies(hits: SearchHit[]): (SearchHit & { libraries: string[] })[] {
+  const groups = new Map<string, SearchHit & { libraries: string[] }>();
+  for (const hit of hits) {
+    const key = [hit.kind, hit.title.toLowerCase(), hit.subtitle?.toLowerCase() ?? "", hit.year ?? ""].join("|");
+    const found = groups.get(key);
+    if (found) {
+      if (hit.library && !found.libraries.includes(hit.library)) found.libraries.push(hit.library);
+    } else {
+      groups.set(key, { ...hit, libraries: hit.library ? [hit.library] : [] });
+    }
+  }
+  return [...groups.values()];
+}
+
+function ServerResults({ server, hits: all, problem, onOpen }: { server?: ServerStatus; hits: SearchHit[]; problem?: string; onOpen: (hit: SearchHit) => void }) {
+  const hits = groupCopies(all);
   return (
     <section>
       <h3 className="mb-1 flex items-center gap-2 px-1 text-sm font-semibold">
@@ -237,7 +254,7 @@ function ServerResults({ server, hits, problem, onOpen }: { server?: ServerStatu
               <span className="min-w-0 flex-1">
                 <span className="block truncate font-medium">{hit.title}</span>
                 <span className="block truncate text-xs text-slate-500">
-                  {[kindLabel[hit.kind], hit.subtitle, hit.year, hit.library].filter(Boolean).join(" · ")}
+                  {[kindLabel[hit.kind], hit.subtitle, hit.year, hit.libraries.join(", ")].filter(Boolean).join(" · ")}
                 </span>
               </span>
             </button>
