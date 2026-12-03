@@ -262,11 +262,11 @@ struct HistoryQueries: Sendable {
 func addHistoryRoutes(_ group: RouterGroup<StarkRequestContext>, _ services: StarkServices) {
     let queries = HistoryQueries(database: services.database)
 
-    /// History: every play, newest first, for everyone, the owner (Me) or everyone else. A
-    /// non-admin sees only their own.
+    /// History: every play, newest first, for everyone, the owner (Me) or everyone else, in a
+    /// period (default all time) and for Movies, TV or both. A non-admin sees only their own.
     group.get("history") { request, context -> HistoryPage in
         let query = request.uri.queryParameters
-        var filter = StatsFilter(period: query.get("period") ?? "all", server: query.get("server"), offsetMinutes: nil)
+        var filter = StatsFilter(period: query.get("period") ?? "all", server: query.get("server"), offsetMinutes: nil, media: query.get("media"))
         filter.who = query.get("who").flatMap(StatsFilter.Who.init(rawValue:)) ?? .everyone
         if let person = query.get("person").flatMap({ Int($0) }) { filter.scope = .person(person) }
         if let own = services.ownPerson(context) {

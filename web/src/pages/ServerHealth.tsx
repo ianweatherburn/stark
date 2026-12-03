@@ -7,6 +7,7 @@ import { CalendarClock, Check } from "lucide-react";
 import { api, type DiskUsage, type ResourceSample, type ServerStatus } from "../lib/api";
 import { kindLabel, requirementLabel } from "../lib/labels";
 import { Card, ErrorText } from "../components/Form";
+import { InfoTip } from "../components/InfoTip";
 import { KindMark } from "../components/ServerBits";
 import { TimeChart, UsageBar } from "../components/Charts";
 
@@ -267,6 +268,16 @@ export function ServerMonitor({ server }: { server: ServerStatus }) {
         <div className="flex items-center gap-2">
           <KindMark kind={server.kind} />
           <h2 className="text-base font-semibold">{server.name}</h2>
+          <InfoTip label={`About ${server.name}'s charts`}>
+            {server.kind === "plex" && !report?.problem && (
+              <p>Plex doesn't report GPU use or disk space through its API, so Stark can't chart them for Plex.</p>
+            )}
+            <p>
+              {isLive
+                ? `While this page is open, Stark reads ${server.name} every ${report?.refreshSeconds ?? 5} seconds. Otherwise it reads it once a minute and keeps 7 days of history.`
+                : `From Stark's own history: one reading a minute${past.data && past.data.bucketSeconds > 60 ? `, averaged over ${past.data.bucketSeconds / 60} minutes per point` : ""}. Viewing it doesn't ask ${server.name} for anything.`}
+            </p>
+          </InfoTip>
         </div>
         <div className="flex items-center gap-2">
         {isLive && <div className="inline-flex rounded-lg border border-slate-300 p-0.5 text-sm dark:border-slate-700" role="group" aria-label="Minutes shown">
@@ -314,14 +325,6 @@ export function ServerMonitor({ server }: { server: ServerStatus }) {
           </div>
         </Card>
       )}
-      {server.kind === "plex" && !report?.problem && (
-        <p className="text-xs text-slate-500">Plex doesn't report GPU use or disk space through its API, so Stark can't chart them for Plex.</p>
-      )}
-      <p className="text-xs text-slate-500">
-        {isLive
-          ? `While this page is open, Stark reads ${server.name} every ${report?.refreshSeconds ?? 5} seconds. Otherwise it reads it once a minute and keeps 7 days of history.`
-          : `From Stark's own history: one reading a minute${past.data && past.data.bucketSeconds > 60 ? `, averaged over ${past.data.bucketSeconds / 60} minutes per point` : ""}. Viewing it doesn't ask ${server.name} for anything.`}
-      </p>
     </div>
   );
 }

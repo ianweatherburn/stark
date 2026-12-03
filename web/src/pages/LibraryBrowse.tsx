@@ -435,7 +435,11 @@ export function LibraryChildrenPage() {
   const what = of === "show" ? ["season", "seasons"] : of === "season" ? ["episode", "episodes"] : kind === "show" ? ["show", "shows"] : kind === "movie" ? ["movie", "movies"] : ["title", "titles"];
   return (
     <div className="space-y-3">
-      <Header title={title || "Library"} subtitle={[of === "season" ? show : undefined, serverName, query.hasNextPage ? undefined : query.data ? plural(items.length, what[0], what[1]) : undefined].filter(Boolean).join(" · ")} />
+      <Header
+        title={title || "Library"}
+        subtitle={[of === "season" ? show : undefined, serverName, query.hasNextPage ? undefined : query.data ? plural(items.length, what[0], what[1]) : undefined].filter(Boolean).join(" · ")}
+        action={(of === "show" || of === "season") && <TitleListActions serverId={server} itemId={id} heart={of === "show"} className="-mr-2" />}
+      />
       {(of === "show" || of === "season") && canRate(serverKind, of) && (
         <div className="flex flex-wrap items-center gap-x-3">
           <span className="text-sm font-medium text-slate-600 dark:text-slate-400">{of === "show" ? "Your rating of the show" : "Your rating of this season"}</span>
@@ -445,11 +449,6 @@ export function LibraryChildrenPage() {
             context={of === "show" ? { kind: "show", title } : { kind: "season", title, showTitle: show, season: Number.isFinite(seasonNumber) ? seasonNumber : undefined }}
             label={of === "show" ? `Your rating of ${title}` : `Your rating of ${[show, title].filter(Boolean).join(", ")}`}
           />
-        </div>
-      )}
-      {(of === "show" || of === "season") && (
-        <div className="flex items-center gap-2">
-          <TitleListActions serverId={server} itemId={id} heart={of === "show"} className="-ml-2" />
         </div>
       )}
       <ErrorText error={query.error} />

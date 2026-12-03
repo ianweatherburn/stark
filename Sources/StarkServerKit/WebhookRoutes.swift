@@ -9,6 +9,23 @@ import StarkCore
 
 struct EventsResponse: ResponseCodable {
     var events: [EventRecord]
+    /// The `before` value for the next, older page; absent on the last page.
+    var next: Int?
+}
+
+extension EventsResponse {
+    /// The start of a period, as History and Insights count them; nil for all time.
+    static func since(period: String?, now: Date = Date()) -> Date? {
+        let days: Double? = switch period {
+        case "day": 1
+        case "week": 7
+        case "month": 30
+        case "quarter": 90
+        case "year": 365
+        default: nil
+        }
+        return days.map { now.addingTimeInterval(-$0 * 86400) }
+    }
 }
 
 struct ActivityResponse: ResponseCodable {
@@ -176,19 +193,30 @@ func addWebhookSettingsRoutes(_ group: RouterGroup<StarkRequestContext>, _ servi
         return await alertSettings()
     }
 
-    /// Events, newest first. `?server=` keeps one server's and Stark's own.
+    /// Events, newest first, a page at a time. `?server=` keeps one server's and Stark's own,
+    /// `?period=` (day, week, month, quarter, year or all) keeps recent ones, and `?before=` is the
+    /// previous page's `next`.
     group.get("events/alerts") { request, context in
-        let server = request.uri.queryParameters.get("server").map { String($0.prefix(100)) }
+        let query = request.uri.queryParameters
+        let server = query.get("server").map { String($0.prefix(100)) }
+        let since = EventsResponse.since(period: query.get("period"))
+        let before = query.get("before").flatMap { Int($0) }
+        let limit = EventFeed.limit
+        // The page is cut before filtering by reach, so `next` follows the stored events.
+        func page(_ events: [EventRecord], keep: (EventRecord) -> Bool = { _ in true }) -> EventsResponse {
+            EventsResponse(events: events.filter(keep), next: events.count == limit ? events.last?.id : nil)
+        }
         guard let principal = context.principal, let person = services.ownPerson(context) else {
-            return EventsResponse(events: try await services.alerts.recentEvents(serverID: server))
+            return page(try await services.alerts.recentEvents(limit: limit, serverID: server, since: since, before: before))
         }
         if await services.users.allows(principal, .permission(.everyoneEvents)) {
             // Every event about their servers, and Stark's own.
             let reach = await services.users.servers(personID: person)
-            let events = try await services.alerts.recentEvents(serverID: server).filter { $0.serverID.map(reach.contains) ?? true }
-            return EventsResponse(events: events)
+            return page(try await services.alerts.recentEvents(limit: limit, serverID: server, since: since, before: before)) {
+                $0.serverID.map(reach.contains) ?? true
+            }
         }
-        return EventsResponse(events: try await services.alerts.recentEvents(serverID: server, personID: person))
+        return page(try await services.alerts.recentEvents(limit: limit, serverID: server, personID: person, since: since, before: before))
     }
 
     group.delete("events/alerts") { request, context -> Response in

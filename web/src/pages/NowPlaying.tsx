@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { Link, useNavigate } from "react-router";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { ArrowLeft, ChevronDown, Crosshair, CircleStop, Cpu, EllipsisVertical, Film, Gauge, Globe, History, ImagePlus, Info, Lock, LockOpen, MessageSquare, MonitorPlay, Music, Pause, Play, RefreshCw, ScanSearch, Star, Tv, UserRound, Wifi, X } from "lucide-react";
+import { ArrowLeft, ChevronDown, ChevronsDownUp, ChevronsUpDown, Crosshair, CircleStop, Cpu, EllipsisVertical, Film, Gauge, Globe, History, ImagePlus, Info, Lock, LockOpen, MessageSquare, MonitorPlay, Music, Pause, Play, RefreshCw, ScanSearch, Star, Tv, UserRound, Wifi, X } from "lucide-react";
 import { ApiError, api, type NowPlayingSession, type PlaybackDecision, type ServerStatus, type Track } from "../lib/api";
 import { setServerChoice, useActivity, useCan, useServerChoice, useServers } from "../lib/hooks";
 import { ServerPicker } from "../components/ServerPicker";
@@ -24,6 +24,22 @@ import { PersonAvatar } from "../components/PersonAvatar";
 /// Stream details opened or closed by hand, per card, so opening one card leaves the others as
 /// they were. It lasts while Stark is open; new cards start from the Settings default.
 const detailsChoices = new Map<string, boolean>();
+const detailsListeners = new Set<() => void>();
+let detailsVersion = 0;
+function subscribeDetails(listener: () => void) {
+  detailsListeners.add(listener);
+  return () => detailsListeners.delete(listener);
+}
+/// Opens or closes stream details on the given cards, and tells every card and the page.
+function setDetails(ids: string[], open: boolean) {
+  for (const id of ids) detailsChoices.set(id, open);
+  detailsVersion += 1;
+  detailsListeners.forEach((listener) => listener());
+}
+/// Re-renders when any card's stream details open or close.
+function useDetailsVersion() {
+  return useSyncExternalStore(subscribeDetails, () => detailsVersion);
+}
 
 /// The person Stark knows the stream's user as, once it has seen them.
 function usePersonID(session: NowPlayingSession): number | undefined {
@@ -213,12 +229,9 @@ function SessionCard({ session: reportedSession, server, onOpen, onAction }: {
   const decision = decisionStyle[session.decision];
   const [detailsDefault] = useFlag(streamDetailsKey, true);
   const personID = usePersonID(reportedSession);
-  const [choice, setChoice] = useState<boolean | undefined>(() => detailsChoices.get(session.id));
-  const showDetails = choice ?? detailsDefault;
-  const toggleDetails = () => {
-    detailsChoices.set(session.id, !showDetails);
-    setChoice(!showDetails);
-  };
+  useDetailsVersion();
+  const showDetails = detailsChoices.get(session.id) ?? detailsDefault;
+  const toggleDetails = () => setDetails([session.id], !showDetails);
   const location = session.player.local === true ? "On your network" : session.player.local === false ? "Remote" : undefined;
 
   return (
@@ -238,21 +251,12 @@ function SessionCard({ session: reportedSession, server, onOpen, onAction }: {
       >
         <Poster session={session} />
         <div className="min-w-0 flex-1">
-          <div className="flex items-start justify-between gap-2">
-            <div className="min-w-0">
-              <p className="truncate text-base font-semibold" title={session.title}>{session.title}</p>
-              {session.subtitle && <p className="truncate text-sm text-slate-600 dark:text-slate-400">{session.subtitle}</p>}
-              {session.mediaID && (
-                <span className="mt-1 flex flex-wrap items-center gap-x-1" onKeyDown={(event) => event.stopPropagation()}>
-                  {(session.mediaType === "movie" || session.mediaType === "episode") && canRate(server.kind, session.mediaType) && (
-                    <TitleRating serverId={session.serverID} itemId={session.mediaID} size="size-5" compact />
-                  )}
-                  <TitleListActions serverId={session.serverID} itemId={session.mediaID} online={server.health !== "offline"} className="-my-1.5" />
-                </span>
-              )}
-            </div>
+          {/* Title, subtitle and stars on the left; the ⋮ menu, heart and collection button stacked
+              on the right, each on the line of the text beside it. */}
+          <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-2">
+            <p className="col-start-1 row-start-1 truncate text-base font-semibold" title={session.title}>{session.title}</p>
             <span
-              className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium ${
+              className={`col-start-2 row-start-1 inline-flex items-center gap-1 justify-self-end rounded-full px-2 py-0.5 text-xs font-medium ${
                 session.state === "paused"
                   ? "bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300"
                   : "bg-emerald-100 text-emerald-900 dark:bg-emerald-500/15 dark:text-emerald-200"
@@ -261,9 +265,21 @@ function SessionCard({ session: reportedSession, server, onOpen, onAction }: {
               {session.state === "paused" ? <Pause className="size-3" aria-hidden="true" /> : <Play className="size-3" aria-hidden="true" />}
               {session.state === "paused" ? "Paused" : session.state === "buffering" ? "Buffering" : "Playing"}
             </span>
-            <span className="-my-1.5 -mr-2 shrink-0" onClick={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()}>
+            <span className="col-start-3 row-start-1 -my-1.5 -mr-2 justify-self-center" onClick={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()}>
               <CardMenu session={session} server={server} onAction={onAction} />
             </span>
+            {session.subtitle && <p className="col-span-2 col-start-1 row-start-2 truncate text-sm text-slate-600 dark:text-slate-400">{session.subtitle}</p>}
+            {session.mediaID && (
+              <>
+                <TitleListActions serverId={session.serverID} itemId={session.mediaID} online={server.health !== "offline"} collect={false} className="col-start-3 row-start-2 -my-2 -mr-2 justify-self-center" />
+                {(session.mediaType === "movie" || session.mediaType === "episode") && canRate(server.kind, session.mediaType) && (
+                  <span className="col-span-2 col-start-1 row-start-3 mt-1 flex items-center" onKeyDown={(event) => event.stopPropagation()}>
+                    <TitleRating serverId={session.serverID} itemId={session.mediaID} size="size-5" compact />
+                  </span>
+                )}
+                <TitleListActions serverId={session.serverID} itemId={session.mediaID} online={server.health !== "offline"} heart={false} className="col-start-3 row-start-3 -my-1.5 -mr-2 justify-self-center" />
+              </>
+            )}
           </div>
           <p className="mt-1 flex items-center gap-1.5 text-sm font-medium">
             <PersonAvatar personId={personID} name={session.user} size="size-5" text="text-[10px]" hasAvatar={personID !== undefined} />
@@ -813,6 +829,8 @@ export function NowPlayingPage() {
   const byServer = new Map((activity.data?.servers ?? []).map((entry) => [entry.serverID, entry]));
   const list = servers.data?.servers ?? [];
   const [showSuggestions] = useFlag(suggestionsKey, true);
+  const [detailsDefault] = useFlag(streamDetailsKey, true);
+  useDetailsVersion();
 
   if (servers.isSuccess && list.length === 0) {
     return (
@@ -832,10 +850,29 @@ export function NowPlayingPage() {
     : undefined;
   const others = list.filter((server) => server.id !== choice);
   const otherStreams = others.reduce((sum, server) => sum + (byServer.get(server.id)?.sessions.length ?? 0), 0);
+  // Expand all / Collapse all for the stream details on every card shown.
+  const shownIDs = shown.flatMap((server) => byServer.get(server.id)?.sessions ?? []).map((session) => session.id);
+  const anyOpen = shownIDs.some((id) => detailsChoices.get(id) ?? detailsDefault);
 
   return (
     <div className="space-y-6">
-      <PageTitle action={<ServerPicker allowAll />}>
+      <PageTitle
+        action={
+          <div className="flex items-center gap-2">
+            {shownIDs.length > 0 && (
+              <button
+                onClick={() => setDetails(shownIDs, !anyOpen)}
+                aria-label={anyOpen ? "Collapse all stream details" : "Expand all stream details"}
+                title={anyOpen ? "Collapse all" : "Expand all"}
+                className="inline-flex size-10 shrink-0 items-center justify-center rounded-full border border-slate-300 text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+              >
+                {anyOpen ? <ChevronsDownUp className="size-5" aria-hidden="true" /> : <ChevronsUpDown className="size-5" aria-hidden="true" />}
+              </button>
+            )}
+            <ServerPicker allowAll />
+          </div>
+        }
+      >
         Now Playing
       </PageTitle>
       {shown.map((server) => {
@@ -847,7 +884,6 @@ export function NowPlayingPage() {
           {otherStreams} more {otherStreams === 1 ? "stream" : "streams"} on your other servers
         </button>
       )}
-      <p className="text-xs text-slate-500">Updates as streams start, pause, resume and stop. Tap a stream for its details.</p>
       {showSuggestions && <RecentShelf servers={shown} />}
       {openSession && (opened?.action === undefined || opened.action === "media" || opened.action === "stop") && (
         <SessionDetails session={openSession} server={list.find((server) => server.id === openSession.serverID)} start={opened?.action as "media" | "stop" | undefined} onClose={closeDetails} />

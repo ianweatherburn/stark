@@ -9,6 +9,75 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-03
+
+### Changed
+
+- A Servers button at the top right of every page replaces the row of servers in the header. Its
+  dot shows the worst server health (green, amber or red). Tap it for every server grouped by kind
+  (Plex, then Silo, with Jellyfin later), each with its health, Local or Remote and ping time; tap
+  a server to open its card on the Servers page.
+- The header's right side is now Search, Servers and your profile. The light/dark button is gone
+  from the header; choose the appearance in Settings (the sign-in page keeps its button).
+- Search opens as a field in the title bar instead of a separate sheet, with results in a panel
+  underneath (full screen below the bar on a phone). On larger screens the field sits at the right,
+  next to the Servers and profile icons. Escape, the ✕ or a tap outside closes it.
+- The All servers choice in every page's Server control uses the same server-rack icon as the header
+  and the Servers tab, in place of the stacked layers.
+- The same title kept in two Plex libraries (say Movies and Movies 4K) shows once: in Ratings (one
+  row per title per person on each server; servers stay separate), in Just added and Insights >
+  Library > Recently added (naming both libraries), and in search results (one result per server
+  listing both libraries). History details already counted plays of every copy together.
+- Insights > Stats has a Collapse all / Expand all button at the end of the section chips (it stays
+  in place while the chips scroll on a phone). Tapping a chip for a folded section opens it. The
+  note about how Stark records plays at the bottom of Stats is gone.
+- Each Insights > Stats section has its own icon, on its chip and its heading: Overview (dashboard),
+  Activity (calendar clock), Titles (clapperboard), People (people), Playback (screen) and Ratings
+  (star).
+- History has the same filters as Insights > Stats: time period (24h, 7d, 30d, 90d, Year, All;
+  History starts at All), Movies & TV / Movies / TV, and Everyone / Others / Me for people who can
+  see everyone's plays. They replace the filter menu next to the Server control. On a phone, Movies
+  or TV and whose plays fold behind one button, as on Stats.
+- Logs > Events has the same time periods (24h, 7d, 30d, 90d, Year, All; starts at All) and now
+  pages back through every stored event (Stark keeps the last 2,000) instead of stopping at the
+  newest 100. Server logs stay a live tail, since a date range would mean reading whole log files
+  from Plex or Silo.
+- Insights > Server health and Insights > Library move their notes from the bottom of the page to an
+  ⓘ next to the server's name: how often Stark reads the server (and, for Plex, why there's no GPU
+  or disk chart), and when libraries were last counted and how many are hidden.
+- Add to collection has a search field that filters the list as you type (ignoring case and
+  accents). When nothing matches, it offers to make a collection with that name.
+- A collection whose poster is missing or doesn't load shows a grey card with the collection icon
+  instead of a broken image.
+- Now Playing has the same Collapse all / Expand all button, next to the Server control, which opens
+  or closes the stream details on every card shown. Each card's own chevron still works on its own.
+- Stark reads the ratings of everyone else on a Plex server once a day, as it does yours, when it
+  holds their Plex sign-in or can get it without a PIN through your Plex Home. A rating whose
+  webhook never arrived, or was lost, still shows.
+- Search history: a clock in the search field lists your recent searches; tap one to search for it
+  again. A search is remembered when you press Enter or open a result. Settings > Search sets how
+  many are kept (Off, 5, 10, 20 or 50; 10 by default) and clears them. Kept in this browser,
+  separately for each person using Stark on it.
+- The phone tab bar gains Servers: Now Playing, History, Insights, Users, Servers, More. Servers
+  moves above Logs in the sidebar to match.
+- README, roadmap, deploy guide and access decision record brought up to date, with new and
+  refreshed screenshots (Servers menu, Events, Add to collection).
+
+### Fixed
+
+- A rating someone else made in Plex (a Plex Home user or a friend) was kept as the owner's own
+  rating, because Stark read Plex's "owner" flag, which is set on every event the owner's webhook
+  sends. Stark now uses the account that rated. The wrongly kept rating then vanished at the next
+  daily read of the owner's ratings, or when the owner opened the title.
+
+- The heart and Add to Collection buttons are stacked, heart on top, on every page and screen
+  size: Now Playing, History, History details and Insights > Library. On a Now Playing card they
+  sit under the ⋮ menu, the heart beside the subtitle and the collection button beside the stars.
+- The Plex "Rated" alert (from Plex's webhook, for ratings made in Plex) shows stars like Stark's
+  own rating alert: "Rated ★★★½ on RIVENDELL." Both rating alerts show only the stars, without
+  "(3.5 of 5 stars)" after them.
+- Now Playing no longer shows the "Updates as streams start…" note under the streams.
+
 ## [0.10.0] - 2026-12-02
 
 ### Added

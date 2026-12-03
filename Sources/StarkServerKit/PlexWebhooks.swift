@@ -170,7 +170,9 @@ actor PlexWebhookService {
             alert.kind = .plexRate
             let rating = payload.rating ?? payload.metadata?.userRating
             alert.title = "\(who) rated \(what)"
-            alert.body = "Rated" + (rating.map { " \(String(format: "%g", $0 / 2)) of 5 stars" } ?? "") + " on \(serverName)."
+            // Stars like Stark's own rating alert: "Rated ★★★½ on RIVENDELL."
+            let stars = rating.map { " \(RatingsCenter.starsText(Int($0.rounded())))" }
+            alert.body = "Rated" + (stars ?? "") + " on \(serverName)."
         case .mediaPlay, .mediaPause, .mediaResume, .mediaStop, .playbackStarted:
             return nil
         }

@@ -35,8 +35,10 @@ import StarkCore
     @Test func episodeFactsFromMediaDetails() {
         let parsed = RatingsCenter.Facts.episode("S2 · E6 – Barricades")
         #expect(parsed.season == 2 && parsed.episode == 6 && parsed.name == "Barricades")
-        #expect(RatingsCenter.starsText(7) == "★★★½ (3.5 of 5 stars)")
-        #expect(RatingsCenter.starsText(10) == "★★★★★ (5 of 5 stars)")
+        #expect(RatingsCenter.starsText(7) == "★★★½")
+        #expect(RatingsCenter.starsText(10) == "★★★★★")
+        #expect(RatingsCenter.starsText(1) == "½")
+        #expect(RatingsCenter.starsText(0) == "0 stars")
         #expect(RatingsCenter.plexImage("/api/servers/p/poster?p=/library/metadata/1/thumb/2") == "/library/metadata/1/thumb/2")
     }
 
@@ -69,6 +71,26 @@ import StarkCore
         try await s.database.close()
     }
 
+    @Test func copiesInTwoLibrariesCountOnceButServersStayApart() async throws {
+        let s = try await setup()
+        let me = try await s.history.accountID(serverID: "p", externalID: "1", name: "Ian")
+        let now = Date()
+        // The same film in Movies and Movies 4K: two items, one rating.
+        for item in ["50", "51"] {
+            try await s.ratings.store(serverID: "p", kind: .plex, itemID: item, account: me, rating: 8, ratedAt: now, origin: "server",
+                                      facts: .init(mediaType: "movie", title: "Dune", year: 2021))
+        }
+        let all = StatsFilter(period: "all", server: nil, offsetMinutes: 0)
+        #expect(try await s.ratings.summary(all).total == 1)
+        #expect(try await s.ratings.titles(all, rating: 8).titles.map(\.title) == ["Dune"])
+        // Another server's rating of the same film is its own.
+        let silo = try await s.history.accountID(serverID: "s", externalID: "owner", name: "Ian")
+        try await s.ratings.store(serverID: "s", kind: .silo, itemID: "x", account: silo, rating: 8, ratedAt: now, origin: "server",
+                                  facts: .init(mediaType: "movie", title: "Dune", year: 2021))
+        #expect(try await s.ratings.summary(all).total == 2)
+        try await s.database.close()
+    }
+
     @Test func seasonsAndShowsCountAsTVAndReadClearly() async throws {
         let s = try await setup()
         let me = try await s.history.accountID(serverID: "p", externalID: "1", name: "Ian")
@@ -98,6 +120,18 @@ import StarkCore
         let bare = try JSONDecoder().decode(PlexWebhookPayload.self, from: Data(#"{"event":"media.rate","owner":false,"Account":{"id":55,"title":"Gavin"},"Metadata":{"ratingKey":"10","type":"movie","title":"Heat"}}"#.utf8))
         _ = await s.ratings.plexWebhook(serverID: "p", payload: bare)
         #expect(try await s.database.query("SELECT rating FROM ratings").first?.column("rating")?.integer == 6)
+        try await s.database.close()
+    }
+
+    @Test func plexWebhookRatingBelongsToWhoeverRatedEvenOnTheOwnersWebhook() async throws {
+        let s = try await setup()
+        // The owner's webhook carries everyone's events with "owner": true; Account says who rated.
+        let michelle = try JSONDecoder().decode(PlexWebhookPayload.self, from: Data(#"{"event":"media.rate","rating":8,"user":false,"owner":true,"Account":{"id":7,"title":"Michelle"},"Metadata":{"ratingKey":"20","type":"movie","title":"All for Christmas","year":2026}}"#.utf8))
+        _ = await s.ratings.plexWebhook(serverID: "p", payload: michelle)
+        let owner = try JSONDecoder().decode(PlexWebhookPayload.self, from: Data(#"{"event":"media.rate","rating":6,"user":true,"owner":true,"Account":{"id":1,"title":"Ian"},"Metadata":{"ratingKey":"21","type":"movie","title":"Heat"}}"#.utf8))
+        _ = await s.ratings.plexWebhook(serverID: "p", payload: owner)
+        let rows = try await s.database.query("SELECT r.item_id, a.external_id FROM ratings r JOIN watch_accounts a ON a.id = r.account_id ORDER BY r.item_id")
+        #expect(rows.map { $0.column("external_id")?.string } == ["7", "1"])
         try await s.database.close()
     }
 }

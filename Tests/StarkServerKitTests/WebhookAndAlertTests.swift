@@ -238,6 +238,25 @@ final class RecordingTransport: HTTPTransport, @unchecked Sendable {
         }
     }
 
+    @Test func eventsPageBackAndKeepAPeriod() async throws {
+        try await withHarness { harness in
+            let alerts = harness.services.alerts
+            _ = try await alerts.update(["plex.library.new": AlertRoute(apprise: false, events: true)])
+            for title in ["One", "Two", "Three"] {
+                await alerts.raise(StarkAlert(kind: .plexLibraryNew, serverID: "p", title: title, body: "b"))
+            }
+            let first = try await alerts.recentEvents(limit: 2)
+            #expect(first.map(\.title) == ["Three", "Two"])
+            #expect(try await alerts.recentEvents(limit: 2, before: first.last?.id).map(\.title) == ["One"])
+            #expect(try await alerts.recentEvents(since: Date().addingTimeInterval(-60)).count == 3)
+            #expect(try await alerts.recentEvents(since: Date().addingTimeInterval(60)).isEmpty)
+            let now = Date()
+            #expect(EventsResponse.since(period: "week", now: now) == now.addingTimeInterval(-7 * 86400))
+            #expect(EventsResponse.since(period: "all", now: now) == nil)
+            #expect(EventsResponse.since(period: nil, now: now) == nil)
+        }
+    }
+
     @Test func eventsFilterAndClearByServer() async throws {
         try await withHarness { harness in
             let alerts = harness.services.alerts
@@ -259,6 +278,15 @@ final class RecordingTransport: HTTPTransport, @unchecked Sendable {
         let payload = try JSONDecoder().decode(PlexWebhookPayload.self, from: Data(json.utf8))
         let alert = try #require(PlexWebhookService.alert(for: payload, event: .libraryNew, serverID: "p", serverName: "W"))
         #expect(alert.posterImage == "/show")
+    }
+
+    @Test func plexRatingAlertShowsStars() throws {
+        let json = """
+        {"event":"media.rate","rating":7,"Account":{"title":"Ian"},"Metadata":{"type":"movie","title":"Heat","year":1995}}
+        """
+        let payload = try JSONDecoder().decode(PlexWebhookPayload.self, from: Data(json.utf8))
+        let alert = try #require(PlexWebhookService.alert(for: payload, event: .mediaRate, serverID: "p", serverName: "RIVENDELL"))
+        #expect(alert.body == "Rated ★★★½ on RIVENDELL.")
     }
 
     @Test func appriseThrottlesBursts() async throws {

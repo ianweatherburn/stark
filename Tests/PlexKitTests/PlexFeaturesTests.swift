@@ -38,4 +38,17 @@ import StarkCore
         #expect(items[0].show == "Severance" && items[0].season == 1 && items[0].posterPath == "p:/show" && items[0].backdropPath == "p:/showart")
         #expect(items[1].kind == "movie" && items[1].year == 2021 && items[1].backdropPath == "p:/mart")
     }
+
+    @Test func recentlyAddedListsACopyInTwoLibrariesOnce() throws {
+        let page = try JSONDecoder().decode(PlexPageEnvelope.self, from: Data("""
+        {"MediaContainer":{"Metadata":[
+          {"ratingKey":"7","type":"movie","title":"Dune","year":2021,"guid":"plex://movie/abc","addedAt":300},
+          {"ratingKey":"8","type":"movie","title":"Heat","year":1995,"guid":"plex://movie/def","addedAt":200},
+          {"ratingKey":"9","type":"movie","title":"Dune","year":2021,"guid":"plex://movie/abc","addedAt":100}]}}
+        """.utf8))
+        let items = PlexMediaServerClient.added(page.MediaContainer.Metadata ?? [], limit: 10, libraryOf: ["7": "Movies 4K", "8": "Movies", "9": "Movies"]) { "p:\($0)" }
+        #expect(items.map(\.id) == ["7", "8"])
+        #expect(items[0].libraries == ["Movies 4K", "Movies"])
+        #expect(items[1].libraries == nil)
+    }
 }

@@ -18,6 +18,7 @@ import { useActiveServer, useCan, useServers } from "../lib/hooks";
 import { ServerPicker } from "../components/ServerPicker";
 import { ErrorText, PageTitle } from "../components/Form";
 import { MediaDetailsView, PersonView } from "../components/MediaPanels";
+import { InfoTip } from "../components/InfoTip";
 import { KindMark } from "../components/ServerBits";
 import { Poster, Segmented } from "./WatchStats";
 
@@ -82,6 +83,26 @@ function useLibraries(server: ServerStatus) {
   });
 }
 
+/// What the ⓘ next to the server's name says on Insights > Library: when the counts were taken,
+/// and how many libraries are hidden. Shares the libraries query, so it asks the server for nothing more.
+export function LibrariesInfo({ server }: { server: ServerStatus }) {
+  const query = useLibraries(server);
+  if (!query.data) return null;
+  const hiddenCount = query.data.libraries.filter((library) => library.hidden).length;
+  return (
+    <InfoTip label={`About ${server.name}'s libraries`}>
+      <p>
+        {query.data.counting
+          ? `Counting ${server.name}'s libraries. This reads every title once, so it can take a few minutes.`
+          : query.data.countedAt
+            ? `Counts and sizes from ${new Date(query.data.countedAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}. Stark counts again each day from 4 AM, or now with the refresh button at the top.`
+            : "Not counted yet."}
+        {hiddenCount > 0 && ` ${plural(hiddenCount, "library", "libraries")} hidden.`}
+      </p>
+    </InfoTip>
+  );
+}
+
 export function LibrariesView({ server }: { server: ServerStatus }) {
   const query = useLibraries(server);
   const isAdmin = useCan("admin");
@@ -92,7 +113,6 @@ export function LibrariesView({ server }: { server: ServerStatus }) {
     onSuccess: () => setTimeout(() => queryClient.invalidateQueries({ queryKey: ["features", "libraries", server.id] }), 500),
   });
   const shown = (query.data?.libraries ?? []).filter((library) => !library.hidden && library.name.toLowerCase().includes(search.trim().toLowerCase()));
-  const hiddenCount = (query.data?.libraries ?? []).filter((library) => library.hidden).length;
   const sized = shown.filter((library) => library.sizeBytes !== undefined);
   const totalBytes = sized.reduce((sum, library) => sum + (library.sizeBytes ?? 0), 0);
   return (
@@ -145,18 +165,6 @@ export function LibrariesView({ server }: { server: ServerStatus }) {
           </span>
           <span className="text-xl font-semibold tabular-nums">{sized.length > 0 ? formatBytes(totalBytes) : "Not counted yet"}</span>
         </section>
-      )}
-      {query.data && (
-        <div className="space-y-2">
-          <ServerNote server={server}>
-            {query.data.counting
-              ? `Counting ${server.name}'s libraries. This reads every title once, so it can take a few minutes.`
-              : query.data.countedAt
-                ? `Counts and sizes from ${new Date(query.data.countedAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}. Stark counts again each day from 4 AM, or now with the refresh button at the top.`
-                : "Not counted yet."}
-            {hiddenCount > 0 && ` ${plural(hiddenCount, "library", "libraries")} hidden.`}
-          </ServerNote>
-        </div>
       )}
     </div>
   );
@@ -415,7 +423,10 @@ function AddedRow({ item, onOpen }: { item: AddedItem; onOpen: () => void }) {
       <span className="min-w-0 flex-1">
         <span className="block truncate font-medium">{heading}</span>
         {detail && <span className="block truncate text-sm text-slate-600 dark:text-slate-400">{detail}</span>}
-        <span className="mt-0.5 block text-xs text-slate-500">Added {ago(item.addedAt)}</span>
+        <span className="mt-0.5 block text-xs text-slate-500">
+          Added {ago(item.addedAt)}
+          {item.libraries && ` · In ${item.libraries.join(", ")}`}
+        </span>
       </span>
     </button>
   );

@@ -772,6 +772,8 @@ export interface AddedItem {
   posterPath?: string;
   backdropPath?: string;
   addedAt?: string;
+  /** Every library holding a copy, when the server has it in more than one (Plex 1080p and 4K). */
+  libraries?: string[];
 }
 
 // History, Users and Manage Users.
@@ -1213,10 +1215,10 @@ export const api = {
       "DELETE",
       `/api/servers/${encodeURIComponent(serverId)}/devices/${encodeURIComponent(deviceId)}${userId ? `?user=${encodeURIComponent(userId)}` : ""}`,
     ),
-  history: (who: HistoryWho, server: string, before?: string, q?: string, person?: number) =>
+  history: (who: HistoryWho, server: string, before?: string, q?: string, person?: number, period: StatsPeriod = "all", media: StatsMedia = "all") =>
     request<{ plays: StatsPlay[]; next?: string }>(
       "GET",
-      `/api/history?who=${who}&server=${encodeURIComponent(server)}${before ? `&before=${encodeURIComponent(before)}` : ""}${q ? `&q=${encodeURIComponent(q)}` : ""}${person !== undefined ? `&person=${person}` : ""}`,
+      `/api/history?who=${who}&server=${encodeURIComponent(server)}&period=${period}&media=${media}${before ? `&before=${encodeURIComponent(before)}` : ""}${q ? `&q=${encodeURIComponent(q)}` : ""}${person !== undefined ? `&person=${person}` : ""}`,
     ),
   historyDetail: (id: number) => request<HistoryDetail>("GET", `/api/history/${id}`),
   users: (period: UsersPeriod, server: string) => request<UsersSummary>("GET", `/api/users?period=${period}&server=${encodeURIComponent(server)}`),
@@ -1234,8 +1236,11 @@ export const api = {
     request<{ message: string; code?: string; signupURL?: string }>("POST", `/api/manage/${encodeURIComponent(serverId)}/invites`, body),
   cancelInvite: (serverId: string, inviteId: string) =>
     request<void>("DELETE", `/api/manage/${encodeURIComponent(serverId)}/invites/${encodeURIComponent(inviteId)}`),
-  events: (serverId?: string) =>
-    request<{ events: EventRecord[] }>("GET", `/api/events/alerts${serverId ? `?server=${encodeURIComponent(serverId)}` : ""}`),
+  events: (serverId?: string, period: StatsPeriod = "all", before?: number) =>
+    request<{ events: EventRecord[]; next?: number }>(
+      "GET",
+      `/api/events/alerts?period=${period}${serverId ? `&server=${encodeURIComponent(serverId)}` : ""}${before !== undefined ? `&before=${before}` : ""}`,
+    ),
   clearEvents: (serverId?: string) =>
     request<void>("DELETE", `/api/events/alerts${serverId ? `?server=${encodeURIComponent(serverId)}` : ""}`),
 

@@ -87,6 +87,8 @@ actor RatingsCenter {
     /// How long a rating set in Stark on Plex silences Plex's own rating webhook for that title.
     static let echoWindow: TimeInterval = 120
 
+    /// Acts as other people on Plex, to read their own ratings each day.
+    private var userClients: UserClients?
     private var lastSync: [String: Date] = [:]
     private var syncing: Set<String> = []
     private var setInStark: [String: Date] = [:]
@@ -100,6 +102,10 @@ actor RatingsCenter {
         self.watch = watch
         self.alerts = alerts
         self.logger = logger
+    }
+
+    func attach(_ userClients: UserClients) {
+        self.userClients = userClients
     }
 
     // MARK: Facts kept with a rating
@@ -265,9 +271,10 @@ actor RatingsCenter {
         // A webhook without a rating says nothing about it; 0 or -1 means it was cleared.
         guard let reported = payload.rating ?? payload.metadata?.userRating else { return false }
         do {
-            let external = payload.owner == true ? "1" : payload.account?.id.map(String.init)
-            guard let external else { return echo }
-            let account = try await watch.accountID(serverID: serverID, externalID: external, name: payload.owner == true ? nil : payload.account?.title)
+            // Account is whoever rated (the owner is 1). Plex's `owner` flag only says the webhook is the
+            // server owner's, which it is for everyone's events, so it says nothing about who rated.
+            guard let external = payload.account?.id.map(String.init) else { return echo }
+            let account = try await watch.accountID(serverID: serverID, externalID: external, name: external == "1" ? nil : payload.account?.title)
             let meta = payload.metadata
             let isEpisode = meta?.type == "episode", isSeason = meta?.type == "season"
             let facts = Facts(
@@ -321,6 +328,37 @@ actor RatingsCenter {
                             ratedAt: item.ratedAt ?? now, origin: "server", facts: facts)
         }
         try await forgetUnrated(serverID: status.id, account: account, keep: Set(rated.map(\.ratingKey)))
+        await syncPlexPeople(status)
+    }
+
+    /// Everyone else on a Plex server whose Plex sign-in Stark holds, or can get without a PIN
+    /// through the owner's Plex Home: their own ratings, read once a day like the owner's, so a
+    /// rating whose webhook never arrived still shows. Friends who never signed in to Stark are
+    /// skipped; their ratings arrive only by webhook.
+    func syncPlexPeople(_ status: ServerStatus) async {
+        guard let userClients else { return }
+        let rows = (try? await database.query(
+            "SELECT id, person_id FROM watch_accounts WHERE server_id = ? AND person_id IS NOT NULL AND external_id != '1' ORDER BY id", [.text(status.id)]
+        )) ?? []
+        for row in rows {
+            guard let account = row.column("id")?.integer, let person = row.column("person_id")?.integer else { continue }
+            do {
+                guard case .plex(let plex) = try await userClients.client(personID: person, status: status) else { continue }
+                let rated = try await plex.ratedItems()
+                for item in rated {
+                    let facts = Facts(
+                        mediaType: item.type, title: item.title, seriesTitle: item.showTitle, season: item.season, episode: item.episode, year: item.year,
+                        poster: item.poster.flatMap { ServerManager.posterPath(serverID: status.id, imagePath: $0) }
+                    )
+                    try await store(serverID: status.id, kind: .plex, itemID: item.ratingKey, account: account, rating: item.rating,
+                                    ratedAt: item.ratedAt ?? Date(), origin: "server", facts: facts)
+                }
+                try await forgetUnrated(serverID: status.id, account: account, keep: Set(rated.map(\.ratingKey)))
+            } catch {
+                // No Plex sign-in for this person (a friend, or a Home profile with a PIN): webhooks only.
+                continue
+            }
+        }
     }
 
     func syncSilo(_ status: ServerStatus, _ silo: SiloClient, now: Date) async throws {
@@ -391,7 +429,7 @@ actor RatingsCenter {
     // MARK: Insights
 
     static func clause(_ filter: StatsFilter) -> (sql: String, binds: [SQLiteData]) {
-        var parts: [String] = []
+        var parts: [String] = ["r.copy = 1"]
         var binds: [SQLiteData] = []
         if let since = filter.since {
             parts.append("r.rated_at >= ?")
@@ -421,10 +459,19 @@ actor RatingsCenter {
             parts.append("a.person_id = ?")
             binds.append(.integer(id))
         }
-        return (parts.isEmpty ? "1 = 1" : parts.joined(separator: " AND "), binds)
+        return (parts.joined(separator: " AND "), binds)
     }
 
-    static let from = "FROM ratings r JOIN watch_accounts a ON a.id = r.account_id LEFT JOIN watch_people w ON w.id = a.person_id"
+    /// One row per title per person per server: a Plex title kept in two libraries (1080p and 4K)
+    /// is two items with the same rating, so copies with the same title, year and episode count
+    /// once, at the newest. Ratings on different servers stay apart.
+    static let from = """
+        FROM (SELECT *, ROW_NUMBER() OVER (
+                PARTITION BY server_id, account_id, COALESCE(media_type, ''), LOWER(COALESCE(series_title, '')),
+                    CASE WHEN title IS NULL THEN item_id ELSE LOWER(title) END, COALESCE(season, -1), COALESCE(episode, -1), COALESCE(year, -1)
+                ORDER BY rated_at DESC, id DESC) AS copy FROM ratings) r
+        JOIN watch_accounts a ON a.id = r.account_id LEFT JOIN watch_people w ON w.id = a.person_id
+        """
 
     func summary(_ filter: StatsFilter) async throws -> RatingsSummary {
         let (clause, binds) = Self.clause(filter)
@@ -496,11 +543,11 @@ actor RatingsCenter {
         return facts.year.map { "\(title) (\($0))" } ?? title
     }
 
-    /// "★★★½ (3.5 of 5 stars)"
+    /// "★★★½" for 7 (3.5 stars); "0 stars" for no rating.
     static func starsText(_ rating: Int) -> String {
+        guard rating > 0 else { return "0 stars" }
         let full = rating / 2, half = rating % 2 == 1
-        let stars = String(repeating: "★", count: full) + (half ? "½" : "")
-        return "\(stars) (\(String(format: "%g", Double(rating) / 2)) of 5 stars)"
+        return String(repeating: "★", count: full) + (half ? "½" : "")
     }
 
     /// The Plex image path inside one of Stark's poster links, for an alert attachment.

@@ -1,6 +1,6 @@
 import { useEffect, useSyncExternalStore } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, type Permission, type ServerActivity, type ServerStatus } from "./api";
+import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
+import { api, type Permission, type ServerActivity, type ServerStatus, type StatsPeriod } from "./api";
 
 /// All configured servers, kept live by the server's event stream.
 export function useServers() {
@@ -65,8 +65,15 @@ export function useActivity() {
 }
 
 /// Recent alerts on the Events page. Live through the same event stream.
-export function useEvents(serverId?: string) {
-  return useQuery({ queryKey: ["events", serverId ?? "all"], queryFn: () => api.events(serverId), refetchInterval: 60_000 });
+/// Events a page at a time, newest first; the first page refreshes every minute.
+export function useEvents(serverId?: string, period: StatsPeriod = "all") {
+  return useInfiniteQuery({
+    queryKey: ["events", serverId ?? "all", period],
+    queryFn: ({ pageParam }) => api.events(serverId, period, pageParam),
+    initialPageParam: undefined as number | undefined,
+    getNextPageParam: (last) => last.next,
+    refetchInterval: 60_000,
+  });
 }
 
 // Which server the pages show, remembered per browser and shared by every page. Storage can be

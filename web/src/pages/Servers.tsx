@@ -1,5 +1,5 @@
-import { Link } from "react-router";
-import { useState, type FormEvent } from "react";
+import { Link, useLocation } from "react-router";
+import { useEffect, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, ChevronDown, KeyRound, MapPin, Minus, Pencil, RefreshCw, Trash2 } from "lucide-react";
 import { api, type ServerStatus } from "../lib/api";
@@ -176,6 +176,15 @@ function ServerCard({ server }: { server: ServerStatus }) {
   const [settingKey, setSettingKey] = useState(false);
   // Open or closed per server, remembered in this browser. A closed card stops its tabs asking.
   const [open, setOpen] = useFlag(`stark.servers.open.${server.id}`, true);
+  // Opened from the header's Servers menu: open this card and bring it into view.
+  const { hash } = useLocation();
+  const target = hash === `#server-${encodeURIComponent(server.id)}`;
+  useEffect(() => {
+    if (!target) return;
+    setOpen(true);
+    document.getElementById(`server-${server.id}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [target, hash]);
   const queryClient = useQueryClient();
   const live = useQuery({
     queryKey: ["live", server.id],
@@ -453,7 +462,9 @@ export function ServersPage() {
       {list.length > 0 && <ServersOverview servers={list} />}
       <div className="grid items-start gap-4 xl:grid-cols-2">
         {list.map((server) => (
-          <ServerCard key={server.id} server={server} />
+          <div key={server.id} id={`server-${server.id}`} className="scroll-mt-24">
+            <ServerCard server={server} />
+          </div>
         ))}
       </div>
     </div>

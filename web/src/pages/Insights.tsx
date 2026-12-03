@@ -5,7 +5,7 @@ import { useActiveServer, useCan, useServers } from "../lib/hooks";
 import { ServerPicker } from "../components/ServerPicker";
 import { Card, PageTitle } from "../components/Form";
 import { KindMark } from "../components/ServerBits";
-import { LibrariesView, RecentlyAddedView } from "./Library";
+import { LibrariesInfo, LibrariesView, RecentlyAddedView } from "./Library";
 import { ServerMonitor } from "./ServerHealth";
 import { Segmented, StatsView } from "./WatchStats";
 
@@ -107,6 +107,7 @@ function LibraryTab({ server }: { server: ServerStatus }) {
         />
         <span className="inline-flex items-center gap-1.5 text-sm text-slate-600 dark:text-slate-400">
           <KindMark kind={server.kind} /> {server.name}
+          {view === "libraries" && <LibrariesInfo server={server} />}
         </span>
       </div>
       {view === "libraries" ? <LibrariesView server={server} /> : <RecentlyAddedView server={server} />}

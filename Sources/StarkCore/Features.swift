@@ -47,9 +47,12 @@ public struct AddedItem: Codable, Sendable, Equatable {
     public var posterPath: String?
     public var backdropPath: String?
     public var addedAt: Date?
+    /// The libraries holding a copy (for example "Movies" and "Movies 4K"), where the server has
+    /// the same title in more than one.
+    public var libraries: [String]?
 
     public init(id: String, kind: String, title: String, show: String? = nil, season: Int? = nil, episode: Int? = nil, year: Int? = nil,
-                posterPath: String? = nil, backdropPath: String? = nil, addedAt: Date? = nil) {
+                posterPath: String? = nil, backdropPath: String? = nil, addedAt: Date? = nil, libraries: [String]? = nil) {
         self.id = id
         self.kind = kind
         self.title = title
@@ -60,6 +63,7 @@ public struct AddedItem: Codable, Sendable, Equatable {
         self.posterPath = posterPath
         self.backdropPath = backdropPath
         self.addedAt = addedAt
+        self.libraries = libraries
     }
 }
 

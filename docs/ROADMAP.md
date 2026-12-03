@@ -79,6 +79,37 @@ both Plex and Silo. Jellyfin follows later.
 - Fixes: History plays lost to reused session ids, Plex logs, Silo update check, Now Playing
   details per card; Silo's API request lines hidden in Logs.
 
+## 0.8.0: Hearts, collections and Just added
+
+- A heart on Now Playing, History and Library cards: Plex Watchlist or Silo Favorites.
+- Add to Collection for movies, shows and Plex seasons, with New collection.
+- "Just added" at the end of Now Playing, and Rate season and Rate show on a card's menu.
+
+## 0.9.0: Alerts for ratings, hearts and collections
+
+- Alerts for hearts and collection changes, on by default with "Rated in Stark".
+
+## 0.10.0: People who use Stark
+
+- Other people sign in with their own Plex or Silo account once an admin allows them; several
+  admins; Plex managed users through the owner's Plex Home.
+- Admin-only groups of functions, each of which can be opened to everyone, split into what people
+  can see and what they can do.
+- A profile picker with PINs on home-network devices.
+
+## 0.11.0: Servers menu, filters and fixes
+
+- A Servers menu at the top right with each server's health and connection, and a Servers tab on
+  phones. Search opens in the title bar and remembers recent searches.
+- The same period, Movies or TV and whose-plays filters on History and Events (with paging) as on
+  Insights > Stats.
+- Collapse all and Expand all on Insights > Stats and Now Playing, icons for each Stats section,
+  and server notes in an ⓘ next to the server's name.
+- Search in Add to collection, and a placeholder when a collection has no poster.
+- A title kept in two Plex libraries shows once in Ratings, Just added and search.
+- Fixes: Plex webhook ratings credited to whoever rated (not always the owner), rating alerts
+  show stars only, and other people's Plex ratings are read daily.
+
 ## Next
 
 - Web Push notifications, with the reverse-proxy and HTTPS release: iPhone and iPad allow Web Push
@@ -90,7 +121,7 @@ both Plex and Silo. Jellyfin follows later.
 
 - Total duration of each library.
 - Email users (one address or everyone, by BCC).
-- TOTP and passkeys, more Stark users and roles.
+- TOTP and passkeys.
 - Reverse proxy deployment guide; Tailscale.
 - Jellyfin adapter.
 - Native iOS app on the shared Swift packages.

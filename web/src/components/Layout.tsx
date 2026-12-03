@@ -1,23 +1,24 @@
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router";
+import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChartNoAxesCombined, History, Info, LogOut, Menu, MonitorPlay, ScrollText, Server, Settings, UserRound, Users } from "lucide-react";
-import { api } from "../lib/api";
+import { api, type ServerKind, type ServerStatus } from "../lib/api";
+import { kindLabel } from "../lib/labels";
 import { useActivity, useLiveUpdates, useServers } from "../lib/hooks";
 import { ConnectionBadge, HealthIcon, KindMark } from "./ServerBits";
-import { ThemeCycleButton } from "./ThemePicker";
-import { SearchButton } from "./GlobalSearch";
+import { SearchButton, SearchField, useSearchShortcut } from "./GlobalSearch";
 import { MenuAction, MenuButton } from "./Sheet";
 import { PersonAvatar } from "./PersonAvatar";
 
-// The sidebar lists every page. The phone tab bar has room for five: the pages with `tab`, then
-// More, which lists the rest (`more`).
+// The sidebar lists every page. The phone tab bar has room for six: the pages with `tab`, then
+// More, which lists the rest.
 export const navItems = [
   { to: "/", label: "Now Playing", icon: MonitorPlay, end: true, tab: true },
   { to: "/history", label: "History", icon: History, end: false, tab: true },
   { to: "/insights", label: "Insights", icon: ChartNoAxesCombined, end: false, tab: true },
   { to: "/users", label: "Users", icon: Users, end: false, tab: true },
+  { to: "/servers", label: "Servers", icon: Server, end: false, tab: true },
   { to: "/logs", label: "Logs", icon: ScrollText, end: false, tab: false },
-  { to: "/servers", label: "Servers", icon: Server, end: false, tab: false },
   { to: "/settings", label: "Settings", icon: Settings, end: false, tab: false },
   { to: "/about", label: "About", icon: Info, end: false, tab: false },
 ];
@@ -34,6 +35,8 @@ export function Layout() {
   const navigate = useNavigate();
   const location = useLocation();
   const me = useQuery({ queryKey: ["me"], queryFn: api.me });
+  const [searching, setSearching] = useState(false);
+  useSearchShortcut(() => setSearching(true));
   // Streams on every server. Stark already pushes Now Playing to each open tab, so the badge
   // costs no extra reads of Plex or Silo.
   const activity = useActivity();
@@ -90,37 +93,26 @@ export function Layout() {
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        {/* Header: every server's health and how Stark reaches it, so it's always clear what is
-            connected. Each page chooses its server with its own Server control. */}
+        {/* Header: the Servers menu shows every server's health and how Stark reaches it, so it's
+            always clear what is connected. Each page chooses its server with its own Server control. */}
         <header className="sticky top-0 z-10 border-b border-slate-200 bg-white/90 px-4 pb-2 pt-[max(0.5rem,env(safe-area-inset-top))] backdrop-blur dark:border-slate-800 dark:bg-slate-900/90">
           <div className="flex items-center gap-3">
             <NavLink to="/" className="shrink-0 lg:hidden" aria-label="Go to Now Playing">
               <img src="/icon.svg" alt="" className="size-7" />
             </NavLink>
-            {servers.data && servers.data.servers.length > 0 ? (
-              <NavLink
-                to="/servers"
-                aria-label="Servers"
-                title="Open Servers"
-                className="flex min-h-11 min-w-0 flex-1 items-center gap-x-4 overflow-x-auto [scrollbar-width:none]"
-              >
-                {servers.data.servers.map((server) => (
-                  <span key={server.id} className="flex shrink-0 items-center gap-1.5 text-sm">
-                    <KindMark kind={server.kind} className="size-5!" />
-                    <span className="max-w-32 truncate font-semibold sm:max-w-48">{server.name}</span>
-                    <HealthIcon health={server.health} />
-                    <span className="hidden md:inline">
-                      <ConnectionBadge server={server} />
-                    </span>
-                  </span>
-                ))}
-              </NavLink>
+            {/* On larger screens the field sits at the right, next to the icons. */}
+            {searching && <span className="hidden flex-1 sm:block" />}
+            {searching ? (
+              <SearchField onClose={() => setSearching(false)} />
             ) : (
-              <span className="flex-1 text-base font-semibold">{servers.isPending ? "" : "No server connected"}</span>
+              <span className="flex-1 truncate text-base font-semibold">
+                {servers.data && servers.data.servers.length === 0 ? "No server connected" : ""}
+              </span>
             )}
-            <div className="flex shrink-0 items-center">
-              <SearchButton />
-              <ThemeCycleButton />
+            {/* While searching, a phone gives the whole bar to the field. */}
+            <div className={`shrink-0 items-center ${searching ? "hidden sm:flex" : "flex"}`}>
+              {!searching && <SearchButton onOpen={() => setSearching(true)} />}
+              {servers.data && servers.data.servers.length > 0 && <ServersMenu servers={servers.data.servers} />}
               {me.data?.signedIn && (
                 <ProfileMenu name={me.data.name ?? me.data.username ?? "You"} personId={me.data.avatarPersonId ?? undefined} role={me.data.owner ? "Owner" : me.data.admin ? "Admin" : "User"} automatic={me.data.localNetwork} onSwitch={signOut} />
               )}
@@ -140,7 +132,7 @@ export function Layout() {
               to={to}
               end={end}
               className={({ isActive }) =>
-                `flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 text-[11px] font-medium ${
+                `flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 whitespace-nowrap text-[11px] font-medium tracking-tight ${
                   isActive || (to === "/more" && morePaths.some((path) => location.pathname.startsWith(path))) ? "text-sky-600 dark:text-sky-400" : "text-slate-500"
                 }`
               }
@@ -195,6 +187,61 @@ function ProfileMenu({ name, personId, role, automatic, onSwitch }: {
               <MenuAction icon={<LogOut />} onSelect={() => { close(); onSwitch(); }}>Sign out</MenuAction>
             </div>
           )}
+        </div>
+      )}
+    </MenuButton>
+  );
+}
+
+const kindOrder: ServerKind[] = ["plex", "silo", "jellyfin"];
+const healthRank: Record<ServerStatus["health"], number> = { online: 0, unknown: 1, degraded: 2, unauthorized: 3, offline: 3 };
+
+/// Every server Stark watches, at the top right of every page: the icon's dot shows the worst
+/// health, and the menu lists the servers by kind (Plex, then Silo, then Jellyfin), each with its
+/// health and how Stark reaches it. A server opens its card on the Servers page.
+function ServersMenu({ servers }: { servers: ServerStatus[] }) {
+  const navigate = useNavigate();
+  const worst = Math.max(...servers.map((server) => healthRank[server.health]));
+  const dot = worst === 0 ? "bg-emerald-500" : worst === 1 ? "bg-slate-400" : worst === 2 ? "bg-amber-500" : "bg-rose-500";
+  const problems = servers.filter((server) => healthRank[server.health] >= 2).length;
+  const groups = kindOrder
+    .map((kind) => servers.filter((server) => server.kind === kind))
+    .filter((group) => group.length > 0);
+  return (
+    <MenuButton
+      bare
+      width="max-sm:fixed max-sm:inset-x-4 max-sm:top-[calc(3.75rem+env(safe-area-inset-top))] max-sm:mt-0 max-sm:max-w-none sm:w-80"
+      label={problems > 0 ? `Servers: ${problems} need attention` : "Servers"}
+      icon={
+        <span className="relative">
+          <Server className="size-5" aria-hidden="true" />
+          <span className={`absolute -right-1 -top-1 size-2.5 rounded-full ring-2 ring-white dark:ring-slate-900 ${dot}`} aria-hidden="true" />
+        </span>
+      }
+    >
+      {(close) => (
+        <div role="menu" aria-label="Servers">
+          {groups.map((group, index) => (
+            <div key={group[0].kind} className={index > 0 ? "mt-1 border-t border-slate-200 pt-1 dark:border-slate-700" : ""}>
+              <p className="px-3 pb-1 pt-1.5 text-xs font-semibold text-slate-500">{kindLabel[group[0].kind]}</p>
+              {group.map((server) => (
+                <button
+                  key={server.id}
+                  role="menuitem"
+                  onClick={() => {
+                    close();
+                    navigate(`/servers#server-${encodeURIComponent(server.id)}`);
+                  }}
+                  className="flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-left text-sm hover:bg-slate-100 dark:hover:bg-slate-800"
+                >
+                  <KindMark kind={server.kind} className="size-5!" />
+                  <span className="min-w-0 flex-1 truncate font-semibold">{server.name}</span>
+                  <HealthIcon health={server.health} />
+                  <ConnectionBadge server={server} />
+                </button>
+              ))}
+            </div>
+          ))}
         </div>
       )}
     </MenuButton>

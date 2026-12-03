@@ -19,3 +19,8 @@ secret.key
 stark_secret_key.txt
 docker-compose.yml
 apprise-config/
+
+# Files tsc -b emits next to the sources (use pnpm typecheck instead)
+web/src/**/*.js
+web/vite.config.js
+*.tsbuildinfo

@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Heart, Plus, SquareStack } from "lucide-react";
+import { Check, Heart, Plus, Search, SquareStack, X } from "lucide-react";
 import { api, type CollectionsResponse, type ListLookupItem, type ListLookupResponse, type ListTarget } from "../lib/api";
 import { Button, ErrorText } from "./Form";
 import { Sheet } from "./Sheet";
@@ -69,8 +69,9 @@ export function listName(list: ListKind) {
 
 const stop = (event: { stopPropagation: () => void }) => event.stopPropagation();
 
-/// The heart and the collection button for a title. Nothing shows for a title the server can't
-/// put on the list or in a collection.
+/// The heart and the collection button for a title, stacked with the heart on top, the same on
+/// every page and screen size. Nothing shows for a title the server can't put on the list or in a
+/// collection.
 export function TitleListActions({ serverId, itemId, online = true, heart = true, collect = true, size = "size-5", className = "" }: {
   serverId: string;
   itemId: string;
@@ -90,7 +91,7 @@ export function TitleListActions({ serverId, itemId, online = true, heart = true
   if (!showHeart && !showCollect) return null;
   return (
     // Taps here never reach the row or card behind the buttons.
-    <span className={`inline-flex shrink-0 items-center ${className}`} onClick={stop} onKeyDown={stop}>
+    <span className={`inline-flex shrink-0 flex-col items-center ${className}`} onClick={stop} onKeyDown={stop}>
       {showHeart && <HeartButton serverId={serverId} itemId={itemId} state={data} size={size} />}
       {showCollect && (
         <button
@@ -157,6 +158,20 @@ const kindLabel: Record<ListTarget["kind"], string> = { movie: "Movie", show: "S
 
 /// The regular collections in the title's library: tap one to add the title or take it out, or
 /// make a new one.
+/// A collection's poster, or a grey card with the collection glyph when it has none or it fails to load.
+function CollectionPoster({ src }: { src?: string }) {
+  const [failed, setFailed] = useState(false);
+  return (
+    <span className="flex h-15 w-10 shrink-0 items-center justify-center overflow-hidden rounded-md bg-slate-200 dark:bg-slate-800">
+      {src && !failed ? (
+        <img src={src} alt="" loading="lazy" onError={() => setFailed(true)} className="h-full w-full object-cover" />
+      ) : (
+        <SquareStack className="size-5 text-slate-500 dark:text-slate-400" aria-hidden="true" />
+      )}
+    </span>
+  );
+}
+
 export function CollectionSheet({ serverId, targets, onClose }: { serverId: string; targets: ListTarget[]; onClose: () => void }) {
   const [index, setIndex] = useState(0);
   const target = targets[Math.min(index, targets.length - 1)];
@@ -186,16 +201,37 @@ export function CollectionSheet({ serverId, targets, onClose }: { serverId: stri
   });
   const data: CollectionsResponse | undefined = query.data;
   const inCount = data?.collections.filter((c) => c.member).length ?? 0;
+  // Long collection lists filter as you type; matching ignores case and accents.
+  const [search, setSearch] = useState("");
+  const fold = (text: string) => text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const needle = fold(search.trim());
+  const shown = data?.collections.filter((c) => !needle || fold(c.title).includes(needle)) ?? [];
 
   let body: ReactNode;
   if (query.isPending) body = <p className="p-4 text-sm text-slate-500">Reading collections…</p>;
   else if (query.error) body = <div className="p-4"><ErrorText error={query.error} /></div>;
   else if (data && data.collections.length === 0) {
     body = <p className="p-4 text-sm text-slate-500">This library has no regular collections yet. Make one below.</p>;
+  } else if (data && shown.length === 0) {
+    body = (
+      <div className="space-y-2 p-4">
+        <p className="text-sm text-slate-500">No collection matches "{search.trim()}".</p>
+        <button
+          type="button"
+          onClick={() => {
+            setName(search.trim());
+            setNaming(true);
+          }}
+          className="inline-flex min-h-11 items-center gap-2 font-medium text-sky-700 dark:text-sky-300"
+        >
+          <Plus className="size-5" aria-hidden="true" /> Make a collection called "{search.trim()}"
+        </button>
+      </div>
+    );
   } else if (data) {
     body = (
       <ul className="divide-y divide-slate-100 dark:divide-slate-800" aria-label="Collections">
-        {data.collections.map((collection) => {
+        {shown.map((collection) => {
           const busy = pending === collection.id;
           return (
             <li key={collection.id}>
@@ -206,13 +242,7 @@ export function CollectionSheet({ serverId, targets, onClose }: { serverId: stri
                 aria-pressed={collection.member}
                 className="flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-slate-50 disabled:cursor-wait dark:hover:bg-slate-800/60"
               >
-                <span className="h-15 w-10 shrink-0 overflow-hidden rounded-md bg-slate-100 dark:bg-slate-800">
-                  {collection.poster ? (
-                    <img src={collection.poster} alt="" loading="lazy" className="h-full w-full object-cover" />
-                  ) : (
-                    <SquareStack className="m-auto mt-4 size-5 text-slate-400" aria-hidden="true" />
-                  )}
-                </span>
+                <CollectionPoster src={collection.poster} />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-medium">{collection.title}</span>
                   {collection.count !== undefined && (
@@ -300,6 +330,30 @@ export function CollectionSheet({ serverId, targets, onClose }: { serverId: stri
             {data ? (inCount === 0 ? "Not in any collection" : inCount === 1 ? "In 1 collection" : `In ${inCount} collections`) : kindLabel[target.kind]}
           </p>
         </div>
+        {data && data.collections.length > 0 && (
+          <label className="relative block">
+            <span className="sr-only">Search collections</span>
+            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" aria-hidden="true" />
+            <input
+              type="text"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder={`Search ${data.collections.length} collections`}
+              autoComplete="off"
+              className="block min-h-11 w-full rounded-lg border border-slate-300 bg-white pl-9 pr-10 text-base focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/40 dark:border-slate-700 dark:bg-slate-950"
+            />
+            {search && (
+              <button
+                type="button"
+                onClick={() => setSearch("")}
+                aria-label="Clear search"
+                className="absolute right-1 top-1/2 inline-flex size-9 -translate-y-1/2 items-center justify-center rounded-md text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+              >
+                <X className="size-4" aria-hidden="true" />
+              </button>
+            )}
+          </label>
+        )}
         <ErrorText error={toggle.error ?? create.error} />
       </div>
       <div className="pt-2">{body}</div>
