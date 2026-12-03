@@ -850,7 +850,6 @@ export function NowPlayingPage() {
           {otherStreams} more {otherStreams === 1 ? "stream" : "streams"} on your other servers
         </button>
       )}
-      <p className="text-xs text-slate-500">Updates as streams start, pause, resume and stop. Tap a stream for its details.</p>
       {showSuggestions && <RecentShelf servers={shown} />}
       {openSession && (opened?.action === undefined || opened.action === "media" || opened.action === "stop") && (
         <SessionDetails session={openSession} server={list.find((server) => server.id === openSession.serverID)} start={opened?.action as "media" | "stop" | undefined} onClose={closeDetails} />

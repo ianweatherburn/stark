@@ -19,6 +19,7 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
 - The Plex "Rated" alert (from Plex's webhook, for ratings made in Plex) shows stars like Stark's
   own rating alert: "Rated ★★★½ on RIVENDELL." Both rating alerts show only the stars, without
   "(3.5 of 5 stars)" after them.
+- Now Playing no longer shows the "Updates as streams start…" note under the streams.
 
 ## [0.10.0] - 2026-12-02
 
