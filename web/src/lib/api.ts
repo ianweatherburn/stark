@@ -1236,8 +1236,11 @@ export const api = {
     request<{ message: string; code?: string; signupURL?: string }>("POST", `/api/manage/${encodeURIComponent(serverId)}/invites`, body),
   cancelInvite: (serverId: string, inviteId: string) =>
     request<void>("DELETE", `/api/manage/${encodeURIComponent(serverId)}/invites/${encodeURIComponent(inviteId)}`),
-  events: (serverId?: string) =>
-    request<{ events: EventRecord[] }>("GET", `/api/events/alerts${serverId ? `?server=${encodeURIComponent(serverId)}` : ""}`),
+  events: (serverId?: string, period: StatsPeriod = "all", before?: number) =>
+    request<{ events: EventRecord[]; next?: number }>(
+      "GET",
+      `/api/events/alerts?period=${period}${serverId ? `&server=${encodeURIComponent(serverId)}` : ""}${before !== undefined ? `&before=${before}` : ""}`,
+    ),
   clearEvents: (serverId?: string) =>
     request<void>("DELETE", `/api/events/alerts${serverId ? `?server=${encodeURIComponent(serverId)}` : ""}`),
 

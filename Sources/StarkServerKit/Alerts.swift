@@ -350,10 +350,21 @@ actor AlertCenter {
     // MARK: Reading
 
     /// The newest events; with a server, only that server's and Stark's own (no server); with a
-    /// person, only theirs.
-    func recentEvents(limit: Int = EventFeed.limit, serverID: String? = nil, personID: Int? = nil) async throws -> [EventRecord] {
+    /// person, only theirs. `since` keeps events at or after a time, and `before` (an event id from
+    /// the previous page) pages back through older ones.
+    func recentEvents(
+        limit: Int = EventFeed.limit, serverID: String? = nil, personID: Int? = nil, since: Date? = nil, before: Int? = nil
+    ) async throws -> [EventRecord] {
         var clauses: [String] = []
         var binds: [SQLiteData] = []
+        if let since {
+            clauses.append("at >= ?")
+            binds.append(.float(since.timeIntervalSince1970))
+        }
+        if let before {
+            clauses.append("id < ?")
+            binds.append(.integer(before))
+        }
         if let serverID {
             clauses.append("(server_id = ? OR server_id IS NULL)")
             binds.append(.text(serverID))

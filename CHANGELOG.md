@@ -38,6 +38,10 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
   History starts at All), Movies & TV / Movies / TV, and Everyone / Others / Me for people who can
   see everyone's plays. They replace the filter menu next to the Server control. On a phone, Movies
   or TV and whose plays fold behind one button, as on Stats.
+- Logs > Events has the same time periods (24h, 7d, 30d, 90d, Year, All; starts at All) and now
+  pages back through every stored event (Stark keeps the last 2,000) instead of stopping at the
+  newest 100. Server logs stay a live tail, since a date range would mean reading whole log files
+  from Plex or Silo.
 - Stark reads the ratings of everyone else on a Plex server once a day, as it does yours, when it
   holds their Plex sign-in or can get it without a PIN through your Plex Home. A rating whose
   webhook never arrived, or was lost, still shows.

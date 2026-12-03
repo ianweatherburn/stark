@@ -1,7 +1,9 @@
-import { Link } from "react-router";
+import { useEffect, useRef } from "react";
+import { Link, useSearchParams } from "react-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { AlertOctagon, AlertTriangle, BellOff, CheckCircle2, Info, Send, SlidersHorizontal } from "lucide-react";
-import { api, type EventRecord } from "../lib/api";
+import { api, type EventRecord, type StatsPeriod } from "../lib/api";
+import { Segmented, periods } from "./WatchStats";
 import { useCan, useEvents, useServerChoice, useServers } from "../lib/hooks";
 import { ServerPicker } from "../components/ServerPicker";
 import { Button, Card, ErrorText } from "../components/Form";
@@ -44,14 +46,36 @@ export function EventsPanel() {
   const choice = useServerChoice(list0);
   const scope = choice === "all" || list0.length < 2 ? undefined : choice;
   const active = list0.find((server) => server.id === scope);
-  const events = useEvents(scope);
+  // The same periods as History and Insights, kept in the address; Events start at All.
+  const [params, setParams] = useSearchParams();
+  const period = (periods.some((p) => p.value === params.get("period")) ? params.get("period") : "all") as StatsPeriod;
+  const setPeriod = (value: StatsPeriod) =>
+    setParams((current) => {
+      const next = new URLSearchParams(current);
+      if (value === "all") next.delete("period");
+      else next.set("period", value);
+      return next;
+    }, { replace: true });
+  const events = useEvents(scope, period);
   const admin = useCan("admin");
   const queryClient = useQueryClient();
   const clear = useMutation({
     mutationFn: () => api.clearEvents(scope),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["events"] }),
   });
-  const list = events.data?.events ?? [];
+  const list = events.data?.pages.flatMap((page) => page.events) ?? [];
+
+  // Load the next, older page as the end of the list scrolls into view.
+  const sentinel = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const element = sentinel.current;
+    if (!element || !events.hasNextPage) return;
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting) && !events.isFetchingNextPage) events.fetchNextPage();
+    }, { rootMargin: "400px" });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [events.hasNextPage, events.isFetchingNextPage, events.fetchNextPage, list.length]);
 
   const groups: { day: string; items: EventRecord[] }[] = [];
   for (const event of list) {
@@ -83,13 +107,14 @@ export function EventsPanel() {
           </Button>
         )}
       </div>
+      <Segmented value={period} options={periods} onChange={setPeriod} label="Time period" />
       <ErrorText error={events.error ?? clear.error} />
       {events.isSuccess && list.length === 0 && (
         <Card>
           <div className="flex gap-3">
             <BellOff className="size-5 shrink-0 text-slate-400" aria-hidden="true" />
             <p className="text-sm text-slate-600 dark:text-slate-400">
-              {scope ? `No events from ${active?.name} yet. ` : "No events yet. "}{admin ? (
+              {period !== "all" ? "No events in this period. " : scope ? `No events from ${active?.name} yet. ` : "No events yet. "}{period !== "all" ? null : admin ? (
                 <>Alerts appear here only when you turn on "Events" for them under{" "}
                   <Link to="/alerts" className="font-medium text-sky-600 dark:text-sky-400">Settings, Notifications</Link>.</>
               ) : "Alerts about your own streams, ratings and hearts appear here."}
@@ -128,6 +153,14 @@ export function EventsPanel() {
           </section>
         ))}
       </div>
+      <div ref={sentinel} />
+      {events.hasNextPage && (
+        <div className="flex justify-center">
+          <Button variant="secondary" onClick={() => events.fetchNextPage()} disabled={events.isFetchingNextPage}>
+            {events.isFetchingNextPage ? "Loading…" : "Load more"}
+          </Button>
+        </div>
+      )}
     </div>
   );
 }
