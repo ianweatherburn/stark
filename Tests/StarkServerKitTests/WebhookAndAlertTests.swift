@@ -261,6 +261,15 @@ final class RecordingTransport: HTTPTransport, @unchecked Sendable {
         #expect(alert.posterImage == "/show")
     }
 
+    @Test func plexRatingAlertShowsStars() throws {
+        let json = """
+        {"event":"media.rate","rating":7,"Account":{"title":"Ian"},"Metadata":{"type":"movie","title":"Heat","year":1995}}
+        """
+        let payload = try JSONDecoder().decode(PlexWebhookPayload.self, from: Data(json.utf8))
+        let alert = try #require(PlexWebhookService.alert(for: payload, event: .mediaRate, serverID: "p", serverName: "RIVENDELL"))
+        #expect(alert.body == "Rated ★★★½ (3.5 of 5 stars) on RIVENDELL.")
+    }
+
     @Test func appriseThrottlesBursts() async throws {
         try await withHarness { harness in
             _ = try await harness.services.alerts.update(["plex.library.new": AlertRoute(apprise: true, events: true)])
