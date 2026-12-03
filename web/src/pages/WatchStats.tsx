@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronDown, Film, Link2, SlidersHorizontal, Users as UsersIcon } from "lucide-react";
+import { ChevronDown, ChevronsDownUp, ChevronsUpDown, Film, Link2, SlidersHorizontal, Users as UsersIcon } from "lucide-react";
 import {
   api,
   type ServerStatus,
@@ -355,6 +355,17 @@ const sections = [
 ] as const;
 type SectionID = (typeof sections)[number]["id"];
 
+/// Every section's open state, for Collapse all / Expand all and for opening a section the jump bar points at.
+function useSectionFolds() {
+  // sections is a fixed list, so the hooks run in the same order on every render.
+  const flags = sections.map((section) => useFlag(`stark.insights.${section.id}`, true));
+  return {
+    anyOpen: flags.some(([open]) => open),
+    setAll: (open: boolean) => flags.forEach(([, set]) => set(open)),
+    open: (id: SectionID) => flags[sections.findIndex((section) => section.id === id)][1](true),
+  };
+}
+
 /// One section of the stats: a heading that folds it away, remembered per browser.
 function StatsSection({ id, title, summary, children }: { id: SectionID; title: string; summary?: string; children: ReactNode }) {
   const [open, setOpen] = useFlag(`stark.insights.${id}`, true);
@@ -396,6 +407,7 @@ export function StatsView() {
   });
   const data = query.data;
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const folds = useSectionFolds();
   const filterSummary = [
     server === "all" ? "All servers" : (byID.get(server)?.name ?? server),
     mediaOptions.find((o) => o.value === media)!.label,
@@ -424,21 +436,34 @@ export function StatsView() {
           <Segmented value={measure} options={measureOptions} onChange={(value) => set("measure", value, "plays")} label="Measure charts by" />
         </div>
       </div>
-      <nav aria-label="Stats sections" className="-mx-4 flex gap-2 overflow-x-auto px-4 lg:mx-0 lg:px-0">
-        {sections.map((section) => (
-          <a
-            key={section.id}
-            href={`#stats-${section.id}`}
-            onClick={(event) => {
-              event.preventDefault();
-              document.getElementById(`stats-${section.id}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
-            }}
-            className="inline-flex min-h-10 shrink-0 items-center rounded-full border border-slate-300 px-3 text-sm font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
-          >
-            {section.label}
-          </a>
-        ))}
-      </nav>
+      <div className="flex items-center gap-2">
+        {/* The chips scroll on a phone; the fold button stays put at the end of the row. */}
+        <nav aria-label="Stats sections" className="-ml-4 flex min-w-0 flex-1 gap-2 overflow-x-auto pl-4 lg:ml-0 lg:pl-0">
+          {sections.map((section) => (
+            <a
+              key={section.id}
+              href={`#stats-${section.id}`}
+              onClick={(event) => {
+                event.preventDefault();
+                folds.open(section.id);
+                // Let an opened section render before scrolling to it.
+                requestAnimationFrame(() => document.getElementById(`stats-${section.id}`)?.scrollIntoView({ behavior: "smooth", block: "start" }));
+              }}
+              className="inline-flex min-h-10 shrink-0 items-center rounded-full border border-slate-300 px-3 text-sm font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+            >
+              {section.label}
+            </a>
+          ))}
+        </nav>
+        <button
+          onClick={() => folds.setAll(!folds.anyOpen)}
+          aria-label={folds.anyOpen ? "Collapse all sections" : "Expand all sections"}
+          title={folds.anyOpen ? "Collapse all" : "Expand all"}
+          className="inline-flex size-10 shrink-0 items-center justify-center rounded-full border border-slate-300 text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+        >
+          {folds.anyOpen ? <ChevronsDownUp className="size-5" aria-hidden="true" /> : <ChevronsUpDown className="size-5" aria-hidden="true" />}
+        </button>
+      </div>
       {query.error && <ErrorText error={query.error} />}
       {!data && !query.error && <p className="text-sm text-slate-500">Loading statistics…</p>}
       {data && (
@@ -451,9 +476,6 @@ export function StatsView() {
           <StatsSection id="ratings" title="Ratings" summary={admin ? "How titles are rated" : "How everyone on your servers rates titles"}>
             <RatingsBody period={period} server={server} who={who} media={media} />
           </StatsSection>
-          <p className="text-xs text-slate-500">
-            Stark records every play as it happens, imports each server's own history, and keeps it all. Opening Stats doesn't ask Plex or Silo for anything.
-          </p>
         </>
       )}
     </div>

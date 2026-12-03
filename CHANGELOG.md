@@ -28,6 +28,9 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
   row per title per person on each server; servers stay separate), in Just added and Insights >
   Library > Recently added (naming both libraries), and in search results (one result per server
   listing both libraries). History details already counted plays of every copy together.
+- Insights > Stats has a Collapse all / Expand all button at the end of the section chips (it stays
+  in place while the chips scroll on a phone). Tapping a chip for a folded section opens it. The
+  note about how Stark records plays at the bottom of Stats is gone.
 - Stark reads the ratings of everyone else on a Plex server once a day, as it does yours, when it
   holds their Plex sign-in or can get it without a PIN through your Plex Home. A rating whose
   webhook never arrived, or was lost, still shows.
