@@ -1,12 +1,12 @@
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router";
+import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChartNoAxesCombined, History, Info, LogOut, Menu, MonitorPlay, ScrollText, Server, Settings, UserRound, Users } from "lucide-react";
 import { api, type ServerKind, type ServerStatus } from "../lib/api";
 import { kindLabel } from "../lib/labels";
 import { useActivity, useLiveUpdates, useServers } from "../lib/hooks";
 import { ConnectionBadge, HealthIcon, KindMark } from "./ServerBits";
-import { ThemeCycleButton } from "./ThemePicker";
-import { SearchButton } from "./GlobalSearch";
+import { SearchButton, SearchField, useSearchShortcut } from "./GlobalSearch";
 import { MenuAction, MenuButton } from "./Sheet";
 import { PersonAvatar } from "./PersonAvatar";
 
@@ -35,6 +35,8 @@ export function Layout() {
   const navigate = useNavigate();
   const location = useLocation();
   const me = useQuery({ queryKey: ["me"], queryFn: api.me });
+  const [searching, setSearching] = useState(false);
+  useSearchShortcut(() => setSearching(true));
   // Streams on every server. Stark already pushes Now Playing to each open tab, so the badge
   // costs no extra reads of Plex or Silo.
   const activity = useActivity();
@@ -98,13 +100,18 @@ export function Layout() {
             <NavLink to="/" className="shrink-0 lg:hidden" aria-label="Go to Now Playing">
               <img src="/icon.svg" alt="" className="size-7" />
             </NavLink>
-            <span className="flex-1 truncate text-base font-semibold">
-              {servers.data && servers.data.servers.length === 0 ? "No server connected" : ""}
-            </span>
-            <div className="flex shrink-0 items-center">
+            {searching ? (
+              <SearchField onClose={() => setSearching(false)} />
+            ) : (
+              <span className="flex-1 truncate text-base font-semibold">
+                {servers.data && servers.data.servers.length === 0 ? "No server connected" : ""}
+              </span>
+            )}
+            {searching && <span className="hidden flex-1 sm:block" />}
+            {/* While searching, a phone gives the whole bar to the field. */}
+            <div className={`shrink-0 items-center ${searching ? "hidden sm:flex" : "flex"}`}>
+              {!searching && <SearchButton onOpen={() => setSearching(true)} />}
               {servers.data && servers.data.servers.length > 0 && <ServersMenu servers={servers.data.servers} />}
-              <SearchButton />
-              <ThemeCycleButton />
               {me.data?.signedIn && (
                 <ProfileMenu name={me.data.name ?? me.data.username ?? "You"} personId={me.data.avatarPersonId ?? undefined} role={me.data.owner ? "Owner" : me.data.admin ? "Admin" : "User"} automatic={me.data.localNetwork} onSwitch={signOut} />
               )}

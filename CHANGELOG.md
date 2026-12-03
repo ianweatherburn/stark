@@ -17,6 +17,10 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
   dot shows the worst server health (green, amber or red). Tap it for every server grouped by kind
   (Plex, then Silo, with Jellyfin later), each with its health, Local or Remote and ping time; tap
   a server to open its card on the Servers page.
+- The header's right side is now Search, Servers and your profile. The light/dark button is gone
+  from the header; choose the appearance in Settings (the sign-in page keeps its button).
+- Search opens as a field in the title bar instead of a separate sheet, with results in a panel
+  underneath (full screen below the bar on a phone). Escape, the ✕ or a tap outside closes it.
 - The phone tab bar gains Servers: Now Playing, History, Insights, Users, Servers, More. Servers
   moves above Logs in the sidebar to match.
 

@@ -15,34 +15,34 @@ import { Sheet, iconButton } from "./Sheet";
 
 const kindLabel: Record<SearchHit["kind"], string> = { movie: "Movie", show: "Show", episode: "Episode" };
 
-export function SearchButton() {
-  const [open, setOpen] = useState(false);
+/// "/" or Ctrl/Cmd+K opens search, as in most web apps, unless typing in a field already.
+export function useSearchShortcut(onOpen: () => void) {
+  const ref = useRef(onOpen);
+  ref.current = onOpen;
   useEffect(() => {
-    // "/" or Ctrl/Cmd+K opens search, as in most web apps, unless typing in a field already.
     const onKey = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
       const typing = target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable);
       if ((event.key === "k" && (event.metaKey || event.ctrlKey)) || (event.key === "/" && !typing)) {
         event.preventDefault();
-        setOpen(true);
+        ref.current();
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
+}
+
+export function SearchButton({ onOpen }: { onOpen: () => void }) {
   return (
-    <>
-      <button
-        onClick={() => setOpen(true)}
-        title="Search all servers"
-        aria-label="Search all servers"
-        className="inline-flex size-11 shrink-0 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800"
-      >
-        <Search className="size-5" aria-hidden="true" />
-      </button>
-      {/* The header's backdrop blur would hold a fixed panel inside it, so the sheet goes to <body>. */}
-      {open && createPortal(<SearchSheet onClose={() => setOpen(false)} />, document.body)}
-    </>
+    <button
+      onClick={onOpen}
+      title="Search all servers"
+      aria-label="Search all servers"
+      className="inline-flex size-11 shrink-0 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800"
+    >
+      <Search className="size-5" aria-hidden="true" />
+    </button>
   );
 }
 
@@ -61,7 +61,9 @@ function useDebounced<T>(value: T, delay: number): T {
   return debounced;
 }
 
-function SearchSheet({ onClose }: { onClose: () => void }) {
+/// The search field, in the title bar in place of the page's icons, with results in a panel
+/// under the title bar. A result opens Media details as a sheet; Back returns to the results.
+export function SearchField({ onClose }: { onClose: () => void }) {
   const [text, setText] = useState("");
   const [view, setView] = useState<View>({ kind: "results" });
   const metadata = useCan("metadata");
@@ -76,22 +78,45 @@ function SearchSheet({ onClose }: { onClose: () => void }) {
     retry: false,
   });
   const inputRef = useRef<HTMLInputElement>(null);
+  const fieldRef = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const place = usePanelPlace(fieldRef);
   useEffect(() => {
     if (view.kind === "results") inputRef.current?.focus();
   }, [view.kind]);
+  // Escape or a tap outside the field and its results ends the search. Sheets handle their own.
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  useEffect(() => {
+    if (view.kind !== "results") return;
+    const onKey = (event: KeyboardEvent) => event.key === "Escape" && onCloseRef.current();
+    const onDown = (event: PointerEvent) => {
+      const target = event.target as Node;
+      if (!fieldRef.current?.contains(target) && !panelRef.current?.contains(target)) onCloseRef.current();
+    };
+    window.addEventListener("keydown", onKey);
+    document.addEventListener("pointerdown", onDown);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.removeEventListener("pointerdown", onDown);
+    };
+  }, [view.kind]);
 
+  const groups = (results.data?.servers ?? []).filter((group) => group.hits.length > 0 || group.problem);
+  const total = groups.reduce((sum, group) => sum + group.hits.length, 0);
+  const waiting = query.length >= 2 && (results.isFetching || text.trim() !== query);
+
+  let overlay: React.ReactNode = null;
   if (view.kind === "match") {
-    return <FixMatchSheet serverId={view.serverId} itemId={view.itemId} title={view.title} kind={byID.get(view.serverId)?.kind} onClose={() => setView(view.from)} />;
-  }
-
-  if (view.kind === "item" || view.kind === "person") {
+    overlay = <FixMatchSheet serverId={view.serverId} itemId={view.itemId} title={view.title} kind={byID.get(view.serverId)?.kind} onClose={() => setView(view.from)} />;
+  } else if (view.kind === "item" || view.kind === "person") {
     const server = byID.get(view.serverId);
     const hit = view.kind === "item" ? view.hit : undefined;
     const canMatch = metadata && view.kind === "item" && server?.health !== "offline" && (server?.kind === "plex" || server?.kind === "silo");
-    return (
+    overlay = (
       <Sheet
         title={view.kind === "item" ? "Media details" : view.member.name}
-        onClose={onClose}
+        onClose={() => setView({ kind: "results" })}
         onBack={() => setView(view.kind === "person" ? view.from : { kind: "results" })}
         scrollKey={view.kind === "item" ? view.itemId : view.member.id}
         action={
@@ -114,53 +139,85 @@ function SearchSheet({ onClose }: { onClose: () => void }) {
         )}
       </Sheet>
     );
-  }
-
-  const groups = (results.data?.servers ?? []).filter((group) => group.hits.length > 0 || group.problem);
-  const total = groups.reduce((sum, group) => sum + group.hits.length, 0);
-  const waiting = query.length >= 2 && (results.isFetching || text.trim() !== query);
-
-  return (
-    <Sheet title="Search" onClose={onClose}>
-      <div className="sticky top-0 z-10 border-b border-slate-200 bg-white p-3 dark:border-slate-800 dark:bg-slate-900">
-        <div className="relative">
-          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" aria-hidden="true" />
-          <input
-            ref={inputRef}
-            type="text"
-            inputMode="search"
-            role="searchbox"
-            value={text}
-            onChange={(event) => setText(event.target.value)}
-            placeholder="Movies, shows and episodes on every server"
-            aria-label="Search all servers"
-            autoCapitalize="none"
-            autoCorrect="off"
-            enterKeyHint="search"
-            maxLength={100}
-            className="block min-h-11 w-full rounded-lg border border-slate-300 bg-white pl-9 pr-10 text-base focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/40 dark:border-slate-700 dark:bg-slate-950"
-          />
-          {text && (
-            <button onClick={() => setText("")} className="absolute right-1 top-1/2 inline-flex size-9 -translate-y-1/2 items-center justify-center rounded-md text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800" aria-label="Clear search">
-              <X className="size-4" aria-hidden="true" />
-            </button>
+  } else if (text.trim() && place) {
+    overlay = (
+      <div
+        ref={panelRef}
+        style={place}
+        className="fixed z-30 overflow-y-auto overscroll-contain border-slate-200 bg-white shadow-lg max-sm:border-t sm:rounded-xl sm:border dark:border-slate-700 dark:bg-slate-900"
+      >
+        <div className="space-y-5 p-3" aria-live="polite">
+          {query.length < 2 && <p className="px-1 text-sm text-slate-500">Type at least 2 characters. Every Plex and Silo server is searched, across all its libraries.</p>}
+          {waiting && <p className="px-1 text-sm text-slate-500">Searching…</p>}
+          <ErrorText error={results.error} />
+          {!waiting && results.data && total === 0 && groups.every((group) => !group.problem) && (
+            <p className="px-1 text-sm text-slate-500">Nothing found for “{results.data.query}”.</p>
           )}
+          {!waiting && groups.map((group) => (
+            <ServerResults key={group.serverID} server={byID.get(group.serverID)} hits={group.hits} problem={group.problem}
+              onOpen={(hit) => setView({ kind: "item", serverId: group.serverID, itemId: hit.id, hit })} />
+          ))}
         </div>
       </div>
-      <div className="space-y-5 p-3" aria-live="polite">
-        {query.length < 2 && <p className="px-1 text-sm text-slate-500">Type at least 2 characters. Every Plex and Silo server is searched, across all its libraries.</p>}
-        {waiting && <p className="px-1 text-sm text-slate-500">Searching…</p>}
-        <ErrorText error={results.error} />
-        {!waiting && results.data && total === 0 && groups.every((group) => !group.problem) && (
-          <p className="px-1 text-sm text-slate-500">Nothing found for “{results.data.query}”.</p>
-        )}
-        {!waiting && groups.map((group) => (
-          <ServerResults key={group.serverID} server={byID.get(group.serverID)} hits={group.hits} problem={group.problem}
-            onOpen={(hit) => setView({ kind: "item", serverId: group.serverID, itemId: hit.id, hit })} />
-        ))}
-      </div>
-    </Sheet>
+    );
+  }
+
+  return (
+    <div ref={fieldRef} className="relative min-w-0 flex-1 sm:max-w-xl">
+      <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" aria-hidden="true" />
+      <input
+        ref={inputRef}
+        type="text"
+        inputMode="search"
+        role="searchbox"
+        value={text}
+        onChange={(event) => setText(event.target.value)}
+        placeholder="Search every server"
+        aria-label="Search all servers"
+        autoCapitalize="none"
+        autoCorrect="off"
+        enterKeyHint="search"
+        maxLength={100}
+        className="block min-h-11 w-full rounded-lg border border-slate-300 bg-white pl-9 pr-10 text-base focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/40 dark:border-slate-700 dark:bg-slate-950"
+      />
+      <button
+        onClick={onClose}
+        className="absolute right-1 top-1/2 inline-flex size-9 -translate-y-1/2 items-center justify-center rounded-md text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+        aria-label="Close search"
+        title="Close search"
+      >
+        <X className="size-4" aria-hidden="true" />
+      </button>
+      {/* The header's backdrop blur would hold a fixed panel inside it, so overlays go to <body>. */}
+      {overlay && createPortal(overlay, document.body)}
+    </div>
   );
+}
+
+/// Where the results panel sits: under the title bar, full width to the bottom on a phone, and
+/// under the field (at least 28rem wide) on larger screens.
+function usePanelPlace(fieldRef: React.RefObject<HTMLDivElement | null>) {
+  const [place, setPlace] = useState<React.CSSProperties>();
+  useEffect(() => {
+    const update = () => {
+      const field = fieldRef.current;
+      const header = field?.closest("header");
+      if (!field || !header) return;
+      const top = header.getBoundingClientRect().bottom;
+      if (window.innerWidth < 640) {
+        setPlace({ top, left: 0, right: 0, bottom: 0 });
+      } else {
+        const rect = field.getBoundingClientRect();
+        const width = Math.min(Math.max(rect.width, 448), window.innerWidth - 32);
+        const left = Math.min(rect.left, window.innerWidth - 16 - width);
+        setPlace({ top: top + 8, left, width, maxHeight: `calc(100dvh - ${top + 24}px)` });
+      }
+    };
+    update();
+    window.addEventListener("resize", update);
+    return () => window.removeEventListener("resize", update);
+  }, [fieldRef]);
+  return place;
 }
 
 function ServerResults({ server, hits, problem, onOpen }: { server?: ServerStatus; hits: SearchHit[]; problem?: string; onOpen: (hit: SearchHit) => void }) {
