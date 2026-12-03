@@ -42,6 +42,9 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
   pages back through every stored event (Stark keeps the last 2,000) instead of stopping at the
   newest 100. Server logs stay a live tail, since a date range would mean reading whole log files
   from Plex or Silo.
+- Insights > Server health and Insights > Library move their notes from the bottom of the page to an
+  ⓘ next to the server's name: how often Stark reads the server (and, for Plex, why there's no GPU
+  or disk chart), and when libraries were last counted and how many are hidden.
 - Stark reads the ratings of everyone else on a Plex server once a day, as it does yours, when it
   holds their Plex sign-in or can get it without a PIN through your Plex Home. A rating whose
   webhook never arrived, or was lost, still shows.
