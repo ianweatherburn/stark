@@ -45,6 +45,8 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
 - Insights > Server health and Insights > Library move their notes from the bottom of the page to an
   ⓘ next to the server's name: how often Stark reads the server (and, for Plex, why there's no GPU
   or disk chart), and when libraries were last counted and how many are hidden.
+- Add to collection has a search field that filters the list as you type (ignoring case and
+  accents). When nothing matches, it offers to make a collection with that name.
 - Stark reads the ratings of everyone else on a Plex server once a day, as it does yours, when it
   holds their Plex sign-in or can get it without a PIN through your Plex Home. A rating whose
   webhook never arrived, or was lost, still shows.
