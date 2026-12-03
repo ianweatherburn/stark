@@ -9,7 +9,16 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
 
 ## [Unreleased]
 
-## [0.10.1] - 2026-12-03
+## [0.11.0] - 2026-12-03
+
+### Changed
+
+- A Servers button at the top right of every page replaces the row of servers in the header. Its
+  dot shows the worst server health (green, amber or red). Tap it for every server grouped by kind
+  (Plex, then Silo, with Jellyfin later), each with its health, Local or Remote and ping time; tap
+  a server to open its card on the Servers page.
+- The phone tab bar gains Servers: Now Playing, History, Insights, Users, Servers, More. Servers
+  moves above Logs in the sidebar to match.
 
 ### Fixed
 

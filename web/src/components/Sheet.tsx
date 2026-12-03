@@ -77,10 +77,12 @@ export function Sheet({
 }
 
 /// A small menu under a top-right icon button, for filters.
-export function MenuButton({ label, icon, badge, bare, children }: {
+export function MenuButton({ label, icon, badge, bare, width = "w-64", children }: {
   label: string;
   icon: ReactNode;
   badge?: boolean;
+  /// The open menu's width and position classes.
+  width?: string;
   /// No border, for a "…" menu on a card.
   bare?: boolean;
   children: (close: () => void) => ReactNode;
@@ -104,7 +106,7 @@ export function MenuButton({ label, icon, badge, bare, children }: {
     if (ref.current) ref.current.open = false;
   };
   return (
-    <details ref={ref} className="relative">
+    <details ref={ref} className={width.includes("fixed") ? "sm:relative" : "relative"}>
       <summary
         aria-label={label}
         title={label}
@@ -113,7 +115,7 @@ export function MenuButton({ label, icon, badge, bare, children }: {
         {icon}
         {badge && <span className="absolute right-1.5 top-1.5 size-2 rounded-full bg-sky-600 dark:bg-sky-400" aria-hidden="true" />}
       </summary>
-      <div className="absolute right-0 z-20 mt-2 w-64 rounded-xl border border-slate-200 bg-white p-2 shadow-lg dark:border-slate-700 dark:bg-slate-900">
+      <div className={`absolute right-0 z-20 mt-2 ${width} max-w-[calc(100vw-2rem)] rounded-xl border border-slate-200 bg-white p-2 shadow-lg dark:border-slate-700 dark:bg-slate-900`}>
         {children(close)}
       </div>
     </details>
