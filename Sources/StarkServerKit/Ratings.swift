@@ -496,11 +496,11 @@ actor RatingsCenter {
         return facts.year.map { "\(title) (\($0))" } ?? title
     }
 
-    /// "★★★½ (3.5 of 5 stars)"
+    /// "★★★½" for 7 (3.5 stars); "0 stars" for no rating.
     static func starsText(_ rating: Int) -> String {
+        guard rating > 0 else { return "0 stars" }
         let full = rating / 2, half = rating % 2 == 1
-        let stars = String(repeating: "★", count: full) + (half ? "½" : "")
-        return "\(stars) (\(String(format: "%g", Double(rating) / 2)) of 5 stars)"
+        return String(repeating: "★", count: full) + (half ? "½" : "")
     }
 
     /// The Plex image path inside one of Stark's poster links, for an alert attachment.

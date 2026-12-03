@@ -267,7 +267,7 @@ final class RecordingTransport: HTTPTransport, @unchecked Sendable {
         """
         let payload = try JSONDecoder().decode(PlexWebhookPayload.self, from: Data(json.utf8))
         let alert = try #require(PlexWebhookService.alert(for: payload, event: .mediaRate, serverID: "p", serverName: "RIVENDELL"))
-        #expect(alert.body == "Rated ★★★½ (3.5 of 5 stars) on RIVENDELL.")
+        #expect(alert.body == "Rated ★★★½ on RIVENDELL.")
     }
 
     @Test func appriseThrottlesBursts() async throws {

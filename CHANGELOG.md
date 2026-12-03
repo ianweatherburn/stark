@@ -17,7 +17,8 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
   size: Now Playing, History, History details and Insights > Library. On a Now Playing card they
   sit under the ⋮ menu, the heart beside the subtitle and the collection button beside the stars.
 - The Plex "Rated" alert (from Plex's webhook, for ratings made in Plex) shows stars like Stark's
-  own rating alert: "Rated ★★★½ (3.5 of 5 stars) on RIVENDELL."
+  own rating alert: "Rated ★★★½ on RIVENDELL." Both rating alerts show only the stars, without
+  "(3.5 of 5 stars)" after them.
 
 ## [0.10.0] - 2026-12-02
 

@@ -35,8 +35,10 @@ import StarkCore
     @Test func episodeFactsFromMediaDetails() {
         let parsed = RatingsCenter.Facts.episode("S2 · E6 – Barricades")
         #expect(parsed.season == 2 && parsed.episode == 6 && parsed.name == "Barricades")
-        #expect(RatingsCenter.starsText(7) == "★★★½ (3.5 of 5 stars)")
-        #expect(RatingsCenter.starsText(10) == "★★★★★ (5 of 5 stars)")
+        #expect(RatingsCenter.starsText(7) == "★★★½")
+        #expect(RatingsCenter.starsText(10) == "★★★★★")
+        #expect(RatingsCenter.starsText(1) == "½")
+        #expect(RatingsCenter.starsText(0) == "0 stars")
         #expect(RatingsCenter.plexImage("/api/servers/p/poster?p=/library/metadata/1/thumb/2") == "/library/metadata/1/thumb/2")
     }
 
