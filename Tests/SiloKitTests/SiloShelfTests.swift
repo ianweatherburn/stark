@@ -8,6 +8,8 @@ import StarkCore
         #expect(SiloClient.shelfSortField(.added, descending: true) == "-added_at")
         #expect(SiloClient.shelfSortField(.released, descending: false) == "release_date")
         #expect(SiloClient.shelfSortField(.lastEpisode, descending: false) == "latest_episode_added")
+        // Silo has no plain "rating" sort; its catalog sorts by rating_tmdb, rating_imdb or rating_rt_critic.
+        #expect(SiloClient.shelfSortField(.rating, descending: true) == "-rating_tmdb")
     }
 
     @Test func seriesFromEpisodesListEachSeriesOnce() throws {

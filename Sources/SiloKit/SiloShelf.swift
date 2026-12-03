@@ -38,7 +38,7 @@ extension SiloClient {
         case .lastEpisode: field = "latest_episode_added"
         case .added: field = "added_at"
         case .released: field = "release_date"
-        case .rating: field = "rating"
+        case .rating: field = "rating_tmdb"
         }
         return descending ? "-" + field : field
     }

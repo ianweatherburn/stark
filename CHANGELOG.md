@@ -15,7 +15,7 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
 
 - "Just added" at the end of Now Playing is now **Media**, with a **Shows** row and a **Movies** row
   for each server. Each row has a sort menu: Last episode added (shows only), Date added, Release
-  date or Rating (Plex's audience rating; Silo's own rating), and an arrow button that switches
+  date or Rating (Plex's audience rating; Silo's TMDB rating), and an arrow button that switches
   between newest (or highest) first and oldest (or lowest) first. The line under each poster shows
   the value it's sorted on: the newest episode and when it arrived, the date added, the release
   date or the rating.

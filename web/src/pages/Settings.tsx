@@ -127,7 +127,7 @@ function MediaSettings() {
       <MediaDefaultSort kind="movie" />
       <p className="text-sm text-slate-600 dark:text-slate-400">
         The arrows beside each row change its sort, and Stark remembers your last choice. Changing a default here puts that row back to it. Plex sorts by audience rating,
-        Silo by its own rating. Saved for this browser.
+        Silo by its TMDB rating. Saved for this browser.
       </p>
     </div>
   );
