@@ -7,7 +7,7 @@ import { Section } from "../components/Section";
 import { NotificationSettings } from "./Alerts";
 import { useCan, useServers } from "../lib/hooks";
 import { PinForm, PlexProfileForm, StarkUsersSettings } from "./StarkUsers";
-import { streamDetailsKey, suggestionsKey, useFlag } from "../lib/preferences";
+import { clearAllSearchHistory, searchHistoryLimitKey, searchHistoryLimits, streamDetailsKey, suggestionsKey, useChoice, useFlag } from "../lib/preferences";
 import { ThemePicker } from "../components/ThemePicker";
 import { KindMark } from "../components/ServerBits";
 import { UpdateBadge } from "../components/UpdateBadge";
@@ -146,6 +146,8 @@ export function SettingsPage() {
   const servers = useServers();
   const [showDetails, setShowDetails] = useFlag(streamDetailsKey, true);
   const [showSuggestions, setShowSuggestions] = useFlag(suggestionsKey, true);
+  const [historyLimit, setHistoryLimit] = useChoice(searchHistoryLimitKey, searchHistoryLimits, "10");
+  const [historyCleared, setHistoryCleared] = useState(false);
   const serverCount = servers.data?.servers.length ?? 0;
 
   return (
@@ -169,6 +171,30 @@ export function SettingsPage() {
             The 10 newest shows and movies on each server, under the streams on Now Playing. Its line closes and opens it. Read from each server at most every 10 minutes, and
             not at all while it's closed or turned off. Saved for this browser.
           </p>
+        </div>
+      </Section>
+      <Section id="search" title="Search" summary={historyLimit === "0" ? "History off" : `Remembers ${historyLimit} searches`}>
+        <label className="block text-sm font-medium" htmlFor="search-history-limit">Search history</label>
+        <select
+          id="search-history-limit"
+          value={historyLimit}
+          onChange={(event) => {
+            setHistoryLimit(event.target.value as (typeof searchHistoryLimits)[number]);
+            if (event.target.value === "0") clearAllSearchHistory();
+          }}
+          className="min-h-11 w-full max-w-xs rounded-lg border border-slate-300 bg-white px-3 text-base dark:border-slate-700 dark:bg-slate-950"
+        >
+          {searchHistoryLimits.map((limit) => (
+            <option key={limit} value={limit}>{limit === "0" ? "Off" : `Last ${limit} searches`}</option>
+          ))}
+        </select>
+        <p className="text-sm text-slate-600 dark:text-slate-400">
+          The clock in the search field lists your recent searches; tap one to search for it again. A search is remembered when you press Enter or open one of its
+          results. Saved for this browser, separately for each person using Stark on it. Off forgets them all.
+        </p>
+        <div className="flex items-center gap-3">
+          <Button type="button" variant="secondary" onClick={() => { clearAllSearchHistory(); setHistoryCleared(true); }}>Clear search history</Button>
+          {historyCleared && <span className="text-sm text-slate-500" role="status">Cleared.</span>}
         </div>
       </Section>
       {admin && (

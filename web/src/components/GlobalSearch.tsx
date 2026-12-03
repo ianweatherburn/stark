@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useQuery } from "@tanstack/react-query";
-import { Crosshair, Search, X } from "lucide-react";
+import { Clock, Crosshair, Search, X } from "lucide-react";
 import { api, type CastMember, type SearchHit, type ServerStatus } from "../lib/api";
 import { useCan, useServers } from "../lib/hooks";
+import { useSearchHistory } from "../lib/preferences";
 import { ErrorText } from "./Form";
 import { KindMark } from "./ServerBits";
 import { MediaDetailsView, PersonView, PosterImage } from "./MediaPanels";
@@ -66,6 +67,9 @@ function useDebounced<T>(value: T, delay: number): T {
 export function SearchField({ onClose }: { onClose: () => void }) {
   const [text, setText] = useState("");
   const [view, setView] = useState<View>({ kind: "results" });
+  const [showHistory, setShowHistory] = useState(false);
+  const me = useQuery({ queryKey: ["me"], queryFn: api.me, staleTime: 60_000 });
+  const { history, add: remember, clear: clearHistory } = useSearchHistory(String(me.data?.personId ?? me.data?.username ?? "owner"));
   const metadata = useCan("metadata");
   const servers = useServers().data?.servers ?? [];
   const byID = new Map(servers.map((server) => [server.id, server]));
@@ -139,6 +143,48 @@ export function SearchField({ onClose }: { onClose: () => void }) {
         )}
       </Sheet>
     );
+  } else if (showHistory && history.length > 0 && place) {
+    overlay = (
+      <div
+        ref={panelRef}
+        style={place}
+        className="fixed z-30 overflow-y-auto overscroll-contain border-slate-200 bg-white p-2 shadow-lg max-sm:border-t sm:rounded-xl sm:border dark:border-slate-700 dark:bg-slate-900"
+      >
+        <p className="px-2 pb-1 pt-1 text-xs font-semibold text-slate-500">Recent searches</p>
+        <ul role="listbox" aria-label="Recent searches">
+          {history.map((entry) => (
+            <li key={entry}>
+              <button
+                role="option"
+                aria-selected={false}
+                onClick={() => {
+                  setText(entry);
+                  remember(entry);
+                  setShowHistory(false);
+                  inputRef.current?.focus();
+                }}
+                className="flex min-h-11 w-full items-center gap-3 rounded-lg px-2 text-left text-sm hover:bg-slate-100 dark:hover:bg-slate-800"
+              >
+                <Clock className="size-4 shrink-0 text-slate-400" aria-hidden="true" />
+                <span className="min-w-0 flex-1 truncate">{entry}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+        <div className="mt-1 border-t border-slate-200 pt-1 dark:border-slate-700">
+          <button
+            onClick={() => {
+              clearHistory();
+              setShowHistory(false);
+              inputRef.current?.focus();
+            }}
+            className="min-h-11 w-full rounded-lg px-2 text-left text-sm text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800"
+          >
+            Clear search history
+          </button>
+        </div>
+      </div>
+    );
   } else if (text.trim() && place) {
     overlay = (
       <div
@@ -155,7 +201,10 @@ export function SearchField({ onClose }: { onClose: () => void }) {
           )}
           {!waiting && groups.map((group) => (
             <ServerResults key={group.serverID} server={byID.get(group.serverID)} hits={group.hits} problem={group.problem}
-              onOpen={(hit) => setView({ kind: "item", serverId: group.serverID, itemId: hit.id, hit })} />
+              onOpen={(hit) => {
+                remember(text);
+                setView({ kind: "item", serverId: group.serverID, itemId: hit.id, hit });
+              }} />
           ))}
         </div>
       </div>
@@ -171,15 +220,34 @@ export function SearchField({ onClose }: { onClose: () => void }) {
         inputMode="search"
         role="searchbox"
         value={text}
-        onChange={(event) => setText(event.target.value)}
+        onChange={(event) => {
+          setText(event.target.value);
+          setShowHistory(false);
+        }}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") remember(text);
+        }}
         placeholder="Search every server"
         aria-label="Search all servers"
         autoCapitalize="none"
         autoCorrect="off"
         enterKeyHint="search"
         maxLength={100}
-        className="block min-h-11 w-full rounded-lg border border-slate-300 bg-white pl-9 pr-10 text-base focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/40 dark:border-slate-700 dark:bg-slate-950"
+        className={`block min-h-11 w-full rounded-lg border border-slate-300 bg-white pl-9 ${history.length > 0 ? "pr-20" : "pr-10"} text-base focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/40 dark:border-slate-700 dark:bg-slate-950`}
       />
+      {history.length > 0 && (
+        <button
+          onClick={() => setShowHistory(!showHistory)}
+          aria-expanded={showHistory}
+          className={`absolute right-10 top-1/2 inline-flex size-9 -translate-y-1/2 items-center justify-center rounded-md hover:bg-slate-100 dark:hover:bg-slate-800 ${
+            showHistory ? "text-sky-600 dark:text-sky-400" : "text-slate-500"
+          }`}
+          aria-label="Recent searches"
+          title="Recent searches"
+        >
+          <Clock className="size-4" aria-hidden="true" />
+        </button>
+      )}
       <button
         onClick={onClose}
         className="absolute right-1 top-1/2 inline-flex size-9 -translate-y-1/2 items-center justify-center rounded-md text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"

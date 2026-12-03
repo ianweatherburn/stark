@@ -31,6 +31,10 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
 - Stark reads the ratings of everyone else on a Plex server once a day, as it does yours, when it
   holds their Plex sign-in or can get it without a PIN through your Plex Home. A rating whose
   webhook never arrived, or was lost, still shows.
+- Search history: a clock in the search field lists your recent searches; tap one to search for it
+  again. A search is remembered when you press Enter or open a result. Settings > Search sets how
+  many are kept (Off, 5, 10, 20 or 50; 10 by default) and clears them. Kept in this browser,
+  separately for each person using Stark on it.
 - The phone tab bar gains Servers: Now Playing, History, Insights, Users, Servers, More. Servers
   moves above Logs in the sidebar to match.
 
