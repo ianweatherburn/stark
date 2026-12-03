@@ -163,7 +163,7 @@ export function SearchField({ onClose }: { onClose: () => void }) {
   }
 
   return (
-    <div ref={fieldRef} className="relative min-w-0 flex-1 sm:max-w-xl">
+    <div ref={fieldRef} className="relative min-w-0 flex-1 sm:max-w-md">
       <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" aria-hidden="true" />
       <input
         ref={inputRef}

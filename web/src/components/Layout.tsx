@@ -100,6 +100,8 @@ export function Layout() {
             <NavLink to="/" className="shrink-0 lg:hidden" aria-label="Go to Now Playing">
               <img src="/icon.svg" alt="" className="size-7" />
             </NavLink>
+            {/* On larger screens the field sits at the right, next to the icons. */}
+            {searching && <span className="hidden flex-1 sm:block" />}
             {searching ? (
               <SearchField onClose={() => setSearching(false)} />
             ) : (
@@ -107,7 +109,6 @@ export function Layout() {
                 {servers.data && servers.data.servers.length === 0 ? "No server connected" : ""}
               </span>
             )}
-            {searching && <span className="hidden flex-1 sm:block" />}
             {/* While searching, a phone gives the whole bar to the field. */}
             <div className={`shrink-0 items-center ${searching ? "hidden sm:flex" : "flex"}`}>
               {!searching && <SearchButton onOpen={() => setSearching(true)} />}

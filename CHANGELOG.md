@@ -20,7 +20,8 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
 - The header's right side is now Search, Servers and your profile. The light/dark button is gone
   from the header; choose the appearance in Settings (the sign-in page keeps its button).
 - Search opens as a field in the title bar instead of a separate sheet, with results in a panel
-  underneath (full screen below the bar on a phone). Escape, the ✕ or a tap outside closes it.
+  underneath (full screen below the bar on a phone). On larger screens the field sits at the right,
+  next to the Servers and profile icons. Escape, the ✕ or a tap outside closes it.
 - The All servers choice in every page's Server control uses the same server-rack icon as the header
   and the Servers tab, in place of the stacked layers.
 - The phone tab bar gains Servers: Now Playing, History, Insights, Users, Servers, More. Servers
