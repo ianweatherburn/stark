@@ -21,6 +21,8 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
   from the header; choose the appearance in Settings (the sign-in page keeps its button).
 - Search opens as a field in the title bar instead of a separate sheet, with results in a panel
   underneath (full screen below the bar on a phone). Escape, the ✕ or a tap outside closes it.
+- The All servers choice in every page's Server control uses the same server-rack icon as the header
+  and the Servers tab, in place of the stacked layers.
 - The phone tab bar gains Servers: Now Playing, History, Insights, Users, Servers, More. Servers
   moves above Logs in the sidebar to match.
 

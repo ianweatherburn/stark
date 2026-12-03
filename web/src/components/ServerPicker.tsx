@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { Check, ChevronDown, Layers } from "lucide-react";
+import { Check, ChevronDown, Server } from "lucide-react";
 import type { ServerStatus } from "../lib/api";
 import { kindLabel } from "../lib/labels";
 import { setServerChoice, useActiveServer, useServerChoice, useServers } from "../lib/hooks";
@@ -55,7 +55,7 @@ export function ServerPicker({ allowAll, servers: only }: {
         title={allowAll ? "Choose which server this page shows" : "This page shows one server at a time"}
         className="flex min-h-11 max-w-56 cursor-pointer list-none items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:hover:bg-slate-800 [&::-webkit-details-marker]:hidden"
       >
-        {current ? <KindMark kind={current.kind} className="size-5!" /> : <Layers className="size-4 shrink-0 text-slate-500" aria-hidden="true" />}
+        {current ? <KindMark kind={current.kind} className="size-5!" /> : <Server className="size-4 shrink-0 text-slate-500" aria-hidden="true" />}
         <span className="truncate">{label}</span>
         <ChevronDown className="size-4 shrink-0 text-slate-500" aria-hidden="true" />
       </summary>
@@ -63,7 +63,7 @@ export function ServerPicker({ allowAll, servers: only }: {
         <p className="px-3 pb-1 pt-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Server</p>
         {allowAll && (
           <Choice selected={choice === "all"} onSelect={() => pick("all")}>
-            <Layers className="size-5 shrink-0 text-slate-500" aria-hidden="true" /> All servers
+            <Server className="size-5 shrink-0 text-slate-500" aria-hidden="true" /> All servers
           </Choice>
         )}
         {list.map((server) => (
