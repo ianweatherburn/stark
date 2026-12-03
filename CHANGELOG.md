@@ -9,6 +9,14 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
 
 ## [Unreleased]
 
+## [0.10.1] - 2026-12-03
+
+### Fixed
+
+- The heart and Add to Collection buttons are stacked, heart on top, on every page and screen
+  size: Now Playing, History, History details and Insights > Library. On a Now Playing card they
+  sit under the ⋮ menu, the heart beside the subtitle and the collection button beside the stars.
+
 ## [0.10.0] - 2026-12-02
 
 ### Added

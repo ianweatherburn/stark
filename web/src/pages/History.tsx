@@ -193,7 +193,7 @@ function HistoryList({ plays, servers, onOpen }: { plays: StatsPlay[]; servers: 
                     </span>
                   </button>
                   {play.itemID && server ? (
-                    <TitleListActions serverId={server.id} itemId={play.itemID} online={server.health !== "offline"} className="flex-col pr-1 sm:flex-row" size="size-4" />
+                    <TitleListActions serverId={server.id} itemId={play.itemID} online={server.health !== "offline"} className="pr-1" size="size-4" />
                   ) : null}
                 </li>
               );
@@ -243,10 +243,9 @@ export function HistoryDialog({ play, servers, onClose }: { play: StatsPlay; ser
         <div className="space-y-4 p-4">
           <div className="flex gap-4">
             <span className="w-20 shrink-0"><Poster src={play.poster} title={play.title} /></span>
-            <div className="min-w-0 space-y-1">
+            <div className="min-w-0 flex-1 space-y-1">
               <p className="text-lg font-semibold leading-tight">{play.title}</p>
               {play.subtitle && <p className="text-sm">{play.subtitle}</p>}
-              {itemID && server && <TitleListActions serverId={server.id} itemId={itemID} online={server.health !== "offline"} className="-ml-2" />}
               {itemID && server && detail.data?.mediaType === "movie" && <TitleRating serverId={server.id} itemId={itemID} size="size-5" />}
               {itemID && server && detail.data?.mediaType === "episode" && <HistoryEpisodeRatings serverId={server.id} serverKind={server.kind} itemId={itemID} online={server.health !== "offline"} />}
               {detail.data && (
@@ -256,6 +255,7 @@ export function HistoryDialog({ play, servers, onClose }: { play: StatsPlay; ser
                 </p>
               )}
             </div>
+            {itemID && server && <TitleListActions serverId={server.id} itemId={itemID} online={server.health !== "offline"} className="-mr-2 -mt-1.5 self-start" />}
           </div>
           <ErrorText error={detail.error} />
           {detail.isPending && <p className="text-sm text-slate-500">Loading plays…</p>}

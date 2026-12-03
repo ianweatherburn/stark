@@ -238,21 +238,12 @@ function SessionCard({ session: reportedSession, server, onOpen, onAction }: {
       >
         <Poster session={session} />
         <div className="min-w-0 flex-1">
-          <div className="flex items-start justify-between gap-2">
-            <div className="min-w-0">
-              <p className="truncate text-base font-semibold" title={session.title}>{session.title}</p>
-              {session.subtitle && <p className="truncate text-sm text-slate-600 dark:text-slate-400">{session.subtitle}</p>}
-              {session.mediaID && (
-                <span className="mt-1 flex flex-wrap items-center gap-x-1" onKeyDown={(event) => event.stopPropagation()}>
-                  {(session.mediaType === "movie" || session.mediaType === "episode") && canRate(server.kind, session.mediaType) && (
-                    <TitleRating serverId={session.serverID} itemId={session.mediaID} size="size-5" compact />
-                  )}
-                  <TitleListActions serverId={session.serverID} itemId={session.mediaID} online={server.health !== "offline"} className="-my-1.5" />
-                </span>
-              )}
-            </div>
+          {/* Title, subtitle and stars on the left; the ⋮ menu, heart and collection button stacked
+              on the right, each on the line of the text beside it. */}
+          <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-2">
+            <p className="col-start-1 row-start-1 truncate text-base font-semibold" title={session.title}>{session.title}</p>
             <span
-              className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium ${
+              className={`col-start-2 row-start-1 inline-flex items-center gap-1 justify-self-end rounded-full px-2 py-0.5 text-xs font-medium ${
                 session.state === "paused"
                   ? "bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300"
                   : "bg-emerald-100 text-emerald-900 dark:bg-emerald-500/15 dark:text-emerald-200"
@@ -261,9 +252,21 @@ function SessionCard({ session: reportedSession, server, onOpen, onAction }: {
               {session.state === "paused" ? <Pause className="size-3" aria-hidden="true" /> : <Play className="size-3" aria-hidden="true" />}
               {session.state === "paused" ? "Paused" : session.state === "buffering" ? "Buffering" : "Playing"}
             </span>
-            <span className="-my-1.5 -mr-2 shrink-0" onClick={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()}>
+            <span className="col-start-3 row-start-1 -my-1.5 -mr-2 justify-self-center" onClick={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()}>
               <CardMenu session={session} server={server} onAction={onAction} />
             </span>
+            {session.subtitle && <p className="col-span-2 col-start-1 row-start-2 truncate text-sm text-slate-600 dark:text-slate-400">{session.subtitle}</p>}
+            {session.mediaID && (
+              <>
+                <TitleListActions serverId={session.serverID} itemId={session.mediaID} online={server.health !== "offline"} collect={false} className="col-start-3 row-start-2 -my-2 -mr-2 justify-self-center" />
+                {(session.mediaType === "movie" || session.mediaType === "episode") && canRate(server.kind, session.mediaType) && (
+                  <span className="col-span-2 col-start-1 row-start-3 mt-1 flex items-center" onKeyDown={(event) => event.stopPropagation()}>
+                    <TitleRating serverId={session.serverID} itemId={session.mediaID} size="size-5" compact />
+                  </span>
+                )}
+                <TitleListActions serverId={session.serverID} itemId={session.mediaID} online={server.health !== "offline"} heart={false} className="col-start-3 row-start-3 -my-1.5 -mr-2 justify-self-center" />
+              </>
+            )}
           </div>
           <p className="mt-1 flex items-center gap-1.5 text-sm font-medium">
             <PersonAvatar personId={personID} name={session.user} size="size-5" text="text-[10px]" hasAvatar={personID !== undefined} />

@@ -69,8 +69,9 @@ export function listName(list: ListKind) {
 
 const stop = (event: { stopPropagation: () => void }) => event.stopPropagation();
 
-/// The heart and the collection button for a title. Nothing shows for a title the server can't
-/// put on the list or in a collection.
+/// The heart and the collection button for a title, stacked with the heart on top, the same on
+/// every page and screen size. Nothing shows for a title the server can't put on the list or in a
+/// collection.
 export function TitleListActions({ serverId, itemId, online = true, heart = true, collect = true, size = "size-5", className = "" }: {
   serverId: string;
   itemId: string;
@@ -90,7 +91,7 @@ export function TitleListActions({ serverId, itemId, online = true, heart = true
   if (!showHeart && !showCollect) return null;
   return (
     // Taps here never reach the row or card behind the buttons.
-    <span className={`inline-flex shrink-0 items-center ${className}`} onClick={stop} onKeyDown={stop}>
+    <span className={`inline-flex shrink-0 flex-col items-center ${className}`} onClick={stop} onKeyDown={stop}>
       {showHeart && <HeartButton serverId={serverId} itemId={itemId} state={data} size={size} />}
       {showCollect && (
         <button
