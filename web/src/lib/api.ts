@@ -1215,10 +1215,10 @@ export const api = {
       "DELETE",
       `/api/servers/${encodeURIComponent(serverId)}/devices/${encodeURIComponent(deviceId)}${userId ? `?user=${encodeURIComponent(userId)}` : ""}`,
     ),
-  history: (who: HistoryWho, server: string, before?: string, q?: string, person?: number) =>
+  history: (who: HistoryWho, server: string, before?: string, q?: string, person?: number, period: StatsPeriod = "all", media: StatsMedia = "all") =>
     request<{ plays: StatsPlay[]; next?: string }>(
       "GET",
-      `/api/history?who=${who}&server=${encodeURIComponent(server)}${before ? `&before=${encodeURIComponent(before)}` : ""}${q ? `&q=${encodeURIComponent(q)}` : ""}${person !== undefined ? `&person=${person}` : ""}`,
+      `/api/history?who=${who}&server=${encodeURIComponent(server)}&period=${period}&media=${media}${before ? `&before=${encodeURIComponent(before)}` : ""}${q ? `&q=${encodeURIComponent(q)}` : ""}${person !== undefined ? `&person=${person}` : ""}`,
     ),
   historyDetail: (id: number) => request<HistoryDetail>("GET", `/api/history/${id}`),
   users: (period: UsersPeriod, server: string) => request<UsersSummary>("GET", `/api/users?period=${period}&server=${encodeURIComponent(server)}`),

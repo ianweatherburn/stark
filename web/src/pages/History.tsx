@@ -1,29 +1,27 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { Info, ListFilter, Search, X } from "lucide-react";
-import { api, type CastMember, type HistoryPlayDetail, type HistoryWho, type ServerStatus, type StatsPlay } from "../lib/api";
+import { ChevronDown, Info, Search, SlidersHorizontal, X } from "lucide-react";
+import { api, type CastMember, type HistoryPlayDetail, type HistoryWho, type ServerStatus, type StatsMedia, type StatsPeriod, type StatsPlay } from "../lib/api";
 import { useCan, useServerChoice, useServers } from "../lib/hooks";
 import { ServerPicker } from "../components/ServerPicker";
 import { Button, Card, ErrorText, PageTitle } from "../components/Form";
 import { MediaDetailsView, PersonView } from "../components/MediaPanels";
 import { KindMark } from "../components/ServerBits";
-import { MenuButton, MenuChoice, MenuHeading, Sheet, iconButton } from "../components/Sheet";
+import { Sheet, iconButton } from "../components/Sheet";
 import { EpisodeRatings, TitleRating, canRate } from "../components/StarRating";
 import { TitleListActions } from "../components/TitleLists";
-import { DecisionBadge, Poster, duration, linkClass, personHref } from "./WatchStats";
+import { DecisionBadge, Poster, Segmented, duration, linkClass, mediaOptions, periods, personHref, whoOptions } from "./WatchStats";
 
 // History: every play Stark has recorded, newest first. Reads Stark's own history, never a server.
-
-const whoOptions: { value: HistoryWho; label: string }[] = [
-  { value: "everyone", label: "Everyone" },
-  { value: "others", label: "Others" },
-  { value: "me", label: "Me" },
-];
 
 export function HistoryPage() {
   const [params, setParams] = useSearchParams();
   const who = (whoOptions.some((o) => o.value === params.get("who")) ? params.get("who") : "everyone") as HistoryWho;
+  // The same filters as Insights > Stats; History starts at All rather than the last 7 days.
+  const period = (periods.some((p) => p.value === params.get("period")) ? params.get("period") : "all") as StatsPeriod;
+  const media = (mediaOptions.some((o) => o.value === params.get("media")) ? params.get("media") : "all") as StatsMedia;
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const server = useServerChoice(useServers().data?.servers);
   // One person's plays, from "User history" on a Now Playing card.
   const personParam = Number(params.get("person"));
@@ -50,8 +48,8 @@ export function HistoryPage() {
     }, { replace: true });
 
   const history = useInfiniteQuery({
-    queryKey: ["history", who, server, query, person],
-    queryFn: ({ pageParam }) => api.history(who, server, pageParam, query || undefined, person),
+    queryKey: ["history", who, server, query, person, period, media],
+    queryFn: ({ pageParam }) => api.history(who, server, pageParam, query || undefined, person, period, media),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.next,
   });
@@ -74,31 +72,35 @@ export function HistoryPage() {
   const everyone = useCan("everyone_history");
   const filtered = everyone && who !== "everyone";
   const filterLabel = whoOptions.find((o) => o.value === who)?.label ?? "Everyone";
+  const filterSummary = [mediaOptions.find((o) => o.value === media)!.label, ...(everyone ? [filterLabel] : [])].join(" · ");
+  const narrowed = period !== "all" || media !== "all" || filtered;
 
   return (
     <div className="space-y-4">
       <PageTitle
-        action={
-          <div className="flex items-center gap-2">
-          <ServerPicker allowAll />
-          {everyone && <MenuButton label={`Filter history: ${filterLabel}`} icon={<ListFilter className="size-5" aria-hidden="true" />} badge={filtered}>
-            {(close) => (
-              <div role="menu" aria-label="Filter history">
-                <MenuHeading>Show plays by</MenuHeading>
-                {whoOptions.map((option) => (
-                  <MenuChoice key={option.value} selected={who === option.value} onSelect={() => { set("who", option.value, "everyone"); close(); }}>
-                    {option.label}
-                  </MenuChoice>
-                ))}
-              </div>
-            )}
-          </MenuButton>}
-          </div>
-        }
+        action={<ServerPicker allowAll />}
       >
         History
       </PageTitle>
       <div className="-mt-3 flex flex-wrap items-center gap-2">
+        <Segmented value={period} options={periods} onChange={(value) => set("period", value, "all")} label="Time period" />
+        {/* Phones fold the other filters behind one button, as Insights > Stats does. */}
+        <button
+          onClick={() => setFiltersOpen(!filtersOpen)}
+          aria-expanded={filtersOpen}
+          aria-controls="history-filters"
+          className="inline-flex min-h-11 max-w-full items-center gap-2 rounded-lg border border-slate-300 px-3 text-sm sm:hidden dark:border-slate-700"
+        >
+          <SlidersHorizontal className="size-4 shrink-0" aria-hidden="true" />
+          <span className="truncate">{filterSummary}</span>
+          <ChevronDown className={`size-4 shrink-0 transition-transform ${filtersOpen ? "rotate-180" : ""}`} aria-hidden="true" />
+        </button>
+        <div id="history-filters" className={`${filtersOpen ? "flex" : "hidden"} flex-wrap items-center gap-2 sm:flex`}>
+          <Segmented value={media} options={mediaOptions} onChange={(value) => set("media", value, "all")} label="Movies or TV" />
+          {everyone && <Segmented value={who} options={whoOptions} onChange={(value) => set("who", value, "everyone")} label="Whose plays" />}
+        </div>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
         <label className="relative min-w-0 flex-1 sm:max-w-sm">
           <span className="sr-only">Search history</span>
           <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" aria-hidden="true" />
@@ -120,7 +122,6 @@ export function HistoryPage() {
             {personName ?? "One person"} <X className="size-3.5" aria-hidden="true" />
           </button>
         )}
-        {filtered && <span className="rounded-full bg-sky-50 px-3 py-1 text-xs font-medium text-sky-800 dark:bg-sky-500/15 dark:text-sky-200">{filterLabel}</span>}
       </div>
       {filtered && admin && (
         <p className="text-xs text-slate-500">Me is the owner account on each server, together with any accounts linked to it under Users, Link accounts.</p>
@@ -130,7 +131,7 @@ export function HistoryPage() {
       <ErrorText error={history.error} />
       {history.isPending && <p className="text-sm text-slate-500">Loading history…</p>}
       {history.isSuccess && plays.length === 0 && (
-        <Card><p className="text-sm text-slate-500">{query ? "Nothing matches that search." : "No plays yet. Stark records every play from now on, and imports what Plex and Silo already have."}</p></Card>
+        <Card><p className="text-sm text-slate-500">{query ? "Nothing matches that search." : narrowed ? "No plays match these filters." : "No plays yet. Stark records every play from now on, and imports what Plex and Silo already have."}</p></Card>
       )}
       {plays.length > 0 && <HistoryList plays={plays} servers={byID} onOpen={setOpen} />}
       <div ref={sentinel} />

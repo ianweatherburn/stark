@@ -34,6 +34,10 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
 - Each Insights > Stats section has its own icon, on its chip and its heading: Overview (dashboard),
   Activity (calendar clock), Titles (clapperboard), People (people), Playback (screen) and Ratings
   (star).
+- History has the same filters as Insights > Stats: time period (24h, 7d, 30d, 90d, Year, All;
+  History starts at All), Movies & TV / Movies / TV, and Everyone / Others / Me for people who can
+  see everyone's plays. They replace the filter menu next to the Server control. On a phone, Movies
+  or TV and whose plays fold behind one button, as on Stats.
 - Stark reads the ratings of everyone else on a Plex server once a day, as it does yours, when it
   holds their Plex sign-in or can get it without a PIN through your Plex Home. A rating whose
   webhook never arrived, or was lost, still shows.

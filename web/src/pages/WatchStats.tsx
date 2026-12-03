@@ -34,13 +34,13 @@ export const periods: { value: StatsPeriod; label: string }[] = [
   { value: "all", label: "All" },
 ];
 
-const mediaOptions: { value: StatsMedia; label: string }[] = [
+export const mediaOptions: { value: StatsMedia; label: string }[] = [
   { value: "all", label: "Movies & TV" },
   { value: "movie", label: "Movies" },
   { value: "tv", label: "TV" },
 ];
 
-const whoOptions: { value: StatsWho; label: string }[] = [
+export const whoOptions: { value: StatsWho; label: string }[] = [
   { value: "everyone", label: "Everyone" },
   { value: "others", label: "Others" },
   { value: "me", label: "Me" },
