@@ -158,6 +158,20 @@ const kindLabel: Record<ListTarget["kind"], string> = { movie: "Movie", show: "S
 
 /// The regular collections in the title's library: tap one to add the title or take it out, or
 /// make a new one.
+/// A collection's poster, or a grey card with the collection glyph when it has none or it fails to load.
+function CollectionPoster({ src }: { src?: string }) {
+  const [failed, setFailed] = useState(false);
+  return (
+    <span className="flex h-15 w-10 shrink-0 items-center justify-center overflow-hidden rounded-md bg-slate-200 dark:bg-slate-800">
+      {src && !failed ? (
+        <img src={src} alt="" loading="lazy" onError={() => setFailed(true)} className="h-full w-full object-cover" />
+      ) : (
+        <SquareStack className="size-5 text-slate-500 dark:text-slate-400" aria-hidden="true" />
+      )}
+    </span>
+  );
+}
+
 export function CollectionSheet({ serverId, targets, onClose }: { serverId: string; targets: ListTarget[]; onClose: () => void }) {
   const [index, setIndex] = useState(0);
   const target = targets[Math.min(index, targets.length - 1)];
@@ -228,13 +242,7 @@ export function CollectionSheet({ serverId, targets, onClose }: { serverId: stri
                 aria-pressed={collection.member}
                 className="flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-slate-50 disabled:cursor-wait dark:hover:bg-slate-800/60"
               >
-                <span className="h-15 w-10 shrink-0 overflow-hidden rounded-md bg-slate-100 dark:bg-slate-800">
-                  {collection.poster ? (
-                    <img src={collection.poster} alt="" loading="lazy" className="h-full w-full object-cover" />
-                  ) : (
-                    <SquareStack className="m-auto mt-4 size-5 text-slate-400" aria-hidden="true" />
-                  )}
-                </span>
+                <CollectionPoster src={collection.poster} />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-medium">{collection.title}</span>
                   {collection.count !== undefined && (

@@ -47,6 +47,8 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
   or disk chart), and when libraries were last counted and how many are hidden.
 - Add to collection has a search field that filters the list as you type (ignoring case and
   accents). When nothing matches, it offers to make a collection with that name.
+- A collection whose poster is missing or doesn't load shows a grey card with the collection icon
+  instead of a broken image.
 - Stark reads the ratings of everyone else on a Plex server once a day, as it does yours, when it
   holds their Plex sign-in or can get it without a PIN through your Plex Home. A rating whose
   webhook never arrived, or was lost, still shows.
