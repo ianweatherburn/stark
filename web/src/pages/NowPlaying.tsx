@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { Link, useNavigate } from "react-router";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { ArrowLeft, ChevronDown, Crosshair, CircleStop, Cpu, EllipsisVertical, Film, Gauge, Globe, History, ImagePlus, Info, Lock, LockOpen, MessageSquare, MonitorPlay, Music, Pause, Play, RefreshCw, ScanSearch, Star, Tv, UserRound, Wifi, X } from "lucide-react";
+import { ArrowLeft, ChevronDown, ChevronsDownUp, ChevronsUpDown, Crosshair, CircleStop, Cpu, EllipsisVertical, Film, Gauge, Globe, History, ImagePlus, Info, Lock, LockOpen, MessageSquare, MonitorPlay, Music, Pause, Play, RefreshCw, ScanSearch, Star, Tv, UserRound, Wifi, X } from "lucide-react";
 import { ApiError, api, type NowPlayingSession, type PlaybackDecision, type ServerStatus, type Track } from "../lib/api";
 import { setServerChoice, useActivity, useCan, useServerChoice, useServers } from "../lib/hooks";
 import { ServerPicker } from "../components/ServerPicker";
@@ -24,6 +24,22 @@ import { PersonAvatar } from "../components/PersonAvatar";
 /// Stream details opened or closed by hand, per card, so opening one card leaves the others as
 /// they were. It lasts while Stark is open; new cards start from the Settings default.
 const detailsChoices = new Map<string, boolean>();
+const detailsListeners = new Set<() => void>();
+let detailsVersion = 0;
+function subscribeDetails(listener: () => void) {
+  detailsListeners.add(listener);
+  return () => detailsListeners.delete(listener);
+}
+/// Opens or closes stream details on the given cards, and tells every card and the page.
+function setDetails(ids: string[], open: boolean) {
+  for (const id of ids) detailsChoices.set(id, open);
+  detailsVersion += 1;
+  detailsListeners.forEach((listener) => listener());
+}
+/// Re-renders when any card's stream details open or close.
+function useDetailsVersion() {
+  return useSyncExternalStore(subscribeDetails, () => detailsVersion);
+}
 
 /// The person Stark knows the stream's user as, once it has seen them.
 function usePersonID(session: NowPlayingSession): number | undefined {
@@ -213,12 +229,9 @@ function SessionCard({ session: reportedSession, server, onOpen, onAction }: {
   const decision = decisionStyle[session.decision];
   const [detailsDefault] = useFlag(streamDetailsKey, true);
   const personID = usePersonID(reportedSession);
-  const [choice, setChoice] = useState<boolean | undefined>(() => detailsChoices.get(session.id));
-  const showDetails = choice ?? detailsDefault;
-  const toggleDetails = () => {
-    detailsChoices.set(session.id, !showDetails);
-    setChoice(!showDetails);
-  };
+  useDetailsVersion();
+  const showDetails = detailsChoices.get(session.id) ?? detailsDefault;
+  const toggleDetails = () => setDetails([session.id], !showDetails);
   const location = session.player.local === true ? "On your network" : session.player.local === false ? "Remote" : undefined;
 
   return (
@@ -816,6 +829,8 @@ export function NowPlayingPage() {
   const byServer = new Map((activity.data?.servers ?? []).map((entry) => [entry.serverID, entry]));
   const list = servers.data?.servers ?? [];
   const [showSuggestions] = useFlag(suggestionsKey, true);
+  const [detailsDefault] = useFlag(streamDetailsKey, true);
+  useDetailsVersion();
 
   if (servers.isSuccess && list.length === 0) {
     return (
@@ -835,10 +850,29 @@ export function NowPlayingPage() {
     : undefined;
   const others = list.filter((server) => server.id !== choice);
   const otherStreams = others.reduce((sum, server) => sum + (byServer.get(server.id)?.sessions.length ?? 0), 0);
+  // Expand all / Collapse all for the stream details on every card shown.
+  const shownIDs = shown.flatMap((server) => byServer.get(server.id)?.sessions ?? []).map((session) => session.id);
+  const anyOpen = shownIDs.some((id) => detailsChoices.get(id) ?? detailsDefault);
 
   return (
     <div className="space-y-6">
-      <PageTitle action={<ServerPicker allowAll />}>
+      <PageTitle
+        action={
+          <div className="flex items-center gap-2">
+            {shownIDs.length > 0 && (
+              <button
+                onClick={() => setDetails(shownIDs, !anyOpen)}
+                aria-label={anyOpen ? "Collapse all stream details" : "Expand all stream details"}
+                title={anyOpen ? "Collapse all" : "Expand all"}
+                className="inline-flex size-10 shrink-0 items-center justify-center rounded-full border border-slate-300 text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+              >
+                {anyOpen ? <ChevronsDownUp className="size-5" aria-hidden="true" /> : <ChevronsUpDown className="size-5" aria-hidden="true" />}
+              </button>
+            )}
+            <ServerPicker allowAll />
+          </div>
+        }
+      >
         Now Playing
       </PageTitle>
       {shown.map((server) => {
