@@ -22,8 +22,8 @@ statistics in a small SQLite database, and serves a web app that works on deskto
 browsers, in portrait and landscape, in light and dark mode.
 
 Stark treats Plex and Silo alike, and is designed so that
-Jellyfin can join later. It is the owner's tool: one Stark account, with optional sign-in through
-your linked Plex or Silo account.
+Jellyfin can join later. The owner runs it, and can let other people on their servers sign in
+with their own Plex or Silo account.
 
 > **Status:** active development, pre-1.0. Release 1.0 is planned once the roadmap is complete for both
 > Plex and Silo. See the [changelog](CHANGELOG.md) and the [roadmap](docs/ROADMAP.md).
@@ -54,34 +54,45 @@ your linked Plex or Silo account.
 - A "…" menu on each card: Item history, User history, Edit artwork, Fix match, Media details,
   Refresh metadata, Analyse (Plex) and Stop playback. Silo streams can also be paused, resumed and
   sent a message.
+- Rate titles with stars, heart them (Plex Watchlist, Silo Favorites) and add them to a collection,
+  with a search to find the collection or make a new one. One button expands or collapses every
+  card's stream details.
 
 **History, Users and Insights**
 - A history of every play, kept by Stark itself, with imports of Plex's and Silo's existing
-  history. Filter by person, server, period, media type and search.
+  history. Filter by period, Movies or TV, Everyone, Others or Me, person, server and search,
+  the same way as Insights. A title held in two Plex libraries (say 1080p and 4K) is counted once.
 - Users: everyone on your servers with plays and watch time. Sort by watch time, plays, last
   watched or name. Link a person's Plex and Silo accounts and give them an alias.
 - Stats over 24 hours to all time: plays and watch time, concurrent streams, when people watch,
-  top titles and people, players, platforms and transcode reasons.
+  top titles and people, players, platforms, transcode reasons and ratings. Each section has an
+  icon in the jump bar, and one button collapses or expands them all.
 - Library: each library's counts, size and age, recently added, A to Z browsing with filters and
   collections, and Scan, Refresh, Analyse and Empty trash.
 - Server health: CPU, memory, bandwidth, network, GPU and disk charts, live or for the last 12
-  hours, 24 hours or 7 days.
+  hours, 24 hours or 7 days. Notes about what a server can report sit behind an ⓘ next to its
+  name.
 
 **Servers and administration**
+- A Servers menu at the top right (a Servers tab on phones) shows every server's health,
+  connection and ping at a glance.
 - Server cards with health, connection (local, remote or relay) and latency, background activity
   with progress and cancel, scheduled tasks, and signed-in devices.
 - Manage users: library access, restrictions, invitations and removal, for Plex and Silo.
-- Logs: Stark's events and each server's own log, with a download of Plex's log files.
+- Logs: Stark's events, filtered by period and paged back as far as you scroll, and each server's
+  own live log, with a download of Plex's log files.
 - Update monitoring with release notes for new Plex releases and new Silo builds.
 
 **Everywhere**
-- Search every server and library at once from the top bar.
+- Search every server and library at once from the top bar, with your recent searches kept in the
+  browser. Copies of a title in several libraries show as one result.
 - Media details with Open in Plex or Silo, IMDb, TMDb, TVDB and Rotten Tomatoes links, each one
   optional.
 - Fix match and Edit artwork (choose a poster or background, or upload your own).
 - Opt-in alerts for streams, server health, high CPU or memory, nearly full disks, finished tasks
   and available updates, each sent to [Apprise](https://github.com/caronc/apprise) and/or listed on
-  the Events page. Plex Pass webhooks are supported too.
+  the Events page, including ratings, hearts and collection changes. Plex Pass webhooks are
+  supported too.
 - Light, dark and auto themes on every screen.
 
 **People who use Stark**
@@ -120,8 +131,16 @@ The screenshots use sample data. Server names, people and posters are placeholde
     <td><img src="docs/screenshots/artwork-desktop-light.png" alt="Edit artwork with poster choices"><br><sub><b>Edit artwork</b></sub></td>
   </tr>
   <tr>
+    <td><img src="docs/screenshots/servers-menu-desktop-dark.png" alt="The Servers menu listing each server's health and ping"><br><sub><b>Servers menu</b> in the top bar</sub></td>
+    <td><img src="docs/screenshots/events-desktop-dark.png" alt="Events log filtered by period"><br><sub><b>Logs > Events</b> with a period filter</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/collection-desktop-light.png" alt="Add to collection with a search field"><br><sub><b>Add to collection</b> with search</sub></td>
     <td><img src="docs/screenshots/release-notes-desktop-dark.png" alt="Release notes for a Plex update"><br><sub><b>Release notes</b> for an available update</sub></td>
+  </tr>
+  <tr>
     <td><img src="docs/screenshots/login-desktop-light.png" alt="Sign-in page with Plex and Silo buttons"><br><sub><b>Sign in</b> with a password, Plex or Silo</sub></td>
+    <td></td>
   </tr>
 </table>
 
@@ -155,7 +174,7 @@ On a phone, the sidebar becomes a tab bar:
 | Update checks | plex.tv release list (public or beta) | Build compared with Silo's `main` branch on GitHub | |
 
 Stark marks anything that needs Plex Pass, so a feature that is missing is never a silent failure.
-Tested against Plex Media Server 1.43 and Silo build 3105.
+Tested against Plex Media Server 1.43 and Silo build 3320.
 
 ## Deploy
 

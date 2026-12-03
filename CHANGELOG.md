@@ -60,6 +60,8 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
   separately for each person using Stark on it.
 - The phone tab bar gains Servers: Now Playing, History, Insights, Users, Servers, More. Servers
   moves above Logs in the sidebar to match.
+- README, roadmap, deploy guide and access decision record brought up to date, with new and
+  refreshed screenshots (Servers menu, Events, Add to collection).
 
 ### Fixed
 

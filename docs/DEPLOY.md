@@ -306,6 +306,7 @@ Stark is built to stay out of your servers' way:
 - **Search** in the top bar asks each Plex server (`/hubs/search`, up to 10 titles per type) and
   each Silo server (one catalog search, up to 30 titles) once per search, only after you stop
   typing for half a second. The same search within 2 minutes is answered from the browser.
+  Recent searches are kept in the browser only, and picking one runs it like typing it.
 - **Media details links** (IMDb, TMDb, TVDB, Rotten Tomatoes, Open in Plex or Silo) are built from
   the ids Media details already reads. Plex is asked for its ids with the same request
   (`includeGuids=1`); for a Silo episode Stark reads its show once more for the show's ids.
@@ -341,7 +342,10 @@ Stark is built to stay out of your servers' way:
   Stark stops at the first unrated title, so only the rated part is read; Silo lists the profile's
   ratings, and Stark looks up at most 100 titles a day it hasn't seen. Opening Media details
   updates Stark's copy of your rating from the answer it already reads. Insights > Ratings reads
-  only Stark's database.
+  only Stark's database. With the same daily read, Stark also reads the ratings of each other
+  person it holds a Plex token for (Plex Home users without a PIN, and people who sign in to Stark
+  with Plex), one person after another, so ratings they make in Plex itself reach Stark even
+  without a webhook.
 - **Watchlist, Favorites and collections.** The heart and Add to Collection on Now Playing,
   History, History details and Insights > Library cost almost nothing per page: Stark asks about
   every title on the page in one request, reads each title's ids once (Plex: one read per 50
