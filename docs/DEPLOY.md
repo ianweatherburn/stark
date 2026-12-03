@@ -354,10 +354,12 @@ Stark is built to stay out of your servers' way:
   asks. Changes you make elsewhere can take up to 10 minutes to show. Tapping the heart is one
   request. The collection list is read only when you open it: the library's collections and which
   ones hold the title, about two requests, plus one for each change.
-- **"Just added"** on Now Playing reads each shown server's newest movies and
-  newest episodes (the same reads as Insights > Library > Recently Added, 40 per library) when the
-  page opens and then at most every 10 minutes while the page is visible. Nothing is read while
-  the section is closed, turned off in Settings, or the tab is hidden.
+- **"Media"** on Now Playing reads one row of shows and one row of movies for each shown server,
+  as many titles as the row shows (5, 10, 20 or 30), sorted by the server: one request per library
+  on Plex, one request on Silo. Shows sorted by newest episode read the newest episodes 100 at a
+  time until there are enough shows (at most 5 requests per library, usually one). Each row is
+  read when the page opens and then at most every 10 minutes while the page is visible. Nothing is
+  read while the section is closed, turned off in Settings, or the tab is hidden.
 - **Pictures** of people are read with the account names (every 6 hours: Silo asks for each
   account's profiles), and each picture is downloaded at most once a week, the first time a page
   shows it. Plex pictures come from plex.tv, not your server.

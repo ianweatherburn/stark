@@ -48,6 +48,10 @@ struct RecentlyAddedResponse: ResponseCodable {
     var items: [AddedItem]
 }
 
+struct ShelfResponse: ResponseCodable {
+    var items: [ShelfItem]
+}
+
 struct BrowseResponse: ResponseCodable {
     var page: BrowsePage
 }
@@ -236,6 +240,19 @@ actor FeatureService {
         }
     }
 
+    // MARK: Now Playing > Media
+
+    static let shelfLengths = [5, 10, 20, 30]
+
+    func shelf(serverID: String, kind: String, sort: ShelfSort, descending: Bool, limit: Int) async throws -> [ShelfItem] {
+        let (_, client) = try await client(serverID)
+        let poster: (String) -> String? = { ServerManager.posterPath(serverID: serverID, imagePath: $0) }
+        switch client {
+        case .plex(let plex): return try await plex.shelf(kind: kind, sort: sort, descending: descending, limit: limit, posterPath: poster)
+        case .silo(let silo): return try await silo.shelf(kind: kind, sort: sort, descending: descending, limit: limit, posterPath: poster)
+        }
+    }
+
     func forget(_ serverID: String) {
         counting.remove(serverID)
     }
@@ -343,5 +360,16 @@ func addFeatureRoutes(_ group: RouterGroup<StarkRequestContext>, _ services: Sta
     group.get("features/{server}/recent") { request, context -> RecentlyAddedResponse in
         let type = request.uri.queryParameters.get("type") ?? "all"
         return RecentlyAddedResponse(items: try await services.features.recentlyAdded(serverID: server(context), type: type))
+    }
+
+    group.get("features/{server}/shelf") { request, context -> ShelfResponse in
+        let query = request.uri.queryParameters
+        let kind = query.get("kind") ?? ""
+        guard kind == "show" || kind == "movie",
+              let sort = ShelfSort(rawValue: query.get("sort") ?? ""),
+              let limit = query.get("limit").flatMap(Int.init), FeatureService.shelfLengths.contains(limit)
+        else { throw HTTPError(.badRequest) }
+        let descending = (query.get("order") ?? "desc") != "asc"
+        return ShelfResponse(items: try await services.features.shelf(serverID: server(context), kind: kind, sort: sort, descending: descending, limit: limit))
     }
 }

@@ -776,6 +776,25 @@ export interface AddedItem {
   libraries?: string[];
 }
 
+/** One poster on a Now Playing Media row, with the value the row is sorted on. */
+export interface ShelfItem {
+  id: string;
+  kind: "movie" | "show";
+  title: string;
+  year?: number;
+  posterPath?: string;
+  addedAt?: string;
+  /** Shows: when the newest episode arrived, and which it was, where Stark knows. */
+  lastEpisodeAt?: string;
+  lastSeason?: number;
+  lastEpisode?: number;
+  /** YYYY-MM-DD. */
+  releaseDate?: string;
+  /** 0 to 10: Plex's audience rating, Silo's TMDB (or IMDb) rating. */
+  rating?: number;
+  libraries?: string[];
+}
+
 // History, Users and Manage Users.
 
 export type HistoryWho = "everyone" | "others" | "me";
@@ -1112,6 +1131,11 @@ export const api = {
   countLibraries: (serverId: string) => request<void>("POST", `/api/features/${encodeURIComponent(serverId)}/libraries/count`),
   recentlyAdded: (serverId: string, type: "all" | "movie" | "show") =>
     request<{ items: AddedItem[] }>("GET", `/api/features/${encodeURIComponent(serverId)}/recent?type=${type}`),
+  shelf: (serverId: string, kind: "show" | "movie", sort: string, order: "desc" | "asc", limit: number) =>
+    request<{ items: ShelfItem[] }>(
+      "GET",
+      `/api/features/${encodeURIComponent(serverId)}/shelf?kind=${kind}&sort=${encodeURIComponent(sort)}&order=${order}&limit=${limit}`,
+    ),
   updates: () => request<UpdateReport>("GET", "/api/updates"),
   saveUpdateSettings: (settings: UpdateSettings) => request<UpdateReport>("PUT", "/api/updates/settings", settings),
   checkUpdates: () => request<UpdateReport>("POST", "/api/updates/check"),

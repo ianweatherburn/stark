@@ -110,6 +110,13 @@ both Plex and Silo. Jellyfin follows later.
 - Fixes: Plex webhook ratings credited to whoever rated (not always the owner), rating alerts
   show stars only, and other people's Plex ratings are read daily.
 
+## 0.12.0: Media on Now Playing
+
+- "Just added" is now "Media": a row of shows and a row of movies per server, each sorted by last
+  episode added (shows), date added, release date or rating, newest or oldest first. Defaults and
+  the number of posters (5, 10, 20 or 30) are in Settings.
+- Fix: the shows row could show fewer than 10 shows when one show added many episodes at once.
+
 ## Next
 
 - Web Push notifications, with the reverse-proxy and HTTPS release: iPhone and iPad allow Web Push

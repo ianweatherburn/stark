@@ -26,11 +26,11 @@ extension PlexMediaServerClient {
     }
 
     /// One page of a library's movies (type 1), shows (2) or episodes (4), newest added first.
-    func libraryPage(section: String, type: Int, start: Int, size: Int) async throws -> (items: [PlexLibraryItem], total: Int?) {
+    func libraryPage(section: String, type: Int, start: Int, size: Int, sort: String = "addedAt:desc") async throws -> (items: [PlexLibraryItem], total: Int?) {
         guard section.allSatisfy(\.isNumber) else { throw ServerClientError.notFound }
         let container = try await get(
             "library/sections/\(section)/all",
-            query: [("type", String(type)), ("sort", "addedAt:desc"), ("X-Plex-Container-Start", String(start)), ("X-Plex-Container-Size", String(size))],
+            query: [("type", String(type)), ("sort", sort), ("X-Plex-Container-Start", String(start)), ("X-Plex-Container-Size", String(size))],
             as: PlexPageEnvelope.self, timeout: .seconds(60)
         ).MediaContainer
         return (container.Metadata ?? [], container.totalSize?.value)

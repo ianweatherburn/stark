@@ -7,7 +7,11 @@ import { Section } from "../components/Section";
 import { NotificationSettings } from "./Alerts";
 import { useCan, useServers } from "../lib/hooks";
 import { PinForm, PlexProfileForm, StarkUsersSettings } from "./StarkUsers";
-import { clearAllSearchHistory, searchHistoryLimitKey, searchHistoryLimits, streamDetailsKey, suggestionsKey, useChoice, useFlag } from "../lib/preferences";
+import {
+  clearAllSearchHistory, mediaCountKey, mediaCounts, mediaSortFields, mediaSortLabels, searchHistoryLimitKey, searchHistoryLimits, streamDetailsKey, suggestionsKey,
+  useChoice, useFlag, useMediaDefaultSort, type MediaKind, type MediaSort,
+} from "../lib/preferences";
+import { orderLabel } from "../components/MediaShelf";
 import { ThemePicker } from "../components/ThemePicker";
 import { KindMark } from "../components/ServerBits";
 import { UpdateBadge } from "../components/UpdateBadge";
@@ -106,6 +110,46 @@ function UpdateMonitoring() {
   );
 }
 
+const selectClass = "min-h-11 w-full max-w-xs rounded-lg border border-slate-300 bg-white px-3 text-base dark:border-slate-700 dark:bg-slate-950";
+
+/// Media rows: how many posters, and the default sort of each row.
+function MediaSettings() {
+  const [count, setCount] = useChoice(mediaCountKey, mediaCounts, "10");
+  return (
+    <div className="space-y-3 border-l-2 border-slate-200 pl-3 dark:border-slate-800">
+      <div>
+        <label className="block text-sm font-medium" htmlFor="media-count">Posters in each row</label>
+        <select id="media-count" value={count} onChange={(event) => setCount(event.target.value as (typeof mediaCounts)[number])} className={selectClass}>
+          {mediaCounts.map((value) => <option key={value} value={value}>{value}</option>)}
+        </select>
+      </div>
+      <MediaDefaultSort kind="show" />
+      <MediaDefaultSort kind="movie" />
+      <p className="text-sm text-slate-600 dark:text-slate-400">
+        The arrows beside each row change its sort, and Stark remembers your last choice. Changing a default here puts that row back to it. Plex sorts by audience rating,
+        Silo by its own rating. Saved for this browser.
+      </p>
+    </div>
+  );
+}
+
+function MediaDefaultSort({ kind }: { kind: MediaKind }) {
+  const [sort, setSort] = useMediaDefaultSort(kind);
+  const id = `media-sort-${kind}`;
+  return (
+    <div>
+      <label className="block text-sm font-medium" htmlFor={id}>{kind === "show" ? "Shows" : "Movies"}: default sort</label>
+      <select id={id} value={sort} onChange={(event) => setSort(event.target.value as MediaSort)} className={selectClass}>
+        {mediaSortFields[kind].flatMap((field) =>
+          (["desc", "asc"] as const).map((order) => (
+            <option key={`${field}:${order}`} value={`${field}:${order}`}>{mediaSortLabels[field]}, {orderLabel(field, order).toLowerCase()}</option>
+          )),
+        )}
+      </select>
+    </div>
+  );
+}
+
 export function SettingsPage() {
   const me = useQuery({ queryKey: ["me"], queryFn: api.me });
   const admin = useCan("admin");
@@ -166,12 +210,13 @@ export function SettingsPage() {
           </p>
         </div>
         <div>
-          <Toggle label="Show Just added" checked={showSuggestions} onChange={setShowSuggestions} />
+          <Toggle label="Show Media" checked={showSuggestions} onChange={setShowSuggestions} />
           <p className="text-sm text-slate-600 dark:text-slate-400">
-            The 10 newest shows and movies on each server, under the streams on Now Playing. Its line closes and opens it. Read from each server at most every 10 minutes, and
-            not at all while it's closed or turned off. Saved for this browser.
+            A row of shows and a row of movies for each server, under the streams on Now Playing. Its line closes and opens it. Read from each server at most every 10 minutes,
+            and not at all while it's closed or turned off. Saved for this browser.
           </p>
         </div>
+        {showSuggestions && <MediaSettings />}
       </Section>
       <Section id="search" title="Search" summary={historyLimit === "0" ? "History off" : `Remembers ${historyLimit} searches`}>
         <label className="block text-sm font-medium" htmlFor="search-history-limit">Search history</label>

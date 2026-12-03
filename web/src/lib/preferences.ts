@@ -25,6 +25,16 @@ function write(key: string, value: string) {
 
 const memory = new Map<string, string>();
 
+function forget(key: string) {
+  try {
+    localStorage.removeItem(key);
+  } catch {
+    // Nothing stored.
+  }
+  memory.delete(key);
+  listeners.forEach((listener) => listener());
+}
+
 function subscribe(listener: () => void) {
   listeners.add(listener);
   return () => listeners.delete(listener);
@@ -48,10 +58,45 @@ export function useChoice<T extends string>(key: string, values: readonly T[], f
 export const streamDetailsKey = "stark.nowPlaying.details";
 /// Whether Logs hides the API requests Silo logs, which include Stark's own reads.
 export const hideRequestsKey = "stark.logs.hideRequests";
-/// Whether Now Playing ends with "Just added" (recently added shows and movies).
+/// Whether Now Playing ends with "Media" (rows of shows and movies). The key predates the name.
 export const suggestionsKey = "stark.nowPlaying.suggestions";
 /// Whether that section is open; its separator line closes and opens it.
 export const suggestionsOpenKey = "stark.nowPlaying.suggestionsOpen";
+
+/// Media rows on Now Playing: how many posters each row shows, and how each is sorted. Settings
+/// sets the default sort; a sort picked on Now Playing is remembered until Settings changes it.
+export const mediaCountKey = "stark.media.count";
+export const mediaCounts = ["5", "10", "20", "30"] as const;
+export type MediaKind = "show" | "movie";
+export type MediaSortField = "lastEpisode" | "added" | "released" | "rating";
+export type MediaSort = `${MediaSortField}:${"desc" | "asc"}`;
+export const mediaSortFields: Record<MediaKind, readonly MediaSortField[]> = {
+  show: ["lastEpisode", "added", "released", "rating"],
+  movie: ["added", "released", "rating"],
+};
+export const mediaSortLabels: Record<MediaSortField, string> = {
+  lastEpisode: "Last episode added",
+  added: "Date added",
+  released: "Release date",
+  rating: "Rating",
+};
+export const mediaSortDefaults: Record<MediaKind, MediaSort> = { show: "lastEpisode:desc", movie: "added:desc" };
+export const mediaSorts = (kind: MediaKind): MediaSort[] =>
+  mediaSortFields[kind].flatMap((field) => [`${field}:desc` as MediaSort, `${field}:asc` as MediaSort]);
+const mediaDefaultKey = (kind: MediaKind) => `stark.media.defaultSort.${kind}`;
+const mediaSortKey = (kind: MediaKind) => `stark.media.sort.${kind}`;
+
+/// The default sort for a Media row, as Settings sets it. Changing it also resets the row.
+export function useMediaDefaultSort(kind: MediaKind): [MediaSort, (value: MediaSort) => void] {
+  const [value, setValue] = useChoice(mediaDefaultKey(kind), mediaSorts(kind), mediaSortDefaults[kind]);
+  return [value, (next: MediaSort) => { setValue(next); forget(mediaSortKey(kind)); }];
+}
+
+/// A Media row's sort: the last one picked on Now Playing, else the default from Settings.
+export function useMediaSort(kind: MediaKind): [MediaSort, (value: MediaSort) => void] {
+  const [fallback] = useMediaDefaultSort(kind);
+  return useChoice(mediaSortKey(kind), mediaSorts(kind), fallback);
+}
 
 /// How many past searches the search field remembers ("0" turns history off).
 export const searchHistoryLimitKey = "stark.search.historyLimit";
