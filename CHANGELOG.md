@@ -29,6 +29,11 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
 
 ### Fixed
 
+- A rating someone else made in Plex (a Plex Home user or a friend) was kept as the owner's own
+  rating, because Stark read Plex's "owner" flag, which is set on every event the owner's webhook
+  sends. Stark now uses the account that rated. The wrongly kept rating then vanished at the next
+  daily read of the owner's ratings, or when the owner opened the title.
+
 - The heart and Add to Collection buttons are stacked, heart on top, on every page and screen
   size: Now Playing, History, History details and Insights > Library. On a Now Playing card they
   sit under the ⋮ menu, the heart beside the subtitle and the collection button beside the stars.

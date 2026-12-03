@@ -265,9 +265,10 @@ actor RatingsCenter {
         // A webhook without a rating says nothing about it; 0 or -1 means it was cleared.
         guard let reported = payload.rating ?? payload.metadata?.userRating else { return false }
         do {
-            let external = payload.owner == true ? "1" : payload.account?.id.map(String.init)
-            guard let external else { return echo }
-            let account = try await watch.accountID(serverID: serverID, externalID: external, name: payload.owner == true ? nil : payload.account?.title)
+            // Account is whoever rated (the owner is 1). Plex's `owner` flag only says the webhook is the
+            // server owner's, which it is for everyone's events, so it says nothing about who rated.
+            guard let external = payload.account?.id.map(String.init) else { return echo }
+            let account = try await watch.accountID(serverID: serverID, externalID: external, name: external == "1" ? nil : payload.account?.title)
             let meta = payload.metadata
             let isEpisode = meta?.type == "episode", isSeason = meta?.type == "season"
             let facts = Facts(

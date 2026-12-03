@@ -102,4 +102,16 @@ import StarkCore
         #expect(try await s.database.query("SELECT rating FROM ratings").first?.column("rating")?.integer == 6)
         try await s.database.close()
     }
+
+    @Test func plexWebhookRatingBelongsToWhoeverRatedEvenOnTheOwnersWebhook() async throws {
+        let s = try await setup()
+        // The owner's webhook carries everyone's events with "owner": true; Account says who rated.
+        let michelle = try JSONDecoder().decode(PlexWebhookPayload.self, from: Data(#"{"event":"media.rate","rating":8,"user":false,"owner":true,"Account":{"id":7,"title":"Michelle"},"Metadata":{"ratingKey":"20","type":"movie","title":"All for Christmas","year":2026}}"#.utf8))
+        _ = await s.ratings.plexWebhook(serverID: "p", payload: michelle)
+        let owner = try JSONDecoder().decode(PlexWebhookPayload.self, from: Data(#"{"event":"media.rate","rating":6,"user":true,"owner":true,"Account":{"id":1,"title":"Ian"},"Metadata":{"ratingKey":"21","type":"movie","title":"Heat"}}"#.utf8))
+        _ = await s.ratings.plexWebhook(serverID: "p", payload: owner)
+        let rows = try await s.database.query("SELECT r.item_id, a.external_id FROM ratings r JOIN watch_accounts a ON a.id = r.account_id ORDER BY r.item_id")
+        #expect(rows.map { $0.column("external_id")?.string } == ["7", "1"])
+        try await s.database.close()
+    }
 }
