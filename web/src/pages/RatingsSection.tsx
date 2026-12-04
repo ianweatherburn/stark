@@ -82,11 +82,15 @@ export function RatingsBody({ period, server, who, media }: { period: StatsPerio
         </ChartCard>
         <ChartCard
           title={selected ? `Rated ${starsLabel(selected)}` : "Best rated"}
-          action={selected ? (
-            <button type="button" onClick={() => setSelected(undefined)} className="min-h-9 text-xs font-medium text-sky-600 dark:text-sky-400">All ratings</button>
-          ) : undefined}
+          action={
+            <span className="flex items-center gap-3">
+              {selected && (
+                <button type="button" onClick={() => setSelected(undefined)} className="min-h-9 text-xs font-medium text-sky-600 dark:text-sky-400">All ratings</button>
+              )}
+              <ListMediaFilter value={listMedia} onChange={setListMedia} />
+            </span>
+          }
         >
-          <ListMediaFilter value={listMedia} onChange={setListMedia} />
           {titles.error && <ErrorText error={titles.error} />}
           {titles.data && <RatedList titles={titles.data.titles} />}
         </ChartCard>
@@ -104,7 +108,7 @@ const listMediaOptions: { value: StatsMedia; label: string }[] = [
 /// All / Movies / TV for the list of rated titles.
 function ListMediaFilter({ value, onChange }: { value: StatsMedia; onChange: (value: StatsMedia) => void }) {
   return (
-    <div role="radiogroup" aria-label="Show movies or TV" className="mb-2 inline-flex rounded-lg border border-slate-300 p-0.5 dark:border-slate-700">
+    <div role="radiogroup" aria-label="Show movies or TV" className="inline-flex rounded-lg border border-slate-300 p-0.5 dark:border-slate-700">
       {listMediaOptions.map((option) => {
         const active = value === option.value;
         return (
