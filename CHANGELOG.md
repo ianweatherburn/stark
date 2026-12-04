@@ -23,6 +23,9 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
   the default sort for Shows (Last episode added, newest first) and Movies (Date added, newest
   first), and how many posters each row shows (5, 10, 20 or 30; 10 by default). Changing a default
   puts that row back to it.
+- Insights > Stats > Ratings: the list of rated titles has its own All / Movies / TV switch, which
+  works with all ratings or a chosen star rating. It starts from the page's Movies or TV filter and
+  follows it when that changes.
 
 ### Fixed
 

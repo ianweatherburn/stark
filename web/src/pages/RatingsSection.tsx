@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api, type CastMember, type RatedTitle, type StatsMedia, type StatsPeriod, type StatsWho } from "../lib/api";
 import { ChartCard } from "../components/StatsCharts";
@@ -14,13 +14,17 @@ import { Poster, Tile } from "./WatchStats";
 /// Reads only Stark's own record of ratings.
 export function RatingsBody({ period, server, who, media }: { period: StatsPeriod; server: string; who: StatsWho; media: StatsMedia }) {
   const [selected, setSelected] = useState<number | undefined>(undefined);
+  // The title list's own Movies / TV choice. It starts from the page's filter and follows it
+  // when that changes, and works with or without a star rating picked.
+  const [listMedia, setListMedia] = useState<StatsMedia>(media);
+  useEffect(() => setListMedia(media), [media]);
   const summary = useQuery({
     queryKey: ["stats", "ratings", period, server, who, media],
     queryFn: () => api.statsRatings(period, server, who, media),
   });
   const titles = useQuery({
-    queryKey: ["stats", "ratings", "titles", period, server, who, media, selected],
-    queryFn: () => api.statsRatedTitles(period, server, who, media, selected),
+    queryKey: ["stats", "ratings", "titles", period, server, who, listMedia, selected],
+    queryFn: () => api.statsRatedTitles(period, server, who, listMedia, selected),
   });
   const data = summary.data;
   if (summary.error) return <ErrorText error={summary.error} />;
@@ -82,10 +86,42 @@ export function RatingsBody({ period, server, who, media }: { period: StatsPerio
             <button type="button" onClick={() => setSelected(undefined)} className="min-h-9 text-xs font-medium text-sky-600 dark:text-sky-400">All ratings</button>
           ) : undefined}
         >
+          <ListMediaFilter value={listMedia} onChange={setListMedia} />
           {titles.error && <ErrorText error={titles.error} />}
           {titles.data && <RatedList titles={titles.data.titles} />}
         </ChartCard>
       </div>
+    </div>
+  );
+}
+
+const listMediaOptions: { value: StatsMedia; label: string }[] = [
+  { value: "all", label: "All" },
+  { value: "movie", label: "Movies" },
+  { value: "tv", label: "TV" },
+];
+
+/// All / Movies / TV for the list of rated titles.
+function ListMediaFilter({ value, onChange }: { value: StatsMedia; onChange: (value: StatsMedia) => void }) {
+  return (
+    <div role="radiogroup" aria-label="Show movies or TV" className="mb-2 inline-flex rounded-lg border border-slate-300 p-0.5 dark:border-slate-700">
+      {listMediaOptions.map((option) => {
+        const active = value === option.value;
+        return (
+          <button
+            key={option.value}
+            type="button"
+            role="radio"
+            aria-checked={active}
+            onClick={() => onChange(option.value)}
+            className={`min-h-9 rounded-md px-3 text-xs font-medium ${
+              active ? "bg-sky-600 text-white dark:bg-sky-500 dark:text-slate-950" : "text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
+            }`}
+          >
+            {option.label}
+          </button>
+        );
+      })}
     </div>
   );
 }

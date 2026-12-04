@@ -115,6 +115,7 @@ both Plex and Silo. Jellyfin follows later.
 - "Just added" is now "Media": a row of shows and a row of movies per server, each sorted by last
   episode added (shows), date added, release date or rating, newest or oldest first. Defaults and
   the number of posters (5, 10, 20 or 30) are in Settings.
+- An All / Movies / TV switch on the Insights > Stats > Ratings title list.
 - Fix: the shows row could show fewer than 10 shows when one show added many episodes at once.
 
 ## Next
