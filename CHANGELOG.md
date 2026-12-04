@@ -23,11 +23,17 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
   the default sort for Shows (Last episode added, newest first) and Movies (Date added, newest
   first), and how many posters each row shows (5, 10, 20 or 30; 10 by default). Changing a default
   puts that row back to it.
-- Insights > Stats > Ratings: the list of rated titles has its own All / Movies / TV switch, which
-  works with all ratings or a chosen star rating. It starts from the page's Movies or TV filter and
-  follows it when that changes.
+- Insights > Stats > Ratings: the list of rated titles has a sort menu (Rating, Title, Year
+  released or Date rated) and an arrow that reverses it. Ties go to the higher rating, then the
+  title A to Z. With all ratings it starts at Rating, highest first; with one star rating picked,
+  at Year released, newest first. Stark remembers your last choice for each. To go back to all
+  ratings, tap the picked rating again (the "All ratings" link is gone). The section follows the
+  page's Movies or TV and Everyone / Others / Me filters.
 
 ### Fixed
+
+- Insights > Stats > Ratings with Others, for someone who isn't an admin but may see everyone's
+  stats, also counted their own ratings.
 
 - The shows row could show fewer than 10 shows, and a different number on two devices. It was
   built from the 40 newest episodes, so one show adding a season at once crowded out the rest, and

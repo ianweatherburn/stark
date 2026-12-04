@@ -1,10 +1,12 @@
-import { useEffect, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { api, type CastMember, type RatedTitle, type StatsMedia, type StatsPeriod, type StatsWho } from "../lib/api";
+import { useState } from "react";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { ArrowDownWideNarrow, ArrowUpDown, ArrowUpNarrowWide } from "lucide-react";
+import { api, type CastMember, type RatedSort, type RatedTitle, type StatsMedia, type StatsPeriod, type StatsWho } from "../lib/api";
+import { ratedSortKey, useChoice } from "../lib/preferences";
 import { ChartCard } from "../components/StatsCharts";
 import { ErrorText } from "../components/Form";
 import { MediaDetailsView, PersonView } from "../components/MediaPanels";
-import { Sheet } from "../components/Sheet";
+import { MenuButton, MenuChoice, MenuHeading, Sheet, iconButton } from "../components/Sheet";
 import { KindMark } from "../components/ServerBits";
 import { useServers } from "../lib/hooks";
 import { Stars, starsLabel } from "../components/StarRating";
@@ -14,17 +16,16 @@ import { Poster, Tile } from "./WatchStats";
 /// Reads only Stark's own record of ratings.
 export function RatingsBody({ period, server, who, media }: { period: StatsPeriod; server: string; who: StatsWho; media: StatsMedia }) {
   const [selected, setSelected] = useState<number | undefined>(undefined);
-  // The title list's own Movies / TV choice. It starts from the page's filter and follows it
-  // when that changes, and works with or without a star rating picked.
-  const [listMedia, setListMedia] = useState<StatsMedia>(media);
-  useEffect(() => setListMedia(media), [media]);
+  const picked = selected !== undefined;
+  const [sort, setSort] = useChoice<RatedSort>(ratedSortKey(picked), ratedSorts, picked ? "year:desc" : "rating:desc");
   const summary = useQuery({
     queryKey: ["stats", "ratings", period, server, who, media],
     queryFn: () => api.statsRatings(period, server, who, media),
   });
   const titles = useQuery({
-    queryKey: ["stats", "ratings", "titles", period, server, who, listMedia, selected],
-    queryFn: () => api.statsRatedTitles(period, server, who, listMedia, selected),
+    queryKey: ["stats", "ratings", "titles", period, server, who, media, selected, sort],
+    queryFn: () => api.statsRatedTitles(period, server, who, media, selected, sort),
+    placeholderData: keepPreviousData,
   });
   const data = summary.data;
   if (summary.error) return <ErrorText error={summary.error} />;
@@ -44,7 +45,7 @@ export function RatingsBody({ period, server, who, media }: { period: StatsPerio
         <ChartCard
           title="Ratings"
           action={<Legend media={media} />}
-          note="Tap a rating to see its titles. Your own ratings come from Plex and Silo; other people's only from Plex's rating webhook, as Silo doesn't share them."
+          note="Tap a rating to see its titles, and tap it again for all of them. Your own ratings come from Plex and Silo; other people's only from Plex's rating webhook, as Silo doesn't share them."
         >
           {data.total === 0 ? (
             <p className="text-sm text-slate-500">No ratings in this period. Rate a title with the stars on Now Playing or in Media details.</p>
@@ -82,14 +83,7 @@ export function RatingsBody({ period, server, who, media }: { period: StatsPerio
         </ChartCard>
         <ChartCard
           title={selected ? `Rated ${starsLabel(selected)}` : "Best rated"}
-          action={
-            <span className="flex items-center gap-3">
-              {selected && (
-                <button type="button" onClick={() => setSelected(undefined)} className="min-h-9 text-xs font-medium text-sky-600 dark:text-sky-400">All ratings</button>
-              )}
-              <ListMediaFilter value={listMedia} onChange={setListMedia} />
-            </span>
-          }
+          action={<RatedSortMenu sort={sort} onChange={setSort} />}
         >
           {titles.error && <ErrorText error={titles.error} />}
           {titles.data && <RatedList titles={titles.data.titles} />}
@@ -99,34 +93,51 @@ export function RatingsBody({ period, server, who, media }: { period: StatsPerio
   );
 }
 
-const listMediaOptions: { value: StatsMedia; label: string }[] = [
-  { value: "all", label: "All" },
-  { value: "movie", label: "Movies" },
-  { value: "tv", label: "TV" },
-];
+const ratedSorts: RatedSort[] = (["rating", "title", "year", "rated"] as const).flatMap((field) => [`${field}:desc` as RatedSort, `${field}:asc` as RatedSort]);
+const ratedSortLabels = { rating: "Rating", title: "Title", year: "Year released", rated: "Date rated" } as const;
 
-/// All / Movies / TV for the list of rated titles.
-function ListMediaFilter({ value, onChange }: { value: StatsMedia; onChange: (value: StatsMedia) => void }) {
+function orderWords(field: keyof typeof ratedSortLabels, order: string): string {
+  if (field === "title") return order === "asc" ? "A to Z" : "Z to A";
+  if (field === "rating") return order === "desc" ? "highest first" : "lowest first";
+  return order === "desc" ? "newest first" : "oldest first";
+}
+
+/// The list's sort: a menu for the field and an arrow that reverses it.
+function RatedSortMenu({ sort, onChange }: { sort: RatedSort; onChange: (sort: RatedSort) => void }) {
+  const [field, order] = sort.split(":") as [keyof typeof ratedSortLabels, "desc" | "asc"];
+  const OrderIcon = order === "desc" ? ArrowDownWideNarrow : ArrowUpNarrowWide;
+  const flip = order === "desc" ? "asc" : "desc";
   return (
-    <div role="radiogroup" aria-label="Show movies or TV" className="inline-flex rounded-lg border border-slate-300 p-0.5 dark:border-slate-700">
-      {listMediaOptions.map((option) => {
-        const active = value === option.value;
-        return (
-          <button
-            key={option.value}
-            type="button"
-            role="radio"
-            aria-checked={active}
-            onClick={() => onChange(option.value)}
-            className={`min-h-9 rounded-md px-3 text-xs font-medium ${
-              active ? "bg-sky-600 text-white dark:bg-sky-500 dark:text-slate-950" : "text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
-            }`}
-          >
-            {option.label}
-          </button>
-        );
-      })}
-    </div>
+    <span className="flex items-center">
+      <span className="mr-1 hidden text-xs text-slate-500 sm:inline">{ratedSortLabels[field]}, {orderWords(field, order)}</span>
+      <MenuButton label={`Sort titles: ${ratedSortLabels[field]}`} icon={<ArrowUpDown className="size-4" aria-hidden="true" />} bare width="w-56">
+        {(close) => (
+          <div role="menu" aria-label="Sort titles">
+            <MenuHeading>Sort by</MenuHeading>
+            {(Object.keys(ratedSortLabels) as (keyof typeof ratedSortLabels)[]).map((option) => (
+              <MenuChoice key={option} selected={field === option} onSelect={() => { onChange(`${option}:${order}`); close(); }}>
+                {ratedSortLabels[option]}
+              </MenuChoice>
+            ))}
+            <MenuHeading>Order</MenuHeading>
+            {(["desc", "asc"] as const).map((option) => (
+              <MenuChoice key={option} selected={order === option} onSelect={() => { onChange(`${field}:${option}`); close(); }}>
+                {orderWords(field, option).replace(/^./, (c) => c.toUpperCase())}
+              </MenuChoice>
+            ))}
+          </div>
+        )}
+      </MenuButton>
+      <button
+        type="button"
+        onClick={() => onChange(`${field}:${flip}`)}
+        className={`${iconButton} text-slate-500`}
+        aria-label={`${ratedSortLabels[field]}, ${orderWords(field, order)}. Switch to ${orderWords(field, flip)}`}
+        title={`${orderWords(field, order)} (tap to reverse)`}
+      >
+        <OrderIcon className="size-4" aria-hidden="true" />
+      </button>
+    </span>
   );
 }
 

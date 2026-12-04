@@ -98,6 +98,10 @@ export function useMediaSort(kind: MediaKind): [MediaSort, (value: MediaSort) =>
   return useChoice(mediaSortKey(kind), mediaSorts(kind), fallback);
 }
 
+/// Insights > Stats > Ratings: the title list's sort, remembered separately for all ratings and
+/// for one star rating picked.
+export const ratedSortKey = (picked: boolean) => `stark.ratings.sort.${picked ? "picked" : "all"}`;
+
 /// How many past searches the search field remembers ("0" turns history off).
 export const searchHistoryLimitKey = "stark.search.historyLimit";
 export const searchHistoryLimits = ["0", "5", "10", "20", "50"] as const;

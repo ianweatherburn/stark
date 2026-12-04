@@ -688,6 +688,9 @@ export interface RatingsSummary {
   othersAvailable: boolean;
 }
 
+/** How Insights > Stats > Ratings lists titles: field and direction. */
+export type RatedSort = `${"rating" | "title" | "year" | "rated"}:${"desc" | "asc"}`;
+
 export interface RatedTitle {
   serverID: string;
   itemID: string;
@@ -1182,10 +1185,12 @@ export const api = {
     request<{ parents: RatingParent[] }>("GET", `/api/servers/${encodeURIComponent(serverId)}/items/${encodeURIComponent(itemId)}/parents`),
   statsRatings: (period: StatsPeriod, server: StatsServers, who?: StatsWho, media?: StatsMedia) =>
     request<RatingsSummary>("GET", `/api/stats/ratings?${statsQuery(period, server, who, media)}`),
-  statsRatedTitles: (period: StatsPeriod, server: StatsServers, who: StatsWho | undefined, media: StatsMedia | undefined, rating?: number) =>
+  statsRatedTitles: (period: StatsPeriod, server: StatsServers, who: StatsWho | undefined, media: StatsMedia | undefined, rating?: number, sort?: RatedSort) =>
     request<{ rating?: number; titles: RatedTitle[] }>(
       "GET",
-      `/api/stats/ratings/titles?${statsQuery(period, server, who, media)}${rating ? `&rating=${rating}` : ""}`,
+      `/api/stats/ratings/titles?${statsQuery(period, server, who, media)}${rating ? `&rating=${rating}` : ""}${
+        sort ? `&sort=${sort.split(":")[0]}&order=${sort.split(":")[1]}` : ""
+      }`,
     ),
   statsPersonLookup: (serverId: string, userId: string | undefined, name: string) =>
     request<{ personID?: number }>(
