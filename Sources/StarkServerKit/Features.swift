@@ -179,15 +179,17 @@ actor FeatureService {
 
     /// One page of a library: movies or shows by title, optionally filtered. Read only while
     /// someone is browsing, a page of 100 at a time.
-    func browse(serverID: String, library: String, kind: String, filter: String?, value: String?, next: String?) async throws -> BrowsePage {
+    func browse(serverID: String, library: String, kind: String, filter: String?, value: String?, next: String?,
+                sort: BrowseSort = .title, descending: Bool = false) async throws -> BrowsePage {
         let (_, client) = try await client(serverID)
         let poster: (String) -> String? = { ServerManager.posterPath(serverID: serverID, imagePath: $0) }
         switch client {
         case .plex(let plex):
             return try await plex.browse(section: library, shows: kind == "show", filter: filter, value: value, start: next.flatMap(Int.init) ?? 0,
-                                         posterPath: poster)
+                                         sort: sort, descending: descending, posterPath: poster)
         case .silo(let silo):
-            return try await silo.browse(library: library, kind: kind, filter: filter, value: value, cursor: next, posterPath: poster)
+            return try await silo.browse(library: library, kind: kind, filter: filter, value: value, cursor: next, sort: sort, descending: descending,
+                                         posterPath: poster)
         }
     }
 
@@ -327,7 +329,8 @@ func addFeatureRoutes(_ group: RouterGroup<StarkRequestContext>, _ services: Sta
         let query = request.uri.queryParameters
         return BrowseResponse(page: try await services.features.browse(
             serverID: server(context), library: part(context, "library"), kind: kind(request),
-            filter: query.get("filter"), value: query.get("value"), next: query.get("next")
+            filter: query.get("filter"), value: query.get("value"), next: query.get("next"),
+            sort: query.get("sort").flatMap(BrowseSort.init(rawValue:)) ?? .title, descending: query.get("order") == "desc"
         ))
     }
 

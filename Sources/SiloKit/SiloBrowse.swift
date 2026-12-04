@@ -53,10 +53,11 @@ extension SiloClient {
     ]
 
     /// One page of a library's movies or series, by title, optionally filtered.
-    public func browse(library: String, kind: String, filter: String?, value: String?, cursor: String?,
+    public func browse(library: String, kind: String, filter: String?, value: String?, cursor: String?, sort: BrowseSort = .title, descending: Bool = false,
                        posterPath: (String) -> String?) async throws -> BrowsePage {
         guard Self.isSafeID(library) else { throw ServerClientError.notFound }
-        var query = [("library_id", library), ("type", kind == "show" ? "series" : kind == "mixed" ? "video" : "movie"), ("sort", "title"),
+        let order = sort.shelfSort.map { Self.shelfSortField($0, descending: descending) } ?? (descending ? "-title" : "title")
+        var query = [("library_id", library), ("type", kind == "show" ? "series" : kind == "mixed" ? "video" : "movie"), ("sort", order),
                      ("limit", String(Self.browsePageSize))]
         if let cursor {
             guard cursor.count <= 2000 else { throw ServerClientError.notFound }

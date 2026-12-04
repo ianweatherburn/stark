@@ -1104,9 +1104,11 @@ export const api = {
       "GET",
       `/api/servers/${encodeURIComponent(serverId)}/conversions`,
     ),
-  browse: (serverId: string, library: string, kind: string, filter?: { key: string; value: string }, next?: string) => {
+  browse: (serverId: string, library: string, kind: string, filter?: { key: string; value: string }, next?: string, sort?: string, order?: "asc" | "desc") => {
     // encodeURIComponent, not URLSearchParams: Stark's server reads "+" as a plus sign, not a space.
     const parts = [`kind=${kind}`];
+    if (sort && sort !== "title") parts.push(`sort=${encodeURIComponent(sort)}`);
+    if (order === "desc") parts.push("order=desc");
     if (filter) parts.push(`filter=${encodeURIComponent(filter.key)}`, `value=${encodeURIComponent(filter.value)}`);
     if (next) parts.push(`next=${encodeURIComponent(next)}`);
     return request<{ page: BrowsePage }>("GET", `/api/features/${encodeURIComponent(serverId)}/libraries/${encodeURIComponent(library)}/items?${parts.join("&")}`);

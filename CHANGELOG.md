@@ -29,6 +29,10 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
   at Year released, newest first. Stark remembers your last choice for each. To go back to all
   ratings, tap the picked rating again (the "All ratings" link is gone). The section follows the
   page's Movies or TV and Everyone / Others / Me filters.
+- Insights > Library > a library's titles has a Sort button next to Filter: Title (the default,
+  with the letter index), Last episode added (shows), Date added, Release date or Rating, in
+  either order. Sorting is done by Plex or Silo and works with a filter. Stark remembers the
+  sort for movie and show libraries separately in this browser.
 - Insights > Stats: Ratings now comes right after Activity (before Titles), and its chip in the
   section bar moved to match.
 - Filter buttons show the selected choice in Stark's blue, like its switches: the Insights filters

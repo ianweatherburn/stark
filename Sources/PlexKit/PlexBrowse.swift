@@ -20,10 +20,11 @@ extension PlexMediaServerClient {
 
     /// One page of a library's movies or shows, by sort title, optionally filtered. `filter` is
     /// one of the library's own filters (`genre`, `actor`, `resolution`, `hdr`…) and `value` its value.
-    public func browse(section: String, shows: Bool, filter: String?, value: String?, start: Int,
+    public func browse(section: String, shows: Bool, filter: String?, value: String?, start: Int, sort: BrowseSort = .title, descending: Bool = false,
                        posterPath: (String) -> String?) async throws -> BrowsePage {
         guard Self.isNumeric(section) else { throw ServerClientError.notFound }
-        var query = [("type", shows ? "2" : "1"), ("sort", "titleSort"), ("X-Plex-Container-Start", String(max(0, start))),
+        let order = sort.shelfSort.map { Self.shelfSortKey($0, descending: descending) } ?? (descending ? "titleSort:desc" : "titleSort")
+        var query = [("type", shows ? "2" : "1"), ("sort", order), ("X-Plex-Container-Start", String(max(0, start))),
                      ("X-Plex-Container-Size", String(Self.browsePageSize))]
         if let filter, let value {
             guard Self.isSafeFilter(filter), Self.isSafeValue(value) else { throw ServerClientError.notFound }

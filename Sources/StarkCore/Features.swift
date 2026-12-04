@@ -77,6 +77,13 @@ public enum ShelfSort: String, Codable, Sendable, CaseIterable {
     case rating
 }
 
+/// How Insights > Library lists a library: by title, or as a Media row sorts.
+public enum BrowseSort: String, Sendable, CaseIterable {
+    case title, lastEpisode, added, released, rating
+
+    public var shelfSort: ShelfSort? { ShelfSort(rawValue: rawValue) }
+}
+
 /// One poster on a Now Playing Media row: a movie or a show, with the value it was sorted on.
 public struct ShelfItem: Codable, Sendable, Equatable {
     /// The movie's or show's id on its server.

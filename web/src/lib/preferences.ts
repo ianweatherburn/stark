@@ -98,6 +98,16 @@ export function useMediaSort(kind: MediaKind): [MediaSort, (value: MediaSort) =>
   return useChoice(mediaSortKey(kind), mediaSorts(kind), fallback);
 }
 
+/// Insights > Library > a library's titles: the sort, remembered per kind of library.
+export type LibrarySortField = "title" | MediaSortField;
+export type LibrarySort = `${LibrarySortField}:${"desc" | "asc"}`;
+export const librarySortLabels: Record<LibrarySortField, string> = { title: "Title", ...mediaSortLabels };
+export const librarySortFields = (kind: string): LibrarySortField[] =>
+  kind === "show" ? ["title", "lastEpisode", "added", "released", "rating"] : ["title", "added", "released", "rating"];
+export const librarySorts = (kind: string): LibrarySort[] =>
+  librarySortFields(kind).flatMap((field) => [`${field}:asc` as LibrarySort, `${field}:desc` as LibrarySort]);
+export const librarySortKey = (kind: string) => `stark.library.sort.${kind}`;
+
 /// Insights > Stats > Ratings: the title list's sort, remembered separately for all ratings and
 /// for one star rating picked.
 export const ratedSortKey = (picked: boolean) => `stark.ratings.sort.${picked ? "picked" : "all"}`;

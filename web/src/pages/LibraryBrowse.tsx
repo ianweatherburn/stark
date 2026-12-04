@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Check, ChevronRight, Filter, RefreshCw, Search } from "lucide-react";
+import { ArrowDownWideNarrow, ArrowLeft, ArrowUpDown, ArrowUpNarrowWide, Check, ChevronRight, Filter, RefreshCw, Search } from "lucide-react";
 import { api, type BrowseFilter, type BrowseItem, type BrowsePage } from "../lib/api";
 import { useServers } from "../lib/hooks";
 import { ErrorText } from "../components/Form";
-import { Sheet, iconButton } from "../components/Sheet";
+import { MenuButton, MenuChoice, MenuHeading, Sheet, iconButton } from "../components/Sheet";
+import { librarySortFields, librarySortKey, librarySortLabels, librarySorts, useChoice, type LibrarySort, type LibrarySortField } from "../lib/preferences";
 import { MediaDialog, libraryHref } from "./Library";
 import { Poster } from "./WatchStats";
 import { TitleRating, canRate } from "../components/StarRating";
@@ -228,10 +229,12 @@ export function LibraryTitlesPage() {
   const filterLabel = params.get("label") ?? undefined;
   const [choosing, setChoosing] = useState(false);
   const queryClient = useQueryClient();
-  const key = ["browse", server, library, kind, filter?.key ?? "", filter?.value ?? ""];
+  const [sort, setSort] = useChoice<LibrarySort>(librarySortKey(kind), librarySorts(kind), "title:asc");
+  const [sortField, sortOrder] = sort.split(":") as [LibrarySortField, "asc" | "desc"];
+  const key = ["browse", server, library, kind, filter?.key ?? "", filter?.value ?? "", sort];
   const query = useInfiniteQuery({
     queryKey: key,
-    queryFn: ({ pageParam }) => api.browse(server, library, kind, filter, pageParam).then((r) => r.page),
+    queryFn: ({ pageParam }) => api.browse(server, library, kind, filter, pageParam, sortField, sortOrder).then((r) => r.page),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.next,
     staleTime: 5 * 60_000,
@@ -257,9 +260,11 @@ export function LibraryTitlesPage() {
     <div className="space-y-3">
       <Header
         title={card?.name ?? "Library"}
-        subtitle={[serverName, total !== undefined ? plural(total, noun[0], noun[1]) : undefined, filterLabel].filter(Boolean).join(" · ")}
+        subtitle={[serverName, total !== undefined ? plural(total, noun[0], noun[1]) : undefined, filterLabel, sort === "title:asc" ? undefined : sortLabel(sortField, sortOrder)]
+          .filter(Boolean).join(" · ")}
         action={
           <div className="flex shrink-0 items-center rounded-full border border-slate-300 dark:border-slate-700">
+            <SortMenu kind={kind} sort={sort} onChange={setSort} />
             <button onClick={() => setChoosing(true)} className={`${iconButton} rounded-full ${filter ? "text-sky-600 dark:text-sky-400" : ""}`} aria-label="Filter" title="Filter">
               <Filter className="size-5" aria-hidden="true" />
             </button>
@@ -286,7 +291,7 @@ export function LibraryTitlesPage() {
       {query.data && (
         <ItemList
           pages={query.data.pages}
-          letters
+          letters={sortField === "title"}
           libraryKind={kind}
           onOpen={open}
           fetchNext={() => query.fetchNextPage()}
@@ -297,6 +302,47 @@ export function LibraryTitlesPage() {
       {choosing && <FilterSheet server={server} library={library} kind={kind} current={filter} onClose={() => setChoosing(false)} onChoose={setFilter} />}
       {dialog}
     </div>
+  );
+}
+
+function orderWords(field: LibrarySortField, order: "asc" | "desc"): string {
+  if (field === "title") return order === "asc" ? "A to Z" : "Z to A";
+  if (field === "rating") return order === "desc" ? "highest first" : "lowest first";
+  return order === "desc" ? "newest first" : "oldest first";
+}
+
+function sortLabel(field: LibrarySortField, order: "asc" | "desc"): string {
+  return `${librarySortLabels[field]}, ${orderWords(field, order)}`;
+}
+
+/// The library's sort: a field (Title, Last episode added for shows, Date added, Release date,
+/// Rating) and a direction, remembered per kind of library in this browser.
+function SortMenu({ kind, sort, onChange }: { kind: string; sort: LibrarySort; onChange: (sort: LibrarySort) => void }) {
+  const [field, order] = sort.split(":") as [LibrarySortField, "asc" | "desc"];
+  const OrderIcon = order === "desc" ? ArrowDownWideNarrow : ArrowUpNarrowWide;
+  const defaultOrder = (option: LibrarySortField) => (option === "title" ? "asc" : "desc");
+  return (
+    <MenuButton label={`Sort: ${sortLabel(field, order)}`} icon={<ArrowUpDown className="size-5" aria-hidden="true" />} bare badge={sort !== "title:asc"} width="w-60">
+      {(close) => (
+        <div role="menu" aria-label="Sort">
+          <MenuHeading>Sort by</MenuHeading>
+          {librarySortFields(kind).map((option) => (
+            <MenuChoice key={option} selected={field === option} onSelect={() => { onChange(`${option}:${field === option ? order : defaultOrder(option)}`); close(); }}>
+              {librarySortLabels[option]}
+            </MenuChoice>
+          ))}
+          <MenuHeading>Order</MenuHeading>
+          {(["asc", "desc"] as const).map((option) => (
+            <MenuChoice key={option} selected={order === option} onSelect={() => { onChange(`${field}:${option}`); close(); }}>
+              <span className="inline-flex items-center gap-2">
+                {option === order && <OrderIcon className="size-4" aria-hidden="true" />}
+                {orderWords(field, option).replace(/^./, (c) => c.toUpperCase())}
+              </span>
+            </MenuChoice>
+          ))}
+        </div>
+      )}
+    </MenuButton>
   );
 }
 
