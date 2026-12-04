@@ -59,7 +59,7 @@ function UpdateMonitoring() {
                 type="button"
                 aria-pressed={settings.plexChannel === channel}
                 onClick={() => save.mutate({ ...settings, plexChannel: channel })}
-                className={`min-h-10 rounded-md px-3 font-medium ${settings.plexChannel === channel ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900" : "text-slate-600 dark:text-slate-400"}`}
+                className={`min-h-10 rounded-md px-3 font-medium ${settings.plexChannel === channel ? "bg-sky-600 text-white dark:bg-sky-500 dark:text-white" : "text-slate-600 dark:text-slate-400"}`}
               >
                 {channel === "public" ? "Public" : "Beta (Plex Pass)"}
               </button>

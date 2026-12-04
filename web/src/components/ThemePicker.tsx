@@ -20,7 +20,7 @@ export function ThemePicker() {
           onClick={() => setTheme(value)}
           className={`inline-flex min-h-10 items-center gap-2 rounded-md px-3 text-sm font-medium ${
             choice === value
-              ? "bg-white text-slate-950 shadow-sm dark:bg-slate-800 dark:text-white"
+              ? "bg-sky-600 text-white shadow-sm dark:bg-sky-500 dark:text-white"
               : "text-slate-600 hover:text-slate-950 dark:text-slate-400 dark:hover:text-white"
           }`}
         >

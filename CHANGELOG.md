@@ -29,12 +29,14 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
   at Year released, newest first. Stark remembers your last choice for each. To go back to all
   ratings, tap the picked rating again (the "All ratings" link is gone). The section follows the
   page's Movies or TV and Everyone / Others / Me filters.
+- Filter buttons show the selected choice in Stark's blue, like its switches: the Insights filters
+  (period, Movies or TV, whose plays, Plays or Duration), Server health ranges, Logs levels, the
+  Plex update channel, the collection picker and the Appearance choice in Settings.
 
 ### Fixed
 
 - Insights > Stats > Ratings with Others, for someone who isn't an admin but may see everyone's
   stats, also counted their own ratings.
-
 - The shows row could show fewer than 10 shows, and a different number on two devices. It was
   built from the 40 newest episodes, so one show adding a season at once crowded out the rest, and
   two browsers that read the server a few minutes apart could see different counts. Rows are now

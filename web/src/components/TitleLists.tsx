@@ -316,7 +316,7 @@ export function CollectionSheet({ serverId, targets, onClose }: { serverId: stri
                 }}
                 aria-pressed={position === index}
                 className={`min-h-9 rounded-md px-3 text-sm font-medium ${
-                  position === index ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900" : "text-slate-600 dark:text-slate-300"
+                  position === index ? "bg-sky-600 text-white dark:bg-sky-500 dark:text-white" : "text-slate-600 dark:text-slate-300"
                 }`}
               >
                 {kindLabel[option.kind]}
