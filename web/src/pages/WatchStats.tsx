@@ -349,10 +349,10 @@ function timeLabel(seconds: number) {
 const sections = [
   { id: "overview", label: "Overview", icon: LayoutDashboard },
   { id: "activity", label: "Activity", icon: CalendarClock },
+  { id: "ratings", label: "Ratings", icon: Star },
   { id: "titles", label: "Titles", icon: Clapperboard },
   { id: "people", label: "People", icon: UsersIcon },
   { id: "playback", label: "Playback", icon: MonitorPlay },
-  { id: "ratings", label: "Ratings", icon: Star },
 ] as const;
 type SectionID = (typeof sections)[number]["id"];
 
@@ -474,12 +474,12 @@ export function StatsView() {
         <>
           <OverviewSection data={data} filters={filters} servers={byID} />
           <ActivitySection data={data} filters={filters} />
-          <TitlesSection data={data} filters={filters} libraries={libraries.data?.libraries} servers={byID} />
-          <PeopleSection data={data} filters={filters} />
-          <PlaybackSection data={data} filters={filters} />
           <StatsSection id="ratings" title="Ratings" summary={admin ? "How titles are rated" : "How everyone on your servers rates titles"}>
             <RatingsBody period={period} server={server} who={who} media={media} />
           </StatsSection>
+          <TitlesSection data={data} filters={filters} libraries={libraries.data?.libraries} servers={byID} />
+          <PeopleSection data={data} filters={filters} />
+          <PlaybackSection data={data} filters={filters} />
         </>
       )}
     </div>

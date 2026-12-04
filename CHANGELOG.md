@@ -29,6 +29,8 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
   at Year released, newest first. Stark remembers your last choice for each. To go back to all
   ratings, tap the picked rating again (the "All ratings" link is gone). The section follows the
   page's Movies or TV and Everyone / Others / Me filters.
+- Insights > Stats: Ratings now comes right after Activity (before Titles), and its chip in the
+  section bar moved to match.
 - Filter buttons show the selected choice in Stark's blue, like its switches: the Insights filters
   (period, Movies or TV, whose plays, Plays or Duration), Server health ranges, Logs levels, the
   Plex update channel, the collection picker and the Appearance choice in Settings.
