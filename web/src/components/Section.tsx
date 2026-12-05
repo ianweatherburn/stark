@@ -1,5 +1,5 @@
 import { useId, type ReactNode } from "react";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, ChevronsDownUp, ChevronsUpDown } from "lucide-react";
 import { useFlag } from "../lib/preferences";
 
 /// A settings group that opens and closes, remembered per browser.
@@ -26,5 +26,21 @@ export function Section({ id, title, summary, defaultOpen = false, children }: {
         {open && children}
       </div>
     </section>
+  );
+}
+
+/// Expand all / Collapse all for a page's folding sections: the same round button as Insights.
+export function FoldAllButton({ anyOpen, onToggle, what = "sections", small = false }: { anyOpen: boolean; onToggle: (open: boolean) => void; what?: string; small?: boolean }) {
+  const Icon = anyOpen ? ChevronsDownUp : ChevronsUpDown;
+  return (
+    <button
+      type="button"
+      onClick={() => onToggle(!anyOpen)}
+      aria-label={anyOpen ? `Collapse all ${what}` : `Expand all ${what}`}
+      title={anyOpen ? "Collapse all" : "Expand all"}
+      className={`inline-flex ${small ? "size-9" : "size-10"} shrink-0 items-center justify-center rounded-full border border-slate-300 text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800`}
+    >
+      <Icon className={small ? "size-4" : "size-5"} aria-hidden="true" />
+    </button>
   );
 }

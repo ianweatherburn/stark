@@ -3,13 +3,13 @@ import { Link, useNavigate } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../lib/api";
 import { Button, ErrorText, Field, PageTitle, Toggle } from "../components/Form";
-import { Section } from "../components/Section";
+import { FoldAllButton, Section } from "../components/Section";
 import { NotificationSettings } from "./Alerts";
 import { useCan, useServers } from "../lib/hooks";
 import { PinForm, PlexProfileForm, StarkUsersSettings } from "./StarkUsers";
 import {
   clearAllSearchHistory, mediaCountKey, mediaCounts, mediaSortFields, mediaSortLabels, searchHistoryLimitKey, searchHistoryLimits, streamDetailsKey, suggestionsKey,
-  useChoice, useFlag, useMediaDefaultSort, type MediaKind, type MediaSort,
+  useChoice, useFlag, useFlagGroup, useMediaDefaultSort, type MediaKind, type MediaSort,
 } from "../lib/preferences";
 import { orderLabel } from "../components/MediaShelf";
 import { ThemePicker } from "../components/ThemePicker";
@@ -193,10 +193,15 @@ export function SettingsPage() {
   const [historyLimit, setHistoryLimit] = useChoice(searchHistoryLimitKey, searchHistoryLimits, "10");
   const [historyCleared, setHistoryCleared] = useState(false);
   const serverCount = servers.data?.servers.length ?? 0;
+  const folds = useFlagGroup(
+    ["appearance", "playing", "search", ...(admin ? ["links", "notifications", "updates", "starkUsers"] : []), "account", "system"].map((id) => ({
+      key: `stark.settings.${id}`, fallback: id === "appearance",
+    })),
+  );
 
   return (
     <div className="mx-auto max-w-2xl space-y-3">
-      <PageTitle>Settings</PageTitle>
+      <PageTitle action={<FoldAllButton anyOpen={folds.anyOpen} onToggle={folds.setAll} />}>Settings</PageTitle>
       <Section id="appearance" title="Appearance" summary="Light, dark or auto" defaultOpen>
         <p className="text-sm text-slate-600 dark:text-slate-400">Auto follows your device's light or dark setting. Saved for this browser.</p>
         <ThemePicker />

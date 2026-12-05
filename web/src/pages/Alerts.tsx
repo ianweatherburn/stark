@@ -4,7 +4,8 @@ import { Check, ChevronDown, Copy, KeyRound, Send } from "lucide-react";
 import { api, type AlertSetting, type AlertSource } from "../lib/api";
 import { Navigate } from "react-router";
 import { Button, ErrorText, Field, Toggle } from "../components/Form";
-import { useFlag } from "../lib/preferences";
+import { useFlag, useFlagGroup } from "../lib/preferences";
+import { FoldAllButton } from "../components/Section";
 
 /// One group in Settings > Notifications that opens and closes, remembered in this browser.
 function Fold({ id, title, summary, children }: { id: string; title: string; summary?: string; children: ReactNode }) {
@@ -275,7 +276,7 @@ function PlexWebhookSetup() {
 
   return (
     <Fold
-      id="plexWebhook"
+      id="plexWebhookSetup"
       title="Plex webhook"
       summary={servers.some((server) => server.lastReceivedAt) ? "Receiving webhooks" : "No webhook received yet"}
     >
@@ -355,9 +356,17 @@ function PlexWebhookSetup() {
 }
 
 /// Settings > Notifications: alerts, Apprise and the Plex webhook in one place.
+const notificationFolds = ["streams", "health", "resources", "maintenance", "ratings", "plexWebhook", "apprise", "plexWebhookSetup"]
+  .map((id) => ({ key: `stark.settings.notifications.${id}`, fallback: false }));
+
 export function NotificationSettings() {
+  const folds = useFlagGroup(notificationFolds);
   return (
     <div className="space-y-4">
+      <div className="flex items-center justify-between gap-3">
+        <span className="text-sm text-slate-600 dark:text-slate-400">{folds.anyOpen ? "Collapse every group below" : "Expand every group below"}</span>
+        <FoldAllButton anyOpen={folds.anyOpen} onToggle={folds.setAll} what="notification groups" small />
+      </div>
       <AlertChoices />
       <AppriseSettings />
       <PlexWebhookSetup />

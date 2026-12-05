@@ -38,9 +38,19 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
 - Filter buttons show the selected choice in Stark's blue, like its switches: the Insights filters
   (period, Movies or TV, whose plays, Plays or Duration), Server health ranges, Logs levels, the
   Plex update channel, the collection picker and the Appearance choice in Settings.
+- On a computer (a wide window), the sidebar can shrink to just its icons. The button at its
+  bottom switches between icons only and icons with names, and Stark remembers your choice in this
+  browser. Hover an icon for its name. Phones and iPads in portrait keep their menu as before.
+- Settings has an Expand all / Collapse all button at the top right, like Insights, that opens or
+  closes every Settings group at once. Settings > Notifications has its own button that opens or
+  closes just the notification groups.
+- History: each day is a heading you can tap to fold or unfold that day's plays, and shows how many
+  plays it has. The Expand all / Collapse all button at the top right folds or unfolds every day.
 
 ### Fixed
 
+- Settings > Notifications: opening the Plex webhook setup steps also opened the Plex webhooks
+  alerts group, and the other way round. Each now opens on its own.
 - Insights > Stats > Ratings with Others, for someone who isn't an admin but may see everyone's
   stats, also counted their own ratings.
 - The shows row could show fewer than 10 shows, and a different number on two devices. It was

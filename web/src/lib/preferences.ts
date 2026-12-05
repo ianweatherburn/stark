@@ -47,6 +47,15 @@ export function useFlag(key: string, fallback: boolean): [boolean, (value: boole
   return [value, (next: boolean) => write(key, next ? "1" : "0")];
 }
 
+/// Several remembered on/off choices read together, for Expand all / Collapse all over a list of
+/// folding sections. Each key keeps its own fallback.
+export function useFlagGroup(entries: { key: string; fallback: boolean }[]): { anyOpen: boolean; setAll: (open: boolean) => void } {
+  const raw = useSyncExternalStore(subscribe, () => entries.map(({ key }) => memory.get(key) ?? read(key) ?? "").join("|"));
+  const values = raw.split("|");
+  const anyOpen = entries.some(({ fallback }, index) => (values[index] === "1" ? true : values[index] === "0" ? false : fallback));
+  return { anyOpen, setAll: (open: boolean) => entries.forEach(({ key }) => write(key, open ? "1" : "0")) };
+}
+
 /// A remembered choice from a fixed list of values.
 export function useChoice<T extends string>(key: string, values: readonly T[], fallback: T): [T, (value: T) => void] {
   const raw = useSyncExternalStore(subscribe, () => memory.get(key) ?? read(key));
@@ -111,6 +120,9 @@ export const librarySortKey = (kind: string) => `stark.library.sort.${kind}`;
 /// Insights > Stats > Ratings: the title list's sort, remembered separately for all ratings and
 /// for one star rating picked.
 export const ratedSortKey = (picked: boolean) => `stark.ratings.sort.${picked ? "picked" : "all"}`;
+
+/// Whether the desktop sidebar shows icons only.
+export const sidebarCollapsedKey = "stark.sidebar.collapsed";
 
 /// How many past searches the search field remembers ("0" turns history off).
 export const searchHistoryLimitKey = "stark.search.historyLimit";

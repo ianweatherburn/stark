@@ -1,7 +1,8 @@
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChartNoAxesCombined, History, Info, LogOut, Menu, MonitorPlay, ScrollText, Server, Settings, UserRound, Users } from "lucide-react";
+import { ChartNoAxesCombined, History, Info, LogOut, Menu, MonitorPlay, PanelLeftClose, PanelLeftOpen, ScrollText, Server, Settings, UserRound, Users } from "lucide-react";
+import { sidebarCollapsedKey, useFlag } from "../lib/preferences";
 import { api, type ServerKind, type ServerStatus } from "../lib/api";
 import { kindLabel } from "../lib/labels";
 import { useActivity, useLiveUpdates, useServers } from "../lib/hooks";
@@ -33,6 +34,7 @@ export function Layout() {
   const version = useQuery({ queryKey: ["version"], queryFn: api.version, staleTime: Infinity });
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const [collapsed, setCollapsed] = useFlag(sidebarCollapsedKey, false);
   const location = useLocation();
   const me = useQuery({ queryKey: ["me"], queryFn: api.me });
   const [searching, setSearching] = useState(false);
@@ -57,10 +59,14 @@ export function Layout() {
   return (
     <div className="flex min-h-dvh">
       {/* Sidebar: tablets in landscape and desktops. */}
-      <aside className="hidden w-60 shrink-0 flex-col border-r border-slate-200 bg-white px-3 py-4 lg:flex dark:border-slate-800 dark:bg-slate-900">
-        <NavLink to="/" className="mb-6 flex min-h-11 items-center gap-2 rounded-lg px-2" aria-label="Stark, go to Now Playing">
+      <aside
+        className={`sticky top-0 hidden h-dvh shrink-0 flex-col overflow-y-auto border-r border-slate-200 bg-white py-4 transition-[width] lg:flex dark:border-slate-800 dark:bg-slate-900 ${
+          collapsed ? "w-[4.5rem] px-2" : "w-60 px-3"
+        }`}
+      >
+        <NavLink to="/" className={`mb-6 flex min-h-11 items-center gap-2 rounded-lg ${collapsed ? "justify-center" : "px-2"}`} aria-label="Stark, go to Now Playing" title={collapsed ? "Stark" : undefined}>
           <img src="/icon.svg" alt="" className="size-8" />
-          <span className="text-lg font-semibold">Stark</span>
+          {!collapsed && <span className="text-lg font-semibold">Stark</span>}
         </NavLink>
         <nav className="flex flex-col gap-1">
           {navItems.map(({ to, label, icon: Icon, end }) => (
@@ -68,16 +74,22 @@ export function Layout() {
               key={to}
               to={to}
               end={end}
+              title={collapsed ? label : undefined}
+              aria-label={collapsed ? label : undefined}
               className={({ isActive }) =>
-                `flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm font-medium ${
+                `relative flex min-h-11 items-center gap-3 rounded-lg text-sm font-medium ${collapsed ? "justify-center" : "px-3"} ${
                   isActive ? "bg-slate-100 text-slate-950 dark:bg-slate-800 dark:text-white" : "text-slate-600 hover:bg-slate-50 dark:text-slate-400 dark:hover:bg-slate-800/60"
                 }`
               }
             >
-              <Icon className="size-4" aria-hidden="true" />
-              {label}
+              <Icon className={collapsed ? "size-5" : "size-4"} aria-hidden="true" />
+              {!collapsed && label}
               {badgeFor(to) !== undefined && (
-                <span className="ml-auto min-w-6 rounded-full bg-sky-600 px-1.5 py-0.5 text-center text-xs font-semibold tabular-nums text-white dark:bg-sky-500 dark:text-slate-950">
+                <span
+                  className={`min-w-6 rounded-full bg-sky-600 px-1.5 py-0.5 text-center text-xs font-semibold tabular-nums text-white dark:bg-sky-500 dark:text-slate-950 ${
+                    collapsed ? "absolute -right-1 -top-1 min-w-5 px-1 text-[10px]" : "ml-auto"
+                  }`}
+                >
                   <span aria-hidden="true">{badgeFor(to)}</span>
                   <span className="sr-only">, {badgeLabel}</span>
                 </span>
@@ -85,10 +97,21 @@ export function Layout() {
             </NavLink>
           ))}
         </nav>
-        <div className="mt-auto space-y-2 px-2">
-          <NavLink to="/about" className="block text-xs text-slate-500">
-            {versionText}
-          </NavLink>
+        <div className={`mt-auto space-y-2 ${collapsed ? "flex flex-col items-center" : "px-2"}`}>
+          <button
+            type="button"
+            onClick={() => setCollapsed(!collapsed)}
+            aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+            title={collapsed ? "Show menu names" : "Icons only"}
+            className="inline-flex size-10 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-slate-800 dark:hover:text-white"
+          >
+            {collapsed ? <PanelLeftOpen className="size-5" aria-hidden="true" /> : <PanelLeftClose className="size-5" aria-hidden="true" />}
+          </button>
+          {!collapsed && (
+            <NavLink to="/about" className="block text-xs text-slate-500">
+              {versionText}
+            </NavLink>
+          )}
         </div>
       </aside>
 

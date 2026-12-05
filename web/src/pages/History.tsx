@@ -6,6 +6,7 @@ import { api, type CastMember, type HistoryPlayDetail, type HistoryWho, type Ser
 import { useCan, useServerChoice, useServers } from "../lib/hooks";
 import { ServerPicker } from "../components/ServerPicker";
 import { Button, Card, ErrorText, PageTitle } from "../components/Form";
+import { FoldAllButton } from "../components/Section";
 import { MediaDetailsView, PersonView } from "../components/MediaPanels";
 import { KindMark } from "../components/ServerBits";
 import { Sheet, iconButton } from "../components/Sheet";
@@ -69,6 +70,7 @@ export function HistoryPage() {
 
   // Someone who isn't an admin sees only their own plays unless an admin opened Everyone's history.
   const admin = useCan("admin");
+  const [dayFolds, setDayFolds] = useState<DayFolds>({ open: true, flipped: new Set() });
   const everyone = useCan("everyone_history");
   const filtered = everyone && who !== "everyone";
   const filterLabel = whoOptions.find((o) => o.value === who)?.label ?? "Everyone";
@@ -78,7 +80,18 @@ export function HistoryPage() {
   return (
     <div className="space-y-4">
       <PageTitle
-        action={<ServerPicker allowAll />}
+        action={
+          <div className="flex items-center gap-2">
+            {plays.length > 0 && (
+              <FoldAllButton
+                anyOpen={dayFolds.open || dayFolds.flipped.size > 0}
+                onToggle={(open) => setDayFolds({ open, flipped: new Set() })}
+                what="days"
+              />
+            )}
+            <ServerPicker allowAll />
+          </div>
+        }
       >
         History
       </PageTitle>
@@ -133,7 +146,7 @@ export function HistoryPage() {
       {history.isSuccess && plays.length === 0 && (
         <Card><p className="text-sm text-slate-500">{query ? "Nothing matches that search." : narrowed ? "No plays match these filters." : "No plays yet. Stark records every play from now on, and imports what Plex and Silo already have."}</p></Card>
       )}
-      {plays.length > 0 && <HistoryList plays={plays} servers={byID} onOpen={setOpen} />}
+      {plays.length > 0 && <HistoryList plays={plays} servers={byID} onOpen={setOpen} folds={dayFolds} onFolds={setDayFolds} />}
       <div ref={sentinel} />
       {history.hasNextPage && (
         <div className="flex justify-center">
@@ -159,7 +172,18 @@ function dayLabel(ms: number) {
 
 const timeFormat = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 
-function HistoryList({ plays, servers, onOpen }: { plays: StatsPlay[]; servers: Map<string, ServerStatus>; onOpen: (play: StatsPlay) => void }) {
+/// Which days of History are open: all open or all closed, apart from the days tapped since.
+/// Kept while History is open, so days loaded further down follow the last Expand or Collapse all.
+export type DayFolds = { open: boolean; flipped: Set<string> };
+const dayOpen = (folds: DayFolds, label: string) => folds.open !== folds.flipped.has(label);
+
+function HistoryList({ plays, servers, onOpen, folds, onFolds }: {
+  plays: StatsPlay[];
+  servers: Map<string, ServerStatus>;
+  onOpen: (play: StatsPlay) => void;
+  folds: DayFolds;
+  onFolds: (folds: DayFolds) => void;
+}) {
   const groups: { label: string; plays: StatsPlay[] }[] = [];
   for (const play of plays) {
     const label = dayLabel(play.startedAt);
@@ -170,8 +194,24 @@ function HistoryList({ plays, servers, onOpen }: { plays: StatsPlay[]; servers: 
     <div className="space-y-4">
       {groups.map((group) => (
         <section key={group.label} aria-label={group.label}>
-          <h2 className="mb-1 text-sm font-semibold text-slate-600 dark:text-slate-400">{group.label}</h2>
-          <ul className="divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200 bg-white dark:divide-slate-800 dark:border-slate-800 dark:bg-slate-900">
+          <h2>
+            <button
+              type="button"
+              onClick={() => {
+                const flipped = new Set(folds.flipped);
+                if (flipped.has(group.label)) flipped.delete(group.label);
+                else flipped.add(group.label);
+                onFolds({ open: folds.open, flipped });
+              }}
+              aria-expanded={dayOpen(folds, group.label)}
+              className="mb-1 flex min-h-9 w-full items-center gap-2 text-left text-sm font-semibold text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
+            >
+              <ChevronDown className={`size-4 shrink-0 transition-transform ${dayOpen(folds, group.label) ? "" : "-rotate-90"}`} aria-hidden="true" />
+              {group.label}
+              <span className="font-normal text-slate-500">· {group.plays.length} {group.plays.length === 1 ? "play" : "plays"}</span>
+            </button>
+          </h2>
+          {dayOpen(folds, group.label) && <ul className="divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200 bg-white dark:divide-slate-800 dark:border-slate-800 dark:bg-slate-900">
             {group.plays.map((play) => {
               const server = servers.get(play.serverID);
               return (
@@ -199,7 +239,7 @@ function HistoryList({ plays, servers, onOpen }: { plays: StatsPlay[]; servers: 
                 </li>
               );
             })}
-          </ul>
+          </ul>}
         </section>
       ))}
     </div>
