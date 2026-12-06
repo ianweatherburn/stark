@@ -57,7 +57,7 @@ export function Layout() {
     : "Stark";
 
   return (
-    <div className="fixed inset-0 flex lg:static lg:min-h-dvh">
+    <div className="flex h-dvh lg:h-auto lg:min-h-dvh">
       {/* Sidebar: tablets in landscape and desktops. */}
       <aside
         className={`sticky top-0 hidden h-dvh shrink-0 flex-col overflow-y-auto border-r border-slate-200 bg-white py-4 transition-[width] lg:flex dark:border-slate-800 dark:bg-slate-900 ${
@@ -115,11 +115,10 @@ export function Layout() {
         </div>
       </aside>
 
-      {/* Phones and tablets in portrait: the shell fills the screen (inset 0, not 100dvh, which iOS
-          Home Screen apps size wrongly with viewport-fit=cover, WebKit bug 254868). Only <main>
-          scrolls and the tab bar sits below it in the layout, so it can't drift up into the page
-          when the page grows (Now Playing's Media). On larger screens the page scrolls as a whole,
-          beside the sticky sidebar. */}
+      {/* Phones and tablets in portrait: a fixed-height shell where only <main> scrolls and the tab bar
+          sits below it in the layout, not position: fixed. iOS Safari and Home Screen apps can let a
+          fixed bar drift up into the page when the page grows while open (Now Playing's Media). On
+          larger screens the page scrolls as a whole, beside the sticky sidebar. */}
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         {/* Header: the Servers menu shows every server's health and how Stark reaches it, so it's
             always clear what is connected. Each page chooses its server with its own Server control. */}
