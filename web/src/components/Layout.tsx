@@ -122,7 +122,7 @@ export function Layout() {
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Header: the Servers menu shows every server's health and how Stark reaches it, so it's
             always clear what is connected. Each page chooses its server with its own Server control. */}
-        <header className="sticky top-0 z-10 border-b border-slate-200 bg-white/90 px-4 pb-2 pt-[max(0.5rem,env(safe-area-inset-top))] backdrop-blur dark:border-slate-800 dark:bg-slate-900/90">
+        <header className="sticky top-0 z-10 border-b border-slate-200 bg-white/90 px-4 pb-2 pt-[max(0.5rem,calc(env(safe-area-inset-top)+0.375rem))] backdrop-blur dark:border-slate-800 dark:bg-slate-900/90">
           <div className="flex items-center gap-3">
             <NavLink to="/" className="shrink-0 lg:hidden" aria-label="Go to Now Playing">
               <img src="/icon.svg" alt="" className="size-7" />
@@ -152,7 +152,7 @@ export function Layout() {
         </main>
 
         {/* Bottom tab bar: phones and tablets in portrait. */}
-        <nav className="fixed inset-x-0 bottom-0 z-10 flex border-t border-slate-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden dark:border-slate-800 dark:bg-slate-900/95">
+        <nav className="fixed inset-x-0 bottom-0 z-10 flex border-t border-slate-200 bg-white/95 pb-[max(0.25rem,calc(env(safe-area-inset-bottom)-0.875rem))] backdrop-blur lg:hidden dark:border-slate-800 dark:bg-slate-900/95">
           {tabItems.map(({ to, label, icon: Icon, end }) => (
             <NavLink
               key={to}
@@ -237,7 +237,7 @@ function ServersMenu({ servers }: { servers: ServerStatus[] }) {
   return (
     <MenuButton
       bare
-      width="max-sm:fixed max-sm:inset-x-4 max-sm:top-[calc(3.75rem+env(safe-area-inset-top))] max-sm:mt-0 max-sm:max-w-none sm:w-80"
+      width="max-sm:fixed max-sm:inset-x-4 max-sm:top-[calc(4.125rem+env(safe-area-inset-top))] max-sm:mt-0 max-sm:max-w-none sm:w-80"
       label={problems > 0 ? `Servers: ${problems} need attention` : "Servers"}
       icon={
         <span className="relative">
