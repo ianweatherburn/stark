@@ -57,7 +57,11 @@ export function Layout() {
     : "Stark";
 
   return (
-    <div className="flex min-h-dvh">
+    // Phones: the page is always 1px taller than the screen, so it is scrollable from the start.
+    // In the iOS Home Screen app the fixed tab bar was placed right while the page fit the screen,
+    // then drifted up into the content once the page first became scrollable (opening Media on
+    // Now Playing). Starting scrollable avoids that switch.
+    <div className="flex min-h-[calc(100dvh+1px)] lg:min-h-dvh">
       {/* Sidebar: tablets in landscape and desktops. */}
       <aside
         className={`sticky top-0 hidden h-dvh shrink-0 flex-col overflow-y-auto border-r border-slate-200 bg-white py-4 transition-[width] lg:flex dark:border-slate-800 dark:bg-slate-900 ${

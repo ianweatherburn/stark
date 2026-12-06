@@ -49,6 +49,8 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
 
 ### Fixed
 
+- iOS Home Screen app: after opening **Media** on Now Playing and scrolling, the tab bar could
+  drift up into the page instead of staying at the bottom of the screen.
 - Settings > Notifications: opening the Plex webhook setup steps also opened the Plex webhooks
   alerts group, and the other way round. Each now opens on its own.
 - Insights > Stats > Ratings with Others, for someone who isn't an admin but may see everyone's
