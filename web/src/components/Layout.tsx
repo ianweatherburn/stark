@@ -10,7 +10,6 @@ import { ConnectionBadge, HealthIcon, KindMark } from "./ServerBits";
 import { SearchButton, SearchField, useSearchShortcut } from "./GlobalSearch";
 import { MenuAction, MenuButton } from "./Sheet";
 import { PersonAvatar } from "./PersonAvatar";
-import { useStandaloneHeight } from "../lib/viewport";
 
 // The sidebar lists every page. The phone tab bar has room for six: the pages with `tab`, then
 // More, which lists the rest.
@@ -30,7 +29,6 @@ const tabItems = [...navItems.filter((item) => item.tab), moreItem];
 const morePaths = navItems.filter((item) => !item.tab).map((item) => item.to);
 
 export function Layout() {
-  const appHeight = useStandaloneHeight();
   const servers = useServers();
   useLiveUpdates();
   const version = useQuery({ queryKey: ["version"], queryFn: api.version, staleTime: Infinity });
@@ -59,7 +57,7 @@ export function Layout() {
     : "Stark";
 
   return (
-    <div className="fixed inset-0 flex lg:static lg:min-h-dvh" style={appHeight ? { height: appHeight, bottom: "auto" } : undefined}>
+    <div className="fixed inset-0 flex lg:static lg:min-h-dvh">
       {/* Sidebar: tablets in landscape and desktops. */}
       <aside
         className={`sticky top-0 hidden h-dvh shrink-0 flex-col overflow-y-auto border-r border-slate-200 bg-white py-4 transition-[width] lg:flex dark:border-slate-800 dark:bg-slate-900 ${
