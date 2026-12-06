@@ -31,11 +31,10 @@ export function Sheet({
     closeRef.current?.focus();
     const onKey = (event: KeyboardEvent) => event.key === "Escape" && onCloseRef.current();
     window.addEventListener("keydown", onKey);
-    const overflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
+    const unlock = lockPageScroll();
     return () => {
       window.removeEventListener("keydown", onKey);
-      document.body.style.overflow = overflow;
+      unlock();
     };
   }, []);
   useEffect(() => {
@@ -170,4 +169,19 @@ export function MenuChoice({ selected, onSelect, children }: { selected: boolean
 
 export function MenuHeading({ children }: { children: ReactNode }) {
   return <p className="px-3 pb-1 pt-2 text-xs font-semibold uppercase tracking-wide text-slate-500">{children}</p>;
+}
+
+/// Stops the page behind a sheet from scrolling: the document on larger screens, and <main> in the
+/// phone layout, where it is the scroller. Returns the undo.
+export function lockPageScroll(): () => void {
+  const scroller = document.getElementById("stark-scroll");
+  const main = scroller && getComputedStyle(scroller).overflowY === "auto" ? scroller : null;
+  const body = document.body.style.overflow;
+  const page = main?.style.overflow ?? "";
+  document.body.style.overflow = "hidden";
+  if (main) main.style.overflow = "hidden";
+  return () => {
+    document.body.style.overflow = body;
+    if (main) main.style.overflow = page;
+  };
 }

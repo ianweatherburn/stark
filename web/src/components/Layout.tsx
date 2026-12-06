@@ -57,7 +57,7 @@ export function Layout() {
     : "Stark";
 
   return (
-    <div className="flex min-h-dvh">
+    <div className="flex h-dvh lg:h-auto lg:min-h-dvh">
       {/* Sidebar: tablets in landscape and desktops. */}
       <aside
         className={`sticky top-0 hidden h-dvh shrink-0 flex-col overflow-y-auto border-r border-slate-200 bg-white py-4 transition-[width] lg:flex dark:border-slate-800 dark:bg-slate-900 ${
@@ -115,10 +115,14 @@ export function Layout() {
         </div>
       </aside>
 
-      <div className="flex min-w-0 flex-1 flex-col">
+      {/* Phones and tablets in portrait: a fixed-height shell where only <main> scrolls and the tab bar
+          sits below it in the layout, not position: fixed. iOS Safari and Home Screen apps can let a
+          fixed bar drift up into the page when the page grows while open (Now Playing's Media). On
+          larger screens the page scrolls as a whole, beside the sticky sidebar. */}
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         {/* Header: the Servers menu shows every server's health and how Stark reaches it, so it's
             always clear what is connected. Each page chooses its server with its own Server control. */}
-        <header className="sticky top-0 z-10 border-b border-slate-200 bg-white/90 px-4 pb-2 pt-[max(0.5rem,env(safe-area-inset-top))] backdrop-blur dark:border-slate-800 dark:bg-slate-900/90">
+        <header className="z-10 shrink-0 border-b border-slate-200 bg-white/90 px-4 pb-2 pt-[max(0.5rem,env(safe-area-inset-top))] backdrop-blur lg:sticky lg:top-0 dark:border-slate-800 dark:bg-slate-900/90">
           <div className="flex items-center gap-3">
             <NavLink to="/" className="shrink-0 lg:hidden" aria-label="Go to Now Playing">
               <img src="/icon.svg" alt="" className="size-7" />
@@ -143,12 +147,12 @@ export function Layout() {
           </div>
         </header>
 
-        <main className="flex-1 px-4 py-5 pb-[calc(5rem+env(safe-area-inset-bottom))] lg:px-8 lg:pb-8">
+        <main id="stark-scroll" className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain px-4 py-5 lg:overflow-visible lg:px-8 lg:pb-8">
           <Outlet />
         </main>
 
         {/* Bottom tab bar: phones and tablets in portrait. */}
-        <nav className="fixed inset-x-0 bottom-0 z-10 flex border-t border-slate-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden dark:border-slate-800 dark:bg-slate-900/95">
+        <nav className="z-10 flex shrink-0 border-t border-slate-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden dark:border-slate-800 dark:bg-slate-900/95">
           {tabItems.map(({ to, label, icon: Icon, end }) => (
             <NavLink
               key={to}
