@@ -11,7 +11,7 @@ import { KindMark } from "../components/ServerBits";
 import { DetailGroup, DetailRow, MediaDetailsView, PersonView, StopPanel } from "../components/MediaPanels";
 import { ArtworkSheet } from "../components/ArtworkSheet";
 import { FixMatchSheet } from "../components/FixMatchSheet";
-import { MenuAction, MenuButton, Sheet, lockPageScroll } from "../components/Sheet";
+import { MenuAction, MenuButton, Sheet } from "../components/Sheet";
 import { HistoryDialog } from "./History";
 import type { CastMember } from "../lib/api";
 import { streamDetailsKey, suggestionsKey, useFlag } from "../lib/preferences";
@@ -536,10 +536,11 @@ function SessionDetails({ session: reportedSession, server, start, onClose }: {
     closeRef.current?.focus();
     const onKey = (event: KeyboardEvent) => event.key === "Escape" && onClose();
     window.addEventListener("keydown", onKey);
-    const unlock = lockPageScroll();
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
     return () => {
       window.removeEventListener("keydown", onKey);
-      unlock();
+      document.body.style.overflow = overflow;
     };
   }, [onClose]);
 

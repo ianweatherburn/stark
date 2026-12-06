@@ -93,8 +93,7 @@ function useHeaderHeight() {
   useEffect(() => {
     const header = document.querySelector("header");
     if (!header) return;
-    // On phones the header sits above the scrolling <main>, so letters stick at its top edge.
-    const update = () => setHeight(getComputedStyle(header).position === "sticky" ? header.getBoundingClientRect().height : 0);
+    const update = () => setHeight(header.getBoundingClientRect().height);
     update();
     const observer = new ResizeObserver(update);
     observer.observe(header);

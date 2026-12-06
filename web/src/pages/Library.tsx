@@ -21,7 +21,6 @@ import { MediaDetailsView, PersonView } from "../components/MediaPanels";
 import { InfoTip } from "../components/InfoTip";
 import { KindMark } from "../components/ServerBits";
 import { Poster, Segmented } from "./WatchStats";
-import { lockPageScroll } from "../components/Sheet";
 
 function ServerNote({ server, children }: { server: ServerStatus; children: ReactNode }) {
   return (
@@ -450,10 +449,11 @@ export function MediaDialog({ serverId, itemId, onClose }: { serverId: string; i
     closeRef.current?.focus();
     const onKey = (event: KeyboardEvent) => event.key === "Escape" && onClose();
     window.addEventListener("keydown", onKey);
-    const unlock = lockPageScroll();
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
     return () => {
       window.removeEventListener("keydown", onKey);
-      unlock();
+      document.body.style.overflow = overflow;
     };
   }, [onClose]);
   return (
