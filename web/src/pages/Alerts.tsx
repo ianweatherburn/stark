@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, ChevronDown, Copy, KeyRound, Send } from "lucide-react";
-import { api, type AlertSetting, type AlertSource } from "../lib/api";
+import { api, type AlertSetting, type AlertSettings, type AlertSource, type NewMediaGrouping } from "../lib/api";
 import { Navigate } from "react-router";
 import { Button, ErrorText, Field, Toggle } from "../components/Form";
 import { useFlag, useFlagGroup } from "../lib/preferences";
@@ -42,6 +42,10 @@ const sourceInfo: Record<AlertSource, { title: string; help: string }> = {
   health: { title: "Servers", help: "Plex and Silo. From Stark's own check of each server every minute." },
   resources: { title: "Server resources", help: "Plex (Plex Pass) and Silo. While one of these is on, Stark reads the server's CPU, memory and disks every 30 seconds on Silo and every minute on Plex, even with nobody looking." },
   plexWebhook: { title: "Plex webhooks", help: "Plex only. Needs Plex Pass and the webhook set up below." },
+  library: {
+    title: "New in library",
+    help: "Plex and Silo. Stark waits until nothing new has arrived for the quiet period below, then sends one message per show listing every new episode, and one message listing every new movie. A title it already announced isn't sent again.",
+  },
   ratings: {
     title: "Ratings, hearts and collections",
     help: "Plex and Silo. Sent when you rate a title, tap the heart (Plex Watchlist or Silo Favorites) or add a title to or remove it from a collection in Stark. These start on. Other people's Plex ratings come from Plex webhooks below.",
@@ -77,12 +81,67 @@ function AlertRow({ alert, appriseConfigured, onChange, saving }: {
   );
 }
 
+const quietChoices = [1, 2, 5, 10];
+const maxChoices = [5, 10, 15, 30, 60];
+const groupingSelect = "min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-base dark:border-slate-700 dark:bg-slate-950";
+
+/// New in library: how long Stark holds new movies and episodes to group them.
+function NewMediaGroupingChoice({ grouping, onChange, saving }: {
+  grouping: NewMediaGrouping;
+  onChange: (grouping: NewMediaGrouping) => void;
+  saving: boolean;
+}) {
+  const quietId = useId();
+  const maxId = useId();
+  return (
+    <div className="mt-3 rounded-lg bg-slate-50 p-3 dark:bg-slate-800/50">
+      <p className="text-sm font-medium">Grouping</p>
+      <div className="mt-2 grid gap-3 sm:grid-cols-2">
+        <div>
+          <label htmlFor={quietId} className="mb-1 block text-sm text-slate-700 dark:text-slate-300">Send after nothing new for</label>
+          <select
+            id={quietId}
+            className={groupingSelect}
+            value={grouping.quietMinutes}
+            disabled={saving}
+            onChange={(event) => {
+              const quietMinutes = Number(event.target.value);
+              onChange({ quietMinutes, maxMinutes: Math.max(grouping.maxMinutes, maxChoices.find((value) => value >= quietMinutes) ?? 60) });
+            }}
+          >
+            {quietChoices.map((value) => <option key={value} value={value}>{value} minute{value === 1 ? "" : "s"}</option>)}
+          </select>
+        </div>
+        <div>
+          <label htmlFor={maxId} className="mb-1 block text-sm text-slate-700 dark:text-slate-300">But never wait longer than</label>
+          <select
+            id={maxId}
+            className={groupingSelect}
+            value={grouping.maxMinutes}
+            disabled={saving}
+            onChange={(event) => onChange({ quietMinutes: grouping.quietMinutes, maxMinutes: Number(event.target.value) })}
+          >
+            {maxChoices.filter((value) => value >= grouping.quietMinutes).map((value) => <option key={value} value={value}>{value} minutes</option>)}
+          </select>
+        </div>
+      </div>
+      <p className="mt-2 text-xs text-slate-500">
+        For example: The Summit (2023) · S01E01–E04, S01E06 added to Shows (5 episodes). A big import keeps resetting the quiet period, so the longest wait makes sure you still hear about it.
+      </p>
+    </div>
+  );
+}
+
 function AlertChoices() {
   const queryClient = useQueryClient();
   const settings = useQuery({ queryKey: ["alertSettings"], queryFn: api.alertSettings });
   const update = useMutation({
     mutationFn: (changes: Record<string, { apprise: boolean; events: boolean }>) => api.updateAlerts(changes),
     onSuccess: (data) => queryClient.setQueryData(["alertSettings"], data),
+  });
+  const grouping = useMutation({
+    mutationFn: (value: NewMediaGrouping) => api.updateNewMediaGrouping(value),
+    onSuccess: (data: AlertSettings) => queryClient.setQueryData(["alertSettings"], data),
   });
   const alerts = settings.data?.alerts ?? [];
   const appriseConfigured = settings.data?.appriseConfigured ?? false;
@@ -97,8 +156,8 @@ function AlertChoices() {
         Most alerts are off until you turn them on; ratings, hearts and collections start on. Send each to Apprise, list it under Logs, Events, or both.
         {!appriseConfigured && " Apprise isn't set up, so only Events is available."}
       </p>
-      <ErrorText error={settings.error ?? update.error} />
-      {(["streams", "health", "resources", "maintenance", "ratings", "plexWebhook"] as AlertSource[]).map((source) => {
+      <ErrorText error={settings.error ?? update.error ?? grouping.error} />
+      {(["streams", "health", "resources", "maintenance", "ratings", "library", "plexWebhook"] as AlertSource[]).map((source) => {
         const group = alerts.filter((alert) => alert.source === source);
         if (group.length === 0) return null;
         const on = group.filter((alert) => alert.apprise || alert.events).length;
@@ -126,6 +185,9 @@ function AlertChoices() {
                 />
               ))}
             </div>
+            {source === "library" && settings.data?.newMediaGrouping && (
+              <NewMediaGroupingChoice grouping={settings.data.newMediaGrouping} saving={grouping.isPending} onChange={(value) => grouping.mutate(value)} />
+            )}
           </Fold>
         );
       })}
@@ -223,7 +285,7 @@ function AppriseSettings() {
         />
         <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
           Adds the title's poster to Apprise messages about a movie or show: streams starting, pausing, resuming and stopping, and Plex's
-          new in library, On Deck, watched and rated. Stark fetches the poster from your server and sends the image itself, so Apprise
+          new in library (Plex and Silo), On Deck, watched and rated. Stark fetches the poster from your server and sends the image itself, so Apprise
           needs no access to Plex or Silo. Services that can't show images still get the text.
         </p>
         <ErrorText error={posters.error} />
@@ -356,7 +418,7 @@ function PlexWebhookSetup() {
 }
 
 /// Settings > Notifications: alerts, Apprise and the Plex webhook in one place.
-const notificationFolds = ["streams", "health", "resources", "maintenance", "ratings", "plexWebhook", "apprise", "plexWebhookSetup"]
+const notificationFolds = ["streams", "health", "resources", "maintenance", "ratings", "library", "plexWebhook", "apprise", "plexWebhookSetup"]
   .map((id) => ({ key: `stark.settings.notifications.${id}`, fallback: false }));
 
 export function NotificationSettings() {

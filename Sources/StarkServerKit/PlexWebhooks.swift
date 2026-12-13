@@ -13,6 +13,13 @@ actor PlexWebhookService {
     let alerts: AlertCenter
     let logger: Logger
 
+    /// Groups `library.new` alerts; without it (tests of the old path) each is sent at once.
+    private var newMedia: NewMediaCollector?
+
+    func setNewMedia(_ collector: NewMediaCollector) {
+        newMedia = collector
+    }
+
     private var cachedSecret: String?
     private var playbackHandler: (@Sendable (String) async -> Void)?
     /// Keeps a rating; answers true when Stark itself just set it, so the alert would repeat Stark's.
@@ -114,6 +121,10 @@ actor PlexWebhookService {
         if event == .mediaRate, let ratingHandler, await ratingHandler(server.id, payload) {
             return .accepted(nil)
         }
+        if event == .libraryNew, let newMedia, let metadata = payload.metadata, let arrival = NewMediaArrival(plex: metadata) {
+            await newMedia.add(arrival, kind: .plexLibraryNew, serverID: server.id, serverName: server.displayName, now: now)
+            return .accepted(.plexLibraryNew)
+        }
         guard let alert = Self.alert(for: payload, event: event, serverID: server.id, serverName: server.displayName) else {
             return .accepted(nil)
         }
@@ -157,7 +168,7 @@ actor PlexWebhookService {
         case .libraryNew:
             alert.kind = .plexLibraryNew
             alert.title = "New on \(serverName)"
-            alert.body = what + (payload.metadata?.librarySectionTitle.map { " was added to \($0)." } ?? " was added.")
+            alert.body = what + (payload.metadata?.librarySectionTitle.map { " added to \($0)." } ?? " added.")
         case .libraryOnDeck:
             alert.kind = .plexOnDeck
             alert.title = "On Deck for \(who)"

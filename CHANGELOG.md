@@ -9,6 +9,34 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-13
+
+### Added
+
+- **New on Silo**: an alert for movies and episodes added to a Silo library, like Plex's. While it
+  is on, Stark asks each Silo server for the newest items in each library every two minutes (one
+  small request per library and type). The first check only notes where each library stands.
+- Settings > Notifications has a new **New in library** group holding New on Plex and New on Silo,
+  with a **Grouping** choice: send after nothing new for 1, 2, 5 or 10 minutes (2 by default), but
+  never wait longer than 5, 10, 15, 30 or 60 minutes (15 by default).
+
+### Changed
+
+- New-media alerts are grouped. Stark holds them until nothing new has arrived for the quiet
+  period, then sends one message per show listing every new episode, with season and episode
+  numbers padded to two digits, gaps shown and a tally, for example
+  "The Summit (2023) · S01E01–E04, S01E06 added to Shows (5 episodes)." A single episode keeps its
+  title. New movies in the same window become one message that lists each one, for example
+  "3 movies added to Movies: Heat (1995), Dune (2021), Alien (1979)." A copy in two libraries is
+  listed once. The Events page gets the same single entry.
+- When Plex's webhook names only the show (Plex does this whenever one scan finds more than one
+  episode), Stark asks Plex once for that library's 100 newest episodes and picks the show's new
+  ones, so the message still says which season and episodes arrived. If Plex can't be asked, the
+  message names the show alone, as before.
+- Stark remembers what it announced for seven days, so a repeated webhook or check for the same
+  episodes or movies sends nothing.
+- New-media messages read "added to Shows" instead of "was added to Shows".
+
 ## [0.12.0] - 2026-12-03
 
 ### Changed

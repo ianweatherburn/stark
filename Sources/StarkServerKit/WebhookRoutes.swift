@@ -59,6 +59,8 @@ struct AlertSetting: Codable, Sendable {
 struct AlertSettingsResponse: ResponseCodable {
     var alerts: [AlertSetting]
     var appriseConfigured: Bool
+    /// How long new-media alerts wait to be grouped.
+    var newMediaGrouping: NewMediaGrouping
 }
 
 struct UpdateAlertSettingsRequest: Decodable {
@@ -180,11 +182,19 @@ func addWebhookSettingsRoutes(_ group: RouterGroup<StarkRequestContext>, _ servi
                 let route = routes[kind] ?? kind.defaultRoute
                 return AlertSetting(kind: kind.rawValue, label: kind.label, help: kind.help, source: kind.source.rawValue, apprise: route.apprise, events: route.events)
             },
-            appriseConfigured: services.notifier.isConfigured
+            appriseConfigured: services.notifier.isConfigured,
+            newMediaGrouping: await services.newMedia.grouping()
         )
     }
 
     group.get("settings/alerts") { _, _ in await alertSettings() }
+
+    group.put("settings/alerts/grouping") { request, context in
+        let body = try await request.decode(as: NewMediaGrouping.self, context: context)
+        try await services.newMedia.setGrouping(body)
+        await services.audit.record("alerts.grouping_changed", ip: context.clientIP)
+        return await alertSettings()
+    }
 
     group.put("settings/alerts") { request, context in
         let body = try await request.decode(as: UpdateAlertSettingsRequest.self, context: context)

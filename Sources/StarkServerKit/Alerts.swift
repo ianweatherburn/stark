@@ -28,6 +28,8 @@ enum AlertKind: String, Codable, Sendable, CaseIterable {
     case plexDeviceNew = "plex.device.new"
     case plexDatabaseBackup = "plex.database.backup"
     case plexDatabaseCorrupted = "plex.database.corrupted"
+    // New in library: Plex from webhooks, Silo from a check every two minutes.
+    case siloLibraryNew = "silo.library.new"
     // Server management: scans, refreshes and scheduled tasks.
     case taskFinished = "server.task.finished"
     case taskOtherFinished = "server.task.other_finished"
@@ -48,6 +50,8 @@ enum AlertKind: String, Codable, Sendable, CaseIterable {
         case resources
         /// Plex only, from webhooks, which need Plex Pass.
         case plexWebhook
+        /// Plex (webhooks) and Silo (a check every two minutes): new movies and episodes, grouped.
+        case library
         /// Plex and Silo: background work and scheduled tasks.
         case maintenance
         /// Plex and Silo: ratings, hearts and collection changes made in Stark. The raw value stays
@@ -62,6 +66,7 @@ enum AlertKind: String, Codable, Sendable, CaseIterable {
         case .resourceCPU, .resourceMemory, .resourceDisk: .resources
         case .taskFinished, .taskOtherFinished, .taskFailed: .maintenance
         case .itemRated, .favoriteAdded, .favoriteRemoved, .collectionAdded, .collectionRemoved: .ratings
+        case .plexLibraryNew, .siloLibraryNew: .library
         default: .plexWebhook
         }
     }
@@ -78,7 +83,8 @@ enum AlertKind: String, Codable, Sendable, CaseIterable {
         case .resourceCPU: "High CPU"
         case .resourceMemory: "High memory"
         case .resourceDisk: "Disk nearly full"
-        case .plexLibraryNew: "New in library"
+        case .plexLibraryNew: "New on Plex"
+        case .siloLibraryNew: "New on Silo"
         case .plexOnDeck: "New On Deck"
         case .plexScrobble: "Watched"
         case .plexRate: "Rated"
@@ -108,7 +114,8 @@ enum AlertKind: String, Codable, Sendable, CaseIterable {
         case .resourceCPU: "CPU stays at \(Int(ResourceThresholds.busyPercent))% or more for \(Int(ResourceThresholds.busyMinutes)) minutes. Plex needs Plex Pass."
         case .resourceMemory: "Memory stays at \(Int(ResourceThresholds.busyPercent))% or more for \(Int(ResourceThresholds.busyMinutes)) minutes. Plex needs Plex Pass."
         case .resourceDisk: "A Silo disk (library or transcode folder) is \(Int(ResourceThresholds.diskPercent))% full or more. Plex doesn't report disk space."
-        case .plexLibraryNew: "An item is added to a library. A big scan sends many; Stark sends at most 10 to Apprise in 10 minutes."
+        case .plexLibraryNew: "Movies and episodes added to a Plex library. Needs Plex Pass and the Plex webhook below."
+        case .siloLibraryNew: "Movies and episodes added to a Silo library. While this is on, Stark asks each Silo server for its newest items every two minutes."
         case .plexOnDeck: "An item appears in someone's On Deck."
         case .plexScrobble: "Someone watches past 90% of an item."
         case .plexRate: "Someone rates an item."
@@ -312,7 +319,7 @@ actor AlertCenter {
                 [
                     .float(now.timeIntervalSince1970), .text(alert.kind.rawValue),
                     Self.text(alert.serverID), Self.text(alert.serverName, limit: 200),
-                    .text(String(alert.title.prefix(300))), .text(String(alert.body.prefix(1000))),
+                    .text(String(alert.title.prefix(300))), .text(String(alert.body.prefix(4000))),
                     .text(alert.severity.rawValue),
                     Self.text(alert.account, limit: 200), Self.text(alert.player, limit: 200), Self.text(alert.media, limit: 300),
                     .text(String(apprise.prefix(300))),

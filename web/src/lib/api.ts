@@ -252,7 +252,19 @@ export interface ServerActivity {
   problem?: string;
 }
 
-export type AlertSource = "streams" | "health" | "resources" | "plexWebhook" | "maintenance" | "ratings";
+export type AlertSource = "streams" | "health" | "resources" | "plexWebhook" | "maintenance" | "ratings" | "library";
+
+/// How long new-media alerts wait so a batch becomes one message.
+export interface NewMediaGrouping {
+  quietMinutes: number;
+  maxMinutes: number;
+}
+
+export interface AlertSettings {
+  alerts: AlertSetting[];
+  appriseConfigured: boolean;
+  newMediaGrouping: NewMediaGrouping;
+}
 
 export interface AlertSetting {
   kind: string;
@@ -1275,9 +1287,10 @@ export const api = {
   clearEvents: (serverId?: string) =>
     request<void>("DELETE", `/api/events/alerts${serverId ? `?server=${encodeURIComponent(serverId)}` : ""}`),
 
-  alertSettings: () => request<{ alerts: AlertSetting[]; appriseConfigured: boolean }>("GET", "/api/settings/alerts"),
+  alertSettings: () => request<AlertSettings>("GET", "/api/settings/alerts"),
   updateAlerts: (alerts: Record<string, { apprise: boolean; events: boolean }>) =>
-    request<{ alerts: AlertSetting[]; appriseConfigured: boolean }>("PUT", "/api/settings/alerts", { alerts }),
+    request<AlertSettings>("PUT", "/api/settings/alerts", { alerts }),
+  updateNewMediaGrouping: (grouping: NewMediaGrouping) => request<AlertSettings>("PUT", "/api/settings/alerts/grouping", grouping),
   plexWebhook: () => request<PlexWebhookSettings>("GET", "/api/settings/webhooks/plex"),
   regeneratePlexWebhook: () => request<PlexWebhookSettings>("POST", "/api/settings/webhooks/plex/secret", {}),
   notifications: () => request<NotificationSettings>("GET", "/api/settings/notifications"),

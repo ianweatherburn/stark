@@ -43,6 +43,7 @@ public enum StarkApplication {
                 UpdateService(checker: services.updates),
                 LibraryCountService(features: services.features),
                 MaintenanceService(center: services.maintenance),
+                NewMediaService(collector: services.newMedia, silo: services.siloNewMedia),
                 RatingsService(center: services.ratings),
             ],
             logger: logger
@@ -127,6 +128,14 @@ public enum StarkApplication {
         let resources = ResourceMonitor(statusBoard: board, servers: servers, alerts: alerts, database: database, logger: logger)
         let logs = LogCenter(statusBoard: board, servers: servers, logger: logger)
         let maintenance = MaintenanceCenter(servers: servers, board: board, alerts: alerts, logger: logger)
+        let newMedia = NewMediaCollector(database: database, alerts: alerts, logger: logger)
+        await newMedia.setEpisodeLookup { [servers, board] serverID, section, showKey, since in
+            guard let connection = await board.statuses[serverID]?.activeConnection,
+                  case .plex(let plex)? = try? await servers.client(serverID: serverID, connection: connection) else { return nil }
+            return try? await plex.addedEpisodes(section: section, showKey: showKey, since: since)
+        }
+        await plexWebhooks.setNewMedia(newMedia)
+        let siloNewMedia = SiloNewMediaWatcher(servers: servers, board: board, alerts: alerts, collector: newMedia, logger: logger)
         let realtime = RealtimeHub(statusBoard: board, servers: servers, activity: activity, logs: logs, maintenance: maintenance, logger: logger)
         return StarkServices(
             configuration: configuration,
@@ -162,6 +171,8 @@ public enum StarkApplication {
             updates: UpdateChecker(database: database, transport: transport, servers: servers, statusBoard: board, alerts: alerts, logger: logger),
             features: FeatureService(database: database, servers: servers, board: board, logger: logger),
             maintenance: maintenance,
+            newMedia: newMedia,
+            siloNewMedia: siloNewMedia,
             ratings: ratings,
             lists: ListsCenter(servers: servers, board: board, alerts: alerts, userClients: userClients, logger: logger),
             avatars: AvatarStore(database: database, servers: servers, statusBoard: board, logger: logger),

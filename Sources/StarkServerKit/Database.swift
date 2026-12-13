@@ -241,6 +241,17 @@ public actor Database {
         ALTER TABLE sessions ADD COLUMN person_id INTEGER;
         ALTER TABLE events ADD COLUMN person_id INTEGER
         """,
+        // 11 (0.13.0): new movies and episodes Stark already announced, so a repeated Plex
+        // webhook or Silo check doesn't send them again. Kept seven days.
+        """
+        CREATE TABLE announced_media (
+            server_id TEXT NOT NULL,
+            item_key TEXT NOT NULL,
+            at REAL NOT NULL,
+            PRIMARY KEY (server_id, item_key)
+        );
+        CREATE INDEX announced_media_at ON announced_media (at)
+        """,
     ]
 
     private func migrate() async throws {

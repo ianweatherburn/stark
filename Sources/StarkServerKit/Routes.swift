@@ -42,6 +42,8 @@ struct StarkServices: Sendable {
     let updates: UpdateChecker
     let features: FeatureService
     let maintenance: MaintenanceCenter
+    let newMedia: NewMediaCollector
+    let siloNewMedia: SiloNewMediaWatcher
     let ratings: RatingsCenter
     let lists: ListsCenter
     let avatars: AvatarStore

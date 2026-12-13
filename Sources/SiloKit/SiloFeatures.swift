@@ -38,6 +38,7 @@ struct SiloCatalogCards: Decodable {
         var type: String?
         var title: String?
         var series_title: String?
+        var series_id: String?
         var season_number: Int?
         var episode_number: Int?
         var year: Int?
@@ -156,5 +157,77 @@ extension SiloClient {
                     addedAt: added
                 )
             }
+    }
+}
+
+/// A movie or episode Silo added, for Stark's new-media alerts.
+public struct SiloAddedItem: Sendable, Equatable {
+    public var id: String
+    /// "movie" or "episode".
+    public var kind: String
+    public var title: String
+    public var year: Int?
+    public var seriesID: String?
+    public var series: String?
+    public var season: Int?
+    public var episode: Int?
+    public var addedAt: Date
+    /// The poster path on the server (the series poster for an episode).
+    public var poster: String?
+    public var library: String
+
+    public init(id: String, kind: String, title: String, year: Int? = nil, seriesID: String? = nil, series: String? = nil, season: Int? = nil,
+                episode: Int? = nil, addedAt: Date, poster: String? = nil, library: String) {
+        self.id = id
+        self.kind = kind
+        self.title = title
+        self.year = year
+        self.seriesID = seriesID
+        self.series = series
+        self.season = season
+        self.episode = episode
+        self.addedAt = addedAt
+        self.poster = poster
+        self.library = library
+    }
+}
+
+extension SiloClient {
+    /// How many of each library's newest items one check reads.
+    static let newItemsPageSize = 50
+
+    /// The newest movies and episodes in one library, newest first: one small request per
+    /// library and type.
+    public func newestItems(in library: LibraryInfo) async throws -> [SiloAddedItem] {
+        guard Self.isSafeID(library.id) else { throw ServerClientError.notFound }
+        let types: [String] = switch library.kind {
+        case "movie": ["movie"]
+        case "show": ["episode"]
+        default: ["movie", "episode"]
+        }
+        var cards: [SiloCatalogCards.Card] = []
+        for type in types {
+            cards += try await get(
+                "api/v2/catalog",
+                query: [("library_id", library.id), ("type", type), ("sort", "-added_at"), ("limit", String(Self.newItemsPageSize)), ("skip_total", "true")],
+                as: SiloCatalogCards.self
+            ).items
+        }
+        return Self.newestItems(cards, library: library.name)
+    }
+
+    static func newestItems(_ cards: [SiloCatalogCards.Card], library: String) -> [SiloAddedItem] {
+        cards.compactMap { card in
+            guard let id = card.content_id, let type = card.type, type == "movie" || type == "episode",
+                  let added = card.added_at.flatMap(parseDate) else { return nil }
+            let episode = type == "episode"
+            let poster = (episode ? card.series_poster_url : nil) ?? card.poster_url
+            return SiloAddedItem(
+                id: id, kind: type, title: card.title ?? "Untitled", year: card.year,
+                seriesID: episode ? card.series_id : nil, series: episode ? card.series_title : nil,
+                season: episode ? card.season_number : nil, episode: episode ? card.episode_number : nil,
+                addedAt: added, poster: poster.flatMap { isImagePath($0) ? $0 : nil }, library: library
+            )
+        }
     }
 }
