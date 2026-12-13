@@ -206,7 +206,7 @@ cost your servers nothing when they're off; when Apprise is on, Stark reads the 
 once to find its poster.
 
 To include a title's poster with Apprise messages about it (streams, ratings, hearts, collections,
-and Plex's new in library, On Deck, watched and rated), switch on **Attach posters** under **Apprise**. It is off by default.
+new in library on Plex and Silo, and Plex's On Deck, watched and rated), switch on **Attach posters** under **Apprise**. It is off by default.
 Stark fetches the poster from your Plex or Silo server, one image per message, and uploads it to
 Apprise as a file, so Apprise needs no access to your servers. Services that can't show images get
 the text only.
@@ -215,8 +215,16 @@ the text only.
 |---|---|---|
 | Stream started, paused, resumed, stopped | Plex and Silo | Nothing extra |
 | Server offline (two failed checks in a row), back online | Plex and Silo | Nothing extra |
-| New in library, New On Deck, Watched, Rated, New device, Database backed up, Database corrupted | Plex | Plex Pass and the Plex webhook |
+| New on Plex | Plex | Plex Pass and the Plex webhook |
+| New on Silo | Silo | Nothing extra. Stark checks each library's newest items every two minutes while it is on |
+| New On Deck, Watched, Rated, New device, Database backed up, Database corrupted | Plex | Plex Pass and the Plex webhook |
 | Library scan finished, Other task finished, Task failed (Silo only) | Plex and Silo | Nothing extra |
+
+New on Plex and New on Silo are grouped: Stark waits until nothing new has arrived for the quiet
+period (2 minutes by default, never longer than 15), then sends one message per show, such as
+"The Summit (2023) · S01E01–E04, S01E06 added to Shows (5 episodes).", and one listing every new
+movie. Both times are under **Settings**, **Notifications**, **New in library**, **Grouping**.
+Something Stark already announced in the last seven days isn't sent again.
 
 Stark sends at most 10 Apprise messages per alert in 10 minutes, so a large library scan doesn't
 flood your phone. The Events page still lists every one.

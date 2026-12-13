@@ -119,6 +119,14 @@ both Plex and Silo. Jellyfin follows later.
   rating) and a sort menu on the Insights > Stats > Ratings title list (rating, title, year released, date rated).
 - Fix: the shows row could show fewer than 10 shows when one show added many episodes at once.
 
+## 0.13.0: Grouped new-media alerts
+
+- New in library alerts are grouped per show and for movies after a quiet period (2 minutes by
+  default, never more than 15), with padded season and episode ranges and a tally. Repeats are
+  dropped.
+- Plex's show-only webhooks are filled in with the episodes Plex added.
+- New on Silo: the same alert for Silo, from a check every two minutes while it is on.
+
 ## Next
 
 - Web Push notifications, with the reverse-proxy and HTTPS release: iPhone and iPad allow Web Push

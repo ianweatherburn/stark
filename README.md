@@ -91,8 +91,9 @@ with their own Plex or Silo account.
 - Fix match and Edit artwork (choose a poster or background, or upload your own).
 - Opt-in alerts for streams, server health, high CPU or memory, nearly full disks, finished tasks
   and available updates, each sent to [Apprise](https://github.com/caronc/apprise) and/or listed on
-  the Events page, including ratings, hearts and collection changes. Plex Pass webhooks are
-  supported too.
+  the Events page, including ratings, hearts and collection changes. New movies and episodes on
+  Plex (Plex Pass webhooks) and Silo are grouped into one message per show, with season and
+  episode ranges.
 - Light, dark and auto themes on every screen.
 
 **People who use Stark**
