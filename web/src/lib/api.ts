@@ -252,7 +252,19 @@ export interface ServerActivity {
   problem?: string;
 }
 
-export type AlertSource = "streams" | "health" | "resources" | "plexWebhook" | "maintenance" | "ratings";
+export type AlertSource = "streams" | "health" | "resources" | "plexWebhook" | "maintenance" | "ratings" | "library";
+
+/// How long new-media alerts wait so a batch becomes one message.
+export interface NewMediaGrouping {
+  quietMinutes: number;
+  maxMinutes: number;
+}
+
+export interface AlertSettings {
+  alerts: AlertSetting[];
+  appriseConfigured: boolean;
+  newMediaGrouping: NewMediaGrouping;
+}
 
 export interface AlertSetting {
   kind: string;
@@ -688,6 +700,9 @@ export interface RatingsSummary {
   othersAvailable: boolean;
 }
 
+/** How Insights > Stats > Ratings lists titles: field and direction. */
+export type RatedSort = `${"rating" | "title" | "year" | "rated"}:${"desc" | "asc"}`;
+
 export interface RatedTitle {
   serverID: string;
   itemID: string;
@@ -773,6 +788,25 @@ export interface AddedItem {
   backdropPath?: string;
   addedAt?: string;
   /** Every library holding a copy, when the server has it in more than one (Plex 1080p and 4K). */
+  libraries?: string[];
+}
+
+/** One poster on a Now Playing Media row, with the value the row is sorted on. */
+export interface ShelfItem {
+  id: string;
+  kind: "movie" | "show";
+  title: string;
+  year?: number;
+  posterPath?: string;
+  addedAt?: string;
+  /** Shows: when the newest episode arrived, and which it was, where Stark knows. */
+  lastEpisodeAt?: string;
+  lastSeason?: number;
+  lastEpisode?: number;
+  /** YYYY-MM-DD. */
+  releaseDate?: string;
+  /** 0 to 10: Plex's audience rating, Silo's TMDB (or IMDb) rating. */
+  rating?: number;
   libraries?: string[];
 }
 
@@ -1082,9 +1116,11 @@ export const api = {
       "GET",
       `/api/servers/${encodeURIComponent(serverId)}/conversions`,
     ),
-  browse: (serverId: string, library: string, kind: string, filter?: { key: string; value: string }, next?: string) => {
+  browse: (serverId: string, library: string, kind: string, filter?: { key: string; value: string }, next?: string, sort?: string, order?: "asc" | "desc") => {
     // encodeURIComponent, not URLSearchParams: Stark's server reads "+" as a plus sign, not a space.
     const parts = [`kind=${kind}`];
+    if (sort && sort !== "title") parts.push(`sort=${encodeURIComponent(sort)}`);
+    if (order === "desc") parts.push("order=desc");
     if (filter) parts.push(`filter=${encodeURIComponent(filter.key)}`, `value=${encodeURIComponent(filter.value)}`);
     if (next) parts.push(`next=${encodeURIComponent(next)}`);
     return request<{ page: BrowsePage }>("GET", `/api/features/${encodeURIComponent(serverId)}/libraries/${encodeURIComponent(library)}/items?${parts.join("&")}`);
@@ -1112,6 +1148,11 @@ export const api = {
   countLibraries: (serverId: string) => request<void>("POST", `/api/features/${encodeURIComponent(serverId)}/libraries/count`),
   recentlyAdded: (serverId: string, type: "all" | "movie" | "show") =>
     request<{ items: AddedItem[] }>("GET", `/api/features/${encodeURIComponent(serverId)}/recent?type=${type}`),
+  shelf: (serverId: string, kind: "show" | "movie", sort: string, order: "desc" | "asc", limit: number) =>
+    request<{ items: ShelfItem[] }>(
+      "GET",
+      `/api/features/${encodeURIComponent(serverId)}/shelf?kind=${kind}&sort=${encodeURIComponent(sort)}&order=${order}&limit=${limit}`,
+    ),
   updates: () => request<UpdateReport>("GET", "/api/updates"),
   saveUpdateSettings: (settings: UpdateSettings) => request<UpdateReport>("PUT", "/api/updates/settings", settings),
   checkUpdates: () => request<UpdateReport>("POST", "/api/updates/check"),
@@ -1158,10 +1199,12 @@ export const api = {
     request<{ parents: RatingParent[] }>("GET", `/api/servers/${encodeURIComponent(serverId)}/items/${encodeURIComponent(itemId)}/parents`),
   statsRatings: (period: StatsPeriod, server: StatsServers, who?: StatsWho, media?: StatsMedia) =>
     request<RatingsSummary>("GET", `/api/stats/ratings?${statsQuery(period, server, who, media)}`),
-  statsRatedTitles: (period: StatsPeriod, server: StatsServers, who: StatsWho | undefined, media: StatsMedia | undefined, rating?: number) =>
+  statsRatedTitles: (period: StatsPeriod, server: StatsServers, who: StatsWho | undefined, media: StatsMedia | undefined, rating?: number, sort?: RatedSort) =>
     request<{ rating?: number; titles: RatedTitle[] }>(
       "GET",
-      `/api/stats/ratings/titles?${statsQuery(period, server, who, media)}${rating ? `&rating=${rating}` : ""}`,
+      `/api/stats/ratings/titles?${statsQuery(period, server, who, media)}${rating ? `&rating=${rating}` : ""}${
+        sort ? `&sort=${sort.split(":")[0]}&order=${sort.split(":")[1]}` : ""
+      }`,
     ),
   statsPersonLookup: (serverId: string, userId: string | undefined, name: string) =>
     request<{ personID?: number }>(
@@ -1244,9 +1287,10 @@ export const api = {
   clearEvents: (serverId?: string) =>
     request<void>("DELETE", `/api/events/alerts${serverId ? `?server=${encodeURIComponent(serverId)}` : ""}`),
 
-  alertSettings: () => request<{ alerts: AlertSetting[]; appriseConfigured: boolean }>("GET", "/api/settings/alerts"),
+  alertSettings: () => request<AlertSettings>("GET", "/api/settings/alerts"),
   updateAlerts: (alerts: Record<string, { apprise: boolean; events: boolean }>) =>
-    request<{ alerts: AlertSetting[]; appriseConfigured: boolean }>("PUT", "/api/settings/alerts", { alerts }),
+    request<AlertSettings>("PUT", "/api/settings/alerts", { alerts }),
+  updateNewMediaGrouping: (grouping: NewMediaGrouping) => request<AlertSettings>("PUT", "/api/settings/alerts/grouping", grouping),
   plexWebhook: () => request<PlexWebhookSettings>("GET", "/api/settings/webhooks/plex"),
   regeneratePlexWebhook: () => request<PlexWebhookSettings>("POST", "/api/settings/webhooks/plex/secret", {}),
   notifications: () => request<NotificationSettings>("GET", "/api/settings/notifications"),

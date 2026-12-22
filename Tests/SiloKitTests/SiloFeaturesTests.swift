@@ -25,4 +25,20 @@ import StarkCore
         #expect(items[0].posterPath == nil)
         #expect(items[1].posterPath == "p:/api/series" && items[1].backdropPath == "p:/api/back" && items[1].show == "Severance")
     }
+
+    @Test func newestItemsKeepSeriesAndLibrary() throws {
+        let cards = try JSONDecoder().decode(SiloCatalogCards.self, from: Data("""
+        {"items":[
+          {"content_id":"e1","type":"episode","title":"One Way Out","series_id":"s9","series_title":"Andor","season_number":2,"episode_number":3,
+           "added_at":"2026-12-13T08:00:00Z","poster_url":"/api/ep","series_poster_url":"/api/series"},
+          {"content_id":"m1","type":"movie","title":"Sinners","year":2025,"added_at":"2026-12-13T07:00:00Z","poster_url":"/api/m"},
+          {"content_id":"x","type":"movie","title":"No date"}
+        ]}
+        """.utf8))
+        let items = SiloClient.newestItems(cards.items, library: "TV")
+        #expect(items.count == 2)
+        #expect(items[0].seriesID == "s9" && items[0].series == "Andor" && items[0].season == 2 && items[0].episode == 3)
+        #expect(items[0].poster == "/api/series" && items[0].library == "TV")
+        #expect(items[1].kind == "movie" && items[1].year == 2025 && items[1].series == nil)
+    }
 }

@@ -287,7 +287,7 @@ export function ServerMonitor({ server }: { server: ServerStatus }) {
               onClick={() => setMinutes(option.minutes)}
               aria-pressed={minutes === option.minutes}
               className={`min-h-10 rounded-md px-3 font-medium ${
-                minutes === option.minutes ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900" : "text-slate-600 dark:text-slate-400"
+                minutes === option.minutes ? "bg-sky-600 text-white dark:bg-sky-500 dark:text-white" : "text-slate-600 dark:text-slate-400"
               }`}
             >
               {option.label}

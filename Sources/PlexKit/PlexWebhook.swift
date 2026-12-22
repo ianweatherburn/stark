@@ -26,6 +26,24 @@ public enum PlexWebhookEvent: String, Codable, Sendable, CaseIterable {
     }
 }
 
+/// An id Plex sends as a number in some payloads and a string in others.
+public struct LooseID: Decodable, Sendable, Hashable {
+    public var value: String
+
+    public init(_ value: String) {
+        self.value = value
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        if let number = try? container.decode(Int.self) {
+            value = String(number)
+        } else {
+            value = try container.decode(String.self)
+        }
+    }
+}
+
 /// The JSON part of a Plex webhook. Every field is optional: Plex leaves out what doesn't apply
 /// and has changed the payload between releases.
 public struct PlexWebhookPayload: Decodable, Sendable, Hashable {
@@ -48,6 +66,11 @@ public struct PlexWebhookPayload: Decodable, Sendable, Hashable {
 
     public struct Metadata: Decodable, Sendable, Hashable {
         public var ratingKey: String?
+        /// The season's key, for an episode; the show's, for a season.
+        public var parentRatingKey: String?
+        /// The show's key, for an episode.
+        public var grandparentRatingKey: String?
+        public var librarySectionID: LooseID?
         public var type: String?
         public var title: String?
         public var parentTitle: String?

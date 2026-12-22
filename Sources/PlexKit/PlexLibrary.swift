@@ -59,6 +59,9 @@ struct PlexLibraryItem: Decodable {
     var studio: String?
     /// The token owner's rating, 0 to 10.
     var userRating: Lenient<Double>?
+    /// The audience rating, 0 to 10 (Rotten Tomatoes audience, IMDb or TMDB, as the library's agent sets it).
+    var audienceRating: Lenient<Double>?
+    var grandparentGuid: String?
     var lastRatedAt: Lenient<Int>?
     struct GuidTag: Decodable { var id: String? }
     var guid: String?

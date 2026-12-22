@@ -26,11 +26,11 @@ extension PlexMediaServerClient {
     }
 
     /// One page of a library's movies (type 1), shows (2) or episodes (4), newest added first.
-    func libraryPage(section: String, type: Int, start: Int, size: Int) async throws -> (items: [PlexLibraryItem], total: Int?) {
+    func libraryPage(section: String, type: Int, start: Int, size: Int, sort: String = "addedAt:desc") async throws -> (items: [PlexLibraryItem], total: Int?) {
         guard section.allSatisfy(\.isNumber) else { throw ServerClientError.notFound }
         let container = try await get(
             "library/sections/\(section)/all",
-            query: [("type", String(type)), ("sort", "addedAt:desc"), ("X-Plex-Container-Start", String(start)), ("X-Plex-Container-Size", String(size))],
+            query: [("type", String(type)), ("sort", sort), ("X-Plex-Container-Start", String(start)), ("X-Plex-Container-Size", String(size))],
             as: PlexPageEnvelope.self, timeout: .seconds(60)
         ).MediaContainer
         return (container.Metadata ?? [], container.totalSize?.value)
@@ -145,5 +145,66 @@ extension PlexMediaServerClient {
             }
         }
         return found
+    }
+}
+
+/// An episode Plex added, for Stark's new-media alerts.
+public struct PlexAddedEpisode: Sendable, Equatable {
+    public var ratingKey: String
+    public var title: String?
+    public var show: String?
+    public var season: Int?
+    public var episode: Int?
+    public var addedAt: Date?
+    /// The show's poster path.
+    public var poster: String?
+    public var library: String?
+
+    public init(ratingKey: String, title: String? = nil, show: String? = nil, season: Int? = nil, episode: Int? = nil,
+                addedAt: Date? = nil, poster: String? = nil, library: String? = nil) {
+        self.ratingKey = ratingKey
+        self.title = title
+        self.show = show
+        self.season = season
+        self.episode = episode
+        self.addedAt = addedAt
+        self.poster = poster
+        self.library = library
+    }
+}
+
+extension PlexMediaServerClient {
+    /// How many of a library's newest episodes Stark reads to find a show's new ones.
+    static let newEpisodesPageSize = 100
+
+    /// A show's episodes added at or after `since`. Plex's `library.new` webhook names only the
+    /// show when one scan finds several episodes, so Stark asks once per show, reading the
+    /// library's newest episodes (one small page) rather than every episode of the show. Without
+    /// a library id it reads each TV library's newest page.
+    public func addedEpisodes(section: String?, showKey: String, since: Date) async throws -> [PlexAddedEpisode] {
+        var sections: [(id: String, name: String?)] = []
+        if let section, section.allSatisfy(\.isNumber) {
+            sections = [(section, nil)]
+        } else {
+            sections = try await libraries().filter { $0.kind == "show" }.map { ($0.id, $0.name) }
+        }
+        var found: [PlexAddedEpisode] = []
+        for section in sections {
+            let page = try await libraryPage(section: section.id, type: 4, start: 0, size: Self.newEpisodesPageSize)
+            found += Self.addedEpisodes(page.items, showKey: showKey, since: since, library: section.name)
+        }
+        return found
+    }
+
+    static func addedEpisodes(_ items: [PlexLibraryItem], showKey: String, since: Date, library: String?) -> [PlexAddedEpisode] {
+        items.compactMap { item in
+            guard item.type == "episode", item.grandparentRatingKey == showKey, let key = item.ratingKey else { return nil }
+            let added = item.addedAt?.value.map { Date(timeIntervalSince1970: TimeInterval($0)) }
+            guard let added, added >= since else { return nil }
+            return PlexAddedEpisode(
+                ratingKey: key, title: item.title, show: item.grandparentTitle, season: item.parentIndex?.value, episode: item.index?.value,
+                addedAt: added, poster: item.grandparentThumb ?? item.parentThumb ?? item.thumb, library: item.librarySectionTitle ?? library
+            )
+        }
     }
 }

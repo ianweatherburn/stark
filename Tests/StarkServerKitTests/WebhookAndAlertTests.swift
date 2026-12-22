@@ -75,10 +75,10 @@ final class RecordingTransport: HTTPTransport, @unchecked Sendable {
         return try #require(cookie)
     }
 
-    static func webhookBody(event: String, uuid: String = "abc123") -> (HTTPFields, ByteBuffer) {
+    static func webhookBody(event: String, uuid: String = "abc123", title: String = "Heat") -> (HTTPFields, ByteBuffer) {
         let json = """
         {"event":"\(event)","Account":{"title":"ian"},"Server":{"title":"RIVENDELL","uuid":"\(uuid)"},
-         "Player":{"title":"Apple TV","local":true},"Metadata":{"type":"movie","title":"Heat","year":1995,"librarySectionTitle":"Movies"}}
+         "Player":{"title":"Apple TV","local":true},"Metadata":{"type":"movie","title":"\(title)","year":1995,"librarySectionTitle":"Movies"}}
         """
         var data = Data("--BOUNDARY\r\nContent-Disposition: form-data; name=\"payload\"\r\nContent-Type: application/json\r\n\r\n".utf8)
         data.append(Data(json.utf8))
@@ -138,11 +138,14 @@ final class RecordingTransport: HTTPTransport, @unchecked Sendable {
 
             _ = try await harness.services.alerts.update(["plex.library.new": AlertRoute(apprise: true, events: true)])
             try await service.receive(payload)
+            // Held for grouping until the quiet period passes.
+            #expect(harness.transport.requests.isEmpty)
+            await harness.services.newMedia.flushAll()
             let sent = try #require(harness.transport.requests.first)
             #expect(sent.url.absoluteString == "http://apprise:8000/notify/apprise")
             let json = try #require(try JSONSerialization.jsonObject(with: sent.body ?? Data()) as? [String: String])
             #expect(json["title"] == "New on RIVENDELL")
-            #expect(json["body"] == "Heat (1995) was added to Movies.")
+            #expect(json["body"] == "Heat (1995) added to Movies.")
             let events = try await harness.services.alerts.recentEvents()
             #expect(events.count == 1)
             #expect(events[0].apprise == "sent")
@@ -150,7 +153,15 @@ final class RecordingTransport: HTTPTransport, @unchecked Sendable {
 
             // Events page only.
             _ = try await harness.services.alerts.update(["plex.library.new": AlertRoute(apprise: false, events: true)])
+            // The same movie again is a repeat and sends nothing; a new one goes to Events only.
             try await service.receive(payload)
+            await harness.services.newMedia.flushAll()
+            #expect(try await harness.services.alerts.recentEvents().count == 1)
+            try await service.receive(try PlexWebhookParser.parse(
+                body: Data(Self.webhookBody(event: "library.new", title: "Ronin").1.readableBytesView),
+                contentType: "multipart/form-data; boundary=BOUNDARY"
+            ))
+            await harness.services.newMedia.flushAll()
             #expect(harness.transport.requests.count == 1)
             #expect(try await harness.services.alerts.recentEvents().first?.apprise == "off")
         }

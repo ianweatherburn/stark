@@ -23,7 +23,7 @@ Agreed with Ian on 2026-11-29.
   - Patch (0.1.0 → 0.1.1): bug fixes only, nothing new.
   - Minor (0.1.x → 0.2.0): new features. Before 1.0, also any change that needs action on update
     (a new required setting, for example), called out in the changelog.
-  - Major (0.x → 1.0.0): the planned features complete for Plex and Silo, proven stable in use. After 1.0, major goes
-    up only for changes that can break an existing install.
+  - Major (0.x → 1.0.0): the roadmap's features complete for Plex and Silo, proven stable
+    in use. After 1.0, major goes up only for changes that can break an existing install.
 - Each pull request states its proposed version, and bumps `VERSION` and the changelog in the same
   PR, so the version changes when Ian merges it.

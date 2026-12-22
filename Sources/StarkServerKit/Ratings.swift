@@ -455,6 +455,11 @@ actor RatingsCenter {
         case .others: parts.append("a.person_id NOT IN \(StatsFilter.ownerPeople)")
         }
         if let reach = filter.reach { parts.append(StatsFilter.reachSQL("r.server_id", reach, &binds)) }
+        // "Others" for someone who isn't an admin: everyone but themselves.
+        if let excluded = filter.excludePerson {
+            parts.append("COALESCE(a.person_id, -1) != ?")
+            binds.append(.integer(excluded))
+        }
         if case .person(let id) = filter.scope {
             parts.append("a.person_id = ?")
             binds.append(.integer(id))
@@ -493,8 +498,23 @@ actor RatingsCenter {
         )
     }
 
-    /// The titles rated `rating` (or every rating), best rated then newest first.
-    func titles(_ filter: StatsFilter, rating: Int?, limit: Int = 300) async throws -> RatedTitles {
+    /// How the rated titles list is sorted: by rating, title, year released or date rated.
+    enum TitleSort: String { case rating, title, year, rated }
+
+    /// The ORDER BY for a sort. Ties go to the rating (highest first), then the title A to Z.
+    static func order(_ sort: TitleSort, descending: Bool) -> String {
+        let direction = descending ? "DESC" : "ASC"
+        let title = "LOWER(CASE WHEN r.media_type IN ('episode', 'season') THEN COALESCE(r.series_title, r.title) ELSE r.title END)"
+        switch sort {
+        case .rating: return "r.rating \(direction), r.year IS NULL, r.year DESC, \(title) ASC"
+        case .title: return "\(title) \(direction), r.rating DESC"
+        case .year: return "r.year IS NULL, r.year \(direction), r.rating DESC, \(title) ASC"
+        case .rated: return "r.rated_at \(direction), r.rating DESC, \(title) ASC"
+        }
+    }
+
+    /// The titles rated `rating` (or every rating), in the order asked (best rated first by default).
+    func titles(_ filter: StatsFilter, rating: Int?, sort: TitleSort = .rating, descending: Bool = true, limit: Int = 300) async throws -> RatedTitles {
         var (clause, binds) = Self.clause(filter)
         if let rating {
             clause += " AND r.rating = ?"
@@ -503,7 +523,7 @@ actor RatingsCenter {
         let rows = try await database.query(
             """
             SELECT r.*, COALESCE(NULLIF(w.alias, ''), w.name, a.name) AS person, a.person_id \(Self.from) WHERE \(clause)
-            ORDER BY r.rating DESC, r.rated_at DESC LIMIT \(limit)
+            ORDER BY \(Self.order(sort, descending: descending)) LIMIT \(limit)
             """, binds
         )
         let titles: [RatedTitle] = rows.compactMap { row in
@@ -664,6 +684,8 @@ func addRatingRoutes(_ group: RouterGroup<StarkRequestContext>, _ services: Star
 
     group.get("stats/ratings/titles") { request, context -> RatedTitles in
         let rating = request.uri.queryParameters.get("rating").flatMap { Int($0) }.flatMap { (1...10).contains($0) ? $0 : nil }
-        return try await services.ratings.titles(await wide(request, context), rating: rating)
+        let sort = request.uri.queryParameters.get("sort").flatMap(RatingsCenter.TitleSort.init(rawValue:)) ?? .rating
+        let descending = request.uri.queryParameters.get("order") != "asc"
+        return try await services.ratings.titles(await wide(request, context), rating: rating, sort: sort, descending: descending)
     }
 }

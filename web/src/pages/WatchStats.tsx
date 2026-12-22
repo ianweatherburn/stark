@@ -95,7 +95,7 @@ export function Segmented<T extends string>({ value, options, onChange, label }:
           onClick={() => onChange(option.value)}
           aria-pressed={value === option.value}
           className={`min-h-10 rounded-md px-3 font-medium ${
-            value === option.value ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900" : "text-slate-600 dark:text-slate-400"
+            value === option.value ? "bg-sky-600 text-white dark:bg-sky-500 dark:text-white" : "text-slate-600 dark:text-slate-400"
           }`}
         >
           {option.label}
@@ -349,10 +349,10 @@ function timeLabel(seconds: number) {
 const sections = [
   { id: "overview", label: "Overview", icon: LayoutDashboard },
   { id: "activity", label: "Activity", icon: CalendarClock },
+  { id: "ratings", label: "Ratings", icon: Star },
   { id: "titles", label: "Titles", icon: Clapperboard },
   { id: "people", label: "People", icon: UsersIcon },
   { id: "playback", label: "Playback", icon: MonitorPlay },
-  { id: "ratings", label: "Ratings", icon: Star },
 ] as const;
 type SectionID = (typeof sections)[number]["id"];
 
@@ -474,12 +474,12 @@ export function StatsView() {
         <>
           <OverviewSection data={data} filters={filters} servers={byID} />
           <ActivitySection data={data} filters={filters} />
-          <TitlesSection data={data} filters={filters} libraries={libraries.data?.libraries} servers={byID} />
-          <PeopleSection data={data} filters={filters} />
-          <PlaybackSection data={data} filters={filters} />
           <StatsSection id="ratings" title="Ratings" summary={admin ? "How titles are rated" : "How everyone on your servers rates titles"}>
             <RatingsBody period={period} server={server} who={who} media={media} />
           </StatsSection>
+          <TitlesSection data={data} filters={filters} libraries={libraries.data?.libraries} servers={byID} />
+          <PeopleSection data={data} filters={filters} />
+          <PlaybackSection data={data} filters={filters} />
         </>
       )}
     </div>

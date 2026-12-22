@@ -9,6 +9,93 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-22
+
+### Added
+
+- Stark is now open source under the GNU Affero General Public License v3.0. The About page names the
+  licence and links to the source code.
+- **New on Silo**: an alert for movies and episodes added to a Silo library, like Plex's. While it
+  is on, Stark asks each Silo server for the newest items in each library every two minutes (one
+  small request per library and type). The first check only notes where each library stands.
+- Settings > Notifications has a new **New in library** group holding New on Plex and New on Silo,
+  with a **Grouping** choice: send after nothing new for 1, 2, 5 or 10 minutes (2 by default), but
+  never wait longer than 5, 10, 15, 30 or 60 minutes (15 by default).
+
+### Changed
+
+- New-media alerts are grouped. Stark holds them until nothing new has arrived for the quiet
+  period, then sends one message per show listing every new episode, with season and episode
+  numbers padded to two digits, gaps shown and a tally, for example
+  "The Summit (2023) · S01E01–E04, S01E06 added to Shows (5 episodes)." A single episode keeps its
+  title. New movies in the same window become one message that lists each one, for example
+  "3 movies added to Movies: Heat (1995), Dune (2021), Alien (1979)." A copy in two libraries is
+  listed once. The Events page gets the same single entry.
+- When Plex's webhook names only the show (Plex does this whenever one scan finds more than one
+  episode), Stark asks Plex once for that library's 100 newest episodes and picks the show's new
+  ones, so the message still says which season and episodes arrived. If Plex can't be asked, the
+  message names the show alone, as before.
+- Stark remembers what it announced for seven days, so a repeated webhook or check for the same
+  episodes or movies sends nothing.
+- New-media messages read "added to Shows" instead of "was added to Shows".
+- The README, roadmap and decision records say what Stark covers and what release 1.0 needs, and
+  examples use neutral server names and addresses.
+- Every pull request is scanned for tokens, keys and passwords, in every commit, and git ignores more
+  kinds of key and settings file.
+
+## [0.12.0] - 2026-12-03
+
+### Changed
+
+- "Just added" at the end of Now Playing is now **Media**, with a **Shows** row and a **Movies** row
+  for each server. Each row has a sort menu: Last episode added (shows only), Date added, Release
+  date or Rating (Plex's audience rating; Silo's TMDB rating), and an arrow button that switches
+  between newest (or highest) first and oldest (or lowest) first. The line under each poster shows
+  the value it's sorted on: the newest episode and when it arrived, the date added, the release
+  date or the rating.
+- Stark remembers the sort you last picked for each row in this browser. Settings > Playing sets
+  the default sort for Shows (Last episode added, newest first) and Movies (Date added, newest
+  first), and how many posters each row shows (5, 10, 20 or 30; 10 by default). Changing a default
+  puts that row back to it.
+- Insights > Stats > Ratings: the list of rated titles has a sort menu (Rating, Title, Year
+  released or Date rated) and an arrow that reverses it. Ties go to the higher rating, then the
+  title A to Z. With all ratings it starts at Rating, highest first; with one star rating picked,
+  at Year released, newest first. Stark remembers your last choice for each. To go back to all
+  ratings, tap the picked rating again (the "All ratings" link is gone). The section follows the
+  page's Movies or TV and Everyone / Others / Me filters.
+- Insights > Library > a library's titles has a Sort button next to Filter: Title (the default,
+  with the letter index), Last episode added (shows), Date added, Release date or Rating, in
+  either order. Sorting is done by Plex or Silo and works with a filter. Stark remembers the
+  sort for movie and show libraries separately in this browser.
+- Insights > Stats: Ratings now comes right after Activity (before Titles), and its chip in the
+  section bar moved to match.
+- Filter buttons show the selected choice in Stark's blue, like its switches: the Insights filters
+  (period, Movies or TV, whose plays, Plays or Duration), Server health ranges, Logs levels, the
+  Plex update channel, the collection picker and the Appearance choice in Settings.
+- On a computer (a wide window), the sidebar can shrink to just its icons. The button at its
+  bottom switches between icons only and icons with names, and Stark remembers your choice in this
+  browser. Hover an icon for its name. Phones and iPads in portrait keep their menu as before.
+- Settings has an Expand all / Collapse all button at the top right, like Insights, that opens or
+  closes every Settings group at once. Settings > Notifications has its own button that opens or
+  closes just the notification groups.
+- History: each day is a heading you can tap to fold or unfold that day's plays, and shows how many
+  plays it has. The Expand all / Collapse all button at the top right folds or unfolds every day.
+
+### Fixed
+
+- iOS Home Screen app: after opening **Media** on Now Playing and scrolling, the tab bar could
+  drift up into the page instead of staying at the bottom of the screen.
+- iPhone: the tab bar's icons and labels sit closer to the bottom of the screen, and the header
+  leaves a little more room under the status bar.
+- Settings > Notifications: opening the Plex webhook setup steps also opened the Plex webhooks
+  alerts group, and the other way round. Each now opens on its own.
+- Insights > Stats > Ratings with Others, for someone who isn't an admin but may see everyone's
+  stats, also counted their own ratings.
+- The shows row could show fewer than 10 shows, and a different number on two devices. It was
+  built from the 40 newest episodes, so one show adding a season at once crowded out the rest, and
+  two browsers that read the server a few minutes apart could see different counts. Rows are now
+  read as shows and movies, sorted by Plex or Silo, so a row has as many shows as it asks for.
+
 ## [0.11.0] - 2026-12-03
 
 ### Changed
@@ -420,7 +507,7 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
 
 ### Changed
 
-- Features > Graphs shows Movies in pink and TV in orange, so the two are easy to
+- Features > Graphs shows Movies in pink and TV in orange so the two are easy to
   tell apart. The Users cards use the same colours.
 - The phone tab bar is now Now Playing, History, Monitor, Features and More. More lists Users,
   Logs, Servers, Settings and About. The sidebar lists every page.

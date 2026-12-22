@@ -112,7 +112,7 @@ function ServerLogs({ server }: { server: ServerStatus }) {
               onClick={() => setMinimum(option.value)}
               aria-pressed={minimum === option.value}
               className={`min-h-10 rounded-md px-3 font-medium ${
-                minimum === option.value ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900" : "text-slate-600 dark:text-slate-400"
+                minimum === option.value ? "bg-sky-600 text-white dark:bg-sky-500 dark:text-white" : "text-slate-600 dark:text-slate-400"
               }`}
             >
               {option.label}

@@ -15,7 +15,7 @@ import { MenuAction, MenuButton, Sheet } from "../components/Sheet";
 import { HistoryDialog } from "./History";
 import type { CastMember } from "../lib/api";
 import { streamDetailsKey, suggestionsKey, useFlag } from "../lib/preferences";
-import { RecentShelf } from "../components/RecentShelf";
+import { MediaShelf } from "../components/MediaShelf";
 import { linkClass, personHref } from "./WatchStats";
 import { TitleRating, canRate } from "../components/StarRating";
 import { TitleListActions } from "../components/TitleLists";
@@ -884,7 +884,7 @@ export function NowPlayingPage() {
           {otherStreams} more {otherStreams === 1 ? "stream" : "streams"} on your other servers
         </button>
       )}
-      {showSuggestions && <RecentShelf servers={shown} />}
+      {showSuggestions && <MediaShelf servers={shown} />}
       {openSession && (opened?.action === undefined || opened.action === "media" || opened.action === "stop") && (
         <SessionDetails session={openSession} server={list.find((server) => server.id === openSession.serverID)} start={opened?.action as "media" | "stop" | undefined} onClose={closeDetails} />
       )}

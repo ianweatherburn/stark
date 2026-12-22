@@ -21,12 +21,12 @@ your [Silo](https://github.com/Silo-Server/silo-server) server directly, keeps i
 statistics in a small SQLite database, and serves a web app that works on desktop and mobile
 browsers, in portrait and landscape, in light and dark mode.
 
-Stark treats Plex and Silo alike, and is designed so that
-Jellyfin can join later. The owner runs it, and can let other people on their servers sign in
-with their own Plex or Silo account.
+Stark treats Plex and Silo alike, and is designed so that Jellyfin can join later. The owner runs
+it, and can let other people on their servers sign in with their own Plex or Silo account.
 
-> **Status:** active development, pre-1.0. Release 1.0 is planned once the roadmap is complete for both
-> Plex and Silo. See the [changelog](CHANGELOG.md) and the [roadmap](docs/ROADMAP.md).
+> **Status:** active development, pre-1.0. Release 1.0 is planned once the features on the
+> [roadmap](docs/ROADMAP.md) are complete and stable for both Plex and Silo. See also the
+> [changelog](CHANGELOG.md).
 
 ## Contents
 
@@ -43,6 +43,7 @@ with their own Plex or Silo account.
 - [Contributing](#contributing)
 - [Versioning and releases](#versioning-and-releases)
 - [Documentation](#documentation)
+- [Licence](#licence)
 
 ## Features
 
@@ -91,8 +92,9 @@ with their own Plex or Silo account.
 - Fix match and Edit artwork (choose a poster or background, or upload your own).
 - Opt-in alerts for streams, server health, high CPU or memory, nearly full disks, finished tasks
   and available updates, each sent to [Apprise](https://github.com/caronc/apprise) and/or listed on
-  the Events page, including ratings, hearts and collection changes. Plex Pass webhooks are
-  supported too.
+  the Events page, including ratings, hearts and collection changes. New movies and episodes on
+  Plex (Plex Pass webhooks) and Silo are grouped into one message per show, with season and
+  episode ranges.
 - Light, dark and auto themes on every screen.
 
 **People who use Stark**
@@ -493,8 +495,8 @@ docker run --rm -p 8080:8080 -e STARK_SECRET_KEY="$(openssl rand -base64 32)" st
 ### Continuous integration
 
 GitHub Actions ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs on every pull request:
-`swift build` and `swift test`, the web type check and build, then a Docker build that starts the
-container and waits for `/api/health`.
+a scan of every commit for tokens, keys and passwords, `swift build` and `swift test`, the web type
+check and build, then a Docker build that starts the container and waits for `/api/health`.
 
 ## Contributing
 
@@ -558,4 +560,11 @@ a minor version adds features and a patch version only fixes. See
 - [Changelog](CHANGELOG.md)
 - [Decision records](docs/decisions/README.md)
 
-Stark is a private project with no licence granted. It is not affiliated with Plex or Silo.
+## Licence
+
+Stark is free software under the [GNU Affero General Public License v3.0](LICENSE). You can use,
+change and share it. If you share a changed version, or let other people use one over a network,
+you must offer them its source under the same licence. By contributing, you agree that your
+contribution is licensed under the same terms.
+
+Stark is not affiliated with Plex or Silo. Their names and logos belong to their owners.

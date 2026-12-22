@@ -1,7 +1,8 @@
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChartNoAxesCombined, History, Info, LogOut, Menu, MonitorPlay, ScrollText, Server, Settings, UserRound, Users } from "lucide-react";
+import { ChartNoAxesCombined, History, Info, LogOut, Menu, MonitorPlay, PanelLeftClose, PanelLeftOpen, ScrollText, Server, Settings, UserRound, Users } from "lucide-react";
+import { sidebarCollapsedKey, useFlag } from "../lib/preferences";
 import { api, type ServerKind, type ServerStatus } from "../lib/api";
 import { kindLabel } from "../lib/labels";
 import { useActivity, useLiveUpdates, useServers } from "../lib/hooks";
@@ -33,6 +34,7 @@ export function Layout() {
   const version = useQuery({ queryKey: ["version"], queryFn: api.version, staleTime: Infinity });
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const [collapsed, setCollapsed] = useFlag(sidebarCollapsedKey, false);
   const location = useLocation();
   const me = useQuery({ queryKey: ["me"], queryFn: api.me });
   const [searching, setSearching] = useState(false);
@@ -55,12 +57,20 @@ export function Layout() {
     : "Stark";
 
   return (
-    <div className="flex min-h-dvh">
+    // Phones: the page is always 1px taller than the screen, so it is scrollable from the start.
+    // In the iOS Home Screen app the fixed tab bar was placed right while the page fit the screen,
+    // then drifted up into the content once the page first became scrollable (opening Media on
+    // Now Playing). Starting scrollable avoids that switch.
+    <div className="flex min-h-[calc(100dvh+1px)] lg:min-h-dvh">
       {/* Sidebar: tablets in landscape and desktops. */}
-      <aside className="hidden w-60 shrink-0 flex-col border-r border-slate-200 bg-white px-3 py-4 lg:flex dark:border-slate-800 dark:bg-slate-900">
-        <NavLink to="/" className="mb-6 flex min-h-11 items-center gap-2 rounded-lg px-2" aria-label="Stark, go to Now Playing">
+      <aside
+        className={`sticky top-0 hidden h-dvh shrink-0 flex-col overflow-y-auto border-r border-slate-200 bg-white py-4 transition-[width] lg:flex dark:border-slate-800 dark:bg-slate-900 ${
+          collapsed ? "w-[4.5rem] px-2" : "w-60 px-3"
+        }`}
+      >
+        <NavLink to="/" className={`mb-6 flex min-h-11 items-center gap-2 rounded-lg ${collapsed ? "justify-center" : "px-2"}`} aria-label="Stark, go to Now Playing" title={collapsed ? "Stark" : undefined}>
           <img src="/icon.svg" alt="" className="size-8" />
-          <span className="text-lg font-semibold">Stark</span>
+          {!collapsed && <span className="text-lg font-semibold">Stark</span>}
         </NavLink>
         <nav className="flex flex-col gap-1">
           {navItems.map(({ to, label, icon: Icon, end }) => (
@@ -68,16 +78,22 @@ export function Layout() {
               key={to}
               to={to}
               end={end}
+              title={collapsed ? label : undefined}
+              aria-label={collapsed ? label : undefined}
               className={({ isActive }) =>
-                `flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm font-medium ${
+                `relative flex min-h-11 items-center gap-3 rounded-lg text-sm font-medium ${collapsed ? "justify-center" : "px-3"} ${
                   isActive ? "bg-slate-100 text-slate-950 dark:bg-slate-800 dark:text-white" : "text-slate-600 hover:bg-slate-50 dark:text-slate-400 dark:hover:bg-slate-800/60"
                 }`
               }
             >
-              <Icon className="size-4" aria-hidden="true" />
-              {label}
+              <Icon className={collapsed ? "size-5" : "size-4"} aria-hidden="true" />
+              {!collapsed && label}
               {badgeFor(to) !== undefined && (
-                <span className="ml-auto min-w-6 rounded-full bg-sky-600 px-1.5 py-0.5 text-center text-xs font-semibold tabular-nums text-white dark:bg-sky-500 dark:text-slate-950">
+                <span
+                  className={`min-w-6 rounded-full bg-sky-600 px-1.5 py-0.5 text-center text-xs font-semibold tabular-nums text-white dark:bg-sky-500 dark:text-slate-950 ${
+                    collapsed ? "absolute -right-1 -top-1 min-w-5 px-1 text-[10px]" : "ml-auto"
+                  }`}
+                >
                   <span aria-hidden="true">{badgeFor(to)}</span>
                   <span className="sr-only">, {badgeLabel}</span>
                 </span>
@@ -85,17 +101,28 @@ export function Layout() {
             </NavLink>
           ))}
         </nav>
-        <div className="mt-auto space-y-2 px-2">
-          <NavLink to="/about" className="block text-xs text-slate-500">
-            {versionText}
-          </NavLink>
+        <div className={`mt-auto space-y-2 ${collapsed ? "flex flex-col items-center" : "px-2"}`}>
+          <button
+            type="button"
+            onClick={() => setCollapsed(!collapsed)}
+            aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+            title={collapsed ? "Show menu names" : "Icons only"}
+            className="inline-flex size-10 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-slate-800 dark:hover:text-white"
+          >
+            {collapsed ? <PanelLeftOpen className="size-5" aria-hidden="true" /> : <PanelLeftClose className="size-5" aria-hidden="true" />}
+          </button>
+          {!collapsed && (
+            <NavLink to="/about" className="block text-xs text-slate-500">
+              {versionText}
+            </NavLink>
+          )}
         </div>
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Header: the Servers menu shows every server's health and how Stark reaches it, so it's
             always clear what is connected. Each page chooses its server with its own Server control. */}
-        <header className="sticky top-0 z-10 border-b border-slate-200 bg-white/90 px-4 pb-2 pt-[max(0.5rem,env(safe-area-inset-top))] backdrop-blur dark:border-slate-800 dark:bg-slate-900/90">
+        <header className="sticky top-0 z-10 border-b border-slate-200 bg-white/90 px-4 pb-2 pt-[max(0.5rem,calc(env(safe-area-inset-top)+0.375rem))] backdrop-blur dark:border-slate-800 dark:bg-slate-900/90">
           <div className="flex items-center gap-3">
             <NavLink to="/" className="shrink-0 lg:hidden" aria-label="Go to Now Playing">
               <img src="/icon.svg" alt="" className="size-7" />
@@ -125,7 +152,7 @@ export function Layout() {
         </main>
 
         {/* Bottom tab bar: phones and tablets in portrait. */}
-        <nav className="fixed inset-x-0 bottom-0 z-10 flex border-t border-slate-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden dark:border-slate-800 dark:bg-slate-900/95">
+        <nav className="fixed inset-x-0 bottom-0 z-10 flex border-t border-slate-200 bg-white/95 pb-[max(0.25rem,calc(env(safe-area-inset-bottom)-0.875rem))] backdrop-blur lg:hidden dark:border-slate-800 dark:bg-slate-900/95">
           {tabItems.map(({ to, label, icon: Icon, end }) => (
             <NavLink
               key={to}
@@ -210,7 +237,7 @@ function ServersMenu({ servers }: { servers: ServerStatus[] }) {
   return (
     <MenuButton
       bare
-      width="max-sm:fixed max-sm:inset-x-4 max-sm:top-[calc(3.75rem+env(safe-area-inset-top))] max-sm:mt-0 max-sm:max-w-none sm:w-80"
+      width="max-sm:fixed max-sm:inset-x-4 max-sm:top-[calc(4.125rem+env(safe-area-inset-top))] max-sm:mt-0 max-sm:max-w-none sm:w-80"
       label={problems > 0 ? `Servers: ${problems} need attention` : "Servers"}
       icon={
         <span className="relative">

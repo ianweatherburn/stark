@@ -44,6 +44,17 @@ export function AboutPage() {
         <Link to="/changelog" className="mt-4 inline-flex min-h-11 items-center text-sm font-medium text-sky-600 dark:text-sky-400">
           See what's changed
         </Link>
+        <p className="mt-2 text-sm text-slate-600 dark:text-slate-400">
+          Free software under the AGPL-3.0 licence.{" "}
+          <a
+            href="https://github.com/ianweatherburn/stark"
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex min-h-11 items-center font-medium text-sky-600 dark:text-sky-400"
+          >
+            Source code
+          </a>
+        </p>
       </Card>
     </div>
   );

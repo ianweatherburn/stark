@@ -51,4 +51,17 @@ import StarkCore
         #expect(items[0].libraries == ["Movies 4K", "Movies"])
         #expect(items[1].libraries == nil)
     }
+
+    @Test func addedEpisodesKeepOneShowSinceATime() throws {
+        let page = try JSONDecoder().decode(PlexPageEnvelope.self, from: Data("""
+        {"MediaContainer":{"Metadata":[
+          {"ratingKey":"11","type":"episode","title":"Day 3","grandparentRatingKey":"500","grandparentTitle":"The Summit","parentIndex":1,"index":3,"addedAt":2000,"grandparentThumb":"/g"},
+          {"ratingKey":"12","type":"episode","title":"Other","grandparentRatingKey":"600","parentIndex":1,"index":1,"addedAt":2000},
+          {"ratingKey":"10","type":"episode","title":"Day 1","grandparentRatingKey":"500","parentIndex":"1","index":"1","addedAt":500}
+        ]}}
+        """.utf8))
+        let found = PlexMediaServerClient.addedEpisodes(page.MediaContainer.Metadata ?? [], showKey: "500", since: Date(timeIntervalSince1970: 1000), library: "Shows")
+        #expect(found == [PlexAddedEpisode(ratingKey: "11", title: "Day 3", show: "The Summit", season: 1, episode: 3,
+                                           addedAt: Date(timeIntervalSince1970: 2000), poster: "/g", library: "Shows")])
+    }
 }

@@ -1,7 +1,7 @@
 # Roadmap
 
-Stark's goal is a Docker web app that works with
-both Plex and Silo. Jellyfin follows later.
+Stark's goal is to monitor and manage Plex and Silo servers from one Docker web app, with the same
+features for both wherever their APIs allow it. Jellyfin follows later.
 
 ## 0.1.0: Foundation (released)
 
@@ -109,6 +109,23 @@ both Plex and Silo. Jellyfin follows later.
 - A title kept in two Plex libraries shows once in Ratings, Just added and search.
 - Fixes: Plex webhook ratings credited to whoever rated (not always the owner), rating alerts
   show stars only, and other people's Plex ratings are read daily.
+
+## 0.12.0: Media on Now Playing
+
+- "Just added" is now "Media": a row of shows and a row of movies per server, each sorted by last
+  episode added (shows), date added, release date or rating, newest or oldest first. Defaults and
+  the number of posters (5, 10, 20 or 30) are in Settings.
+- Sorting in Insights > Library titles (title, last episode added, date added, release date,
+  rating) and a sort menu on the Insights > Stats > Ratings title list (rating, title, year released, date rated).
+- Fix: the shows row could show fewer than 10 shows when one show added many episodes at once.
+
+## 0.13.0: Grouped new-media alerts
+
+- New in library alerts are grouped per show and for movies after a quiet period (2 minutes by
+  default, never more than 15), with padded season and episode ranges and a tally. Repeats are
+  dropped.
+- Plex's show-only webhooks are filled in with the episodes Plex added.
+- New on Silo: the same alert for Silo, from a check every two minutes while it is on.
 
 ## Next
 

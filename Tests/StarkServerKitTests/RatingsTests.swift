@@ -101,7 +101,7 @@ import StarkCore
                                   facts: .init(mediaType: "show", title: "Silo", year: 2023))
         let summary = try await s.ratings.summary(StatsFilter(period: "all", server: nil, offsetMinutes: 0))
         #expect(summary.buckets[7].tv == 2 && summary.buckets[7].movies == 0)
-        let titles = try await s.ratings.titles(StatsFilter(period: "all", server: nil, offsetMinutes: 0), rating: 8).titles
+        let titles = try await s.ratings.titles(StatsFilter(period: "all", server: nil, offsetMinutes: 0), rating: 8, sort: .rated).titles
         #expect(titles.map(\.title) == ["Silo", "Silo"])
         #expect(titles.map(\.subtitle) == ["Season 2", "Show"])
         #expect(RatingsCenter.displayTitle(.init(mediaType: "season", title: "Season 2", seriesTitle: "Silo", season: 2)) == "Silo · Season 2")
@@ -132,6 +132,23 @@ import StarkCore
         _ = await s.ratings.plexWebhook(serverID: "p", payload: owner)
         let rows = try await s.database.query("SELECT r.item_id, a.external_id FROM ratings r JOIN watch_accounts a ON a.id = r.account_id ORDER BY r.item_id")
         #expect(rows.map { $0.column("external_id")?.string } == ["7", "1"])
+        try await s.database.close()
+    }
+
+    @Test func titlesSortByYearThenRatingThenTitle() async throws {
+        let s = try await setup()
+        let me = try await s.history.accountID(serverID: "p", externalID: "1", name: "Ian")
+        let now = Date()
+        for (key, title, year, rating) in [("1", "Heat", 1995, 9), ("2", "Alien", 1979, 9), ("3", "Dune", 2021, 8), ("4", "Arrival", 2021, 8), ("5", "Ran", 1985, 10)] {
+            try await s.ratings.store(serverID: "p", kind: .plex, itemID: key, account: me, rating: rating, ratedAt: now, origin: "stark",
+                                      facts: .init(mediaType: "movie", title: title, year: year))
+        }
+        let all = StatsFilter(period: "all", server: nil, offsetMinutes: 0)
+        #expect(try await s.ratings.titles(all, rating: nil, sort: .year).titles.map(\.title) == ["Arrival", "Dune", "Heat", "Ran", "Alien"])
+        #expect(try await s.ratings.titles(all, rating: nil, sort: .year, descending: false).titles.map(\.title) == ["Alien", "Ran", "Heat", "Arrival", "Dune"])
+        #expect(try await s.ratings.titles(all, rating: nil, sort: .title).titles.map(\.title) == ["Ran", "Heat", "Dune", "Arrival", "Alien"])
+        #expect(try await s.ratings.titles(all, rating: 9, sort: .title, descending: false).titles.map(\.title) == ["Alien", "Heat"])
+        #expect(try await s.ratings.titles(all, rating: nil).titles.map(\.title) == ["Ran", "Heat", "Alien", "Arrival", "Dune"])
         try await s.database.close()
     }
 }
