@@ -12,12 +12,17 @@ web/dist/
 *.sqlite-shm
 *.sqlite-wal
 .env
-secret.key
+.env.*
+!.env.example
+*.key
+*.pem
+*.p12
 # OS
 .DS_Store
 # Deployment files created by following docs/DEPLOY.md
 stark_secret_key.txt
 docker-compose.yml
+docker-compose.override.yml
 apprise-config/
 
 # Files tsc -b emits next to the sources (use pnpm typecheck instead)

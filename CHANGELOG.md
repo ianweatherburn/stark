@@ -40,6 +40,8 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
 - New-media messages read "added to Shows" instead of "was added to Shows".
 - The README, roadmap and decision records say what Stark covers and what release 1.0 needs, and
   examples use neutral server names and addresses.
+- Every pull request is scanned for tokens, keys and passwords, in every commit, and git ignores more
+  kinds of key and settings file.
 
 ## [0.12.0] - 2026-12-03
 

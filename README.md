@@ -495,8 +495,8 @@ docker run --rm -p 8080:8080 -e STARK_SECRET_KEY="$(openssl rand -base64 32)" st
 ### Continuous integration
 
 GitHub Actions ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs on every pull request:
-`swift build` and `swift test`, the web type check and build, then a Docker build that starts the
-container and waits for `/api/health`.
+a scan of every commit for tokens, keys and passwords, `swift build` and `swift test`, the web type
+check and build, then a Docker build that starts the container and waits for `/api/health`.
 
 ## Contributing
 
