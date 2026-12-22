@@ -43,6 +43,7 @@ it, and can let other people on their servers sign in with their own Plex or Sil
 - [Contributing](#contributing)
 - [Versioning and releases](#versioning-and-releases)
 - [Documentation](#documentation)
+- [Licence](#licence)
 
 ## Features
 
@@ -559,4 +560,11 @@ a minor version adds features and a patch version only fixes. See
 - [Changelog](CHANGELOG.md)
 - [Decision records](docs/decisions/README.md)
 
-No licence has been granted for this code yet. Stark is not affiliated with Plex or Silo.
+## Licence
+
+Stark is free software under the [GNU Affero General Public License v3.0](LICENSE). You can use,
+change and share it. If you share a changed version, or let other people use one over a network,
+you must offer them its source under the same licence. By contributing, you agree that your
+contribution is licensed under the same terms.
+
+Stark is not affiliated with Plex or Silo. Their names and logos belong to their owners.

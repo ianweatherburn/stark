@@ -13,6 +13,8 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
 
 ### Added
 
+- Stark is now open source under the GNU Affero General Public License v3.0. The About page names the
+  licence and links to the source code.
 - **New on Silo**: an alert for movies and episodes added to a Silo library, like Plex's. While it
   is on, Stark asks each Silo server for the newest items in each library every two minutes (one
   small request per library and type). The first check only notes where each library stands.
