@@ -1,7 +1,7 @@
 # Roadmap
 
-Stark's goal is a Docker web app that works with
-both Plex and Silo. Jellyfin follows later.
+Stark's goal is to monitor and manage Plex and Silo servers from one Docker web app, with the same
+features for both wherever their APIs allow it. Jellyfin follows later.
 
 ## 0.1.0: Foundation (released)
 

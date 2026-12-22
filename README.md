@@ -21,12 +21,12 @@ your [Silo](https://github.com/Silo-Server/silo-server) server directly, keeps i
 statistics in a small SQLite database, and serves a web app that works on desktop and mobile
 browsers, in portrait and landscape, in light and dark mode.
 
-Stark treats Plex and Silo alike, and is designed so that
-Jellyfin can join later. The owner runs it, and can let other people on their servers sign in
-with their own Plex or Silo account.
+Stark treats Plex and Silo alike, and is designed so that Jellyfin can join later. The owner runs
+it, and can let other people on their servers sign in with their own Plex or Silo account.
 
-> **Status:** active development, pre-1.0. Release 1.0 is planned once the roadmap is complete for both
-> Plex and Silo. See the [changelog](CHANGELOG.md) and the [roadmap](docs/ROADMAP.md).
+> **Status:** active development, pre-1.0. Release 1.0 is planned once the features on the
+> [roadmap](docs/ROADMAP.md) are complete and stable for both Plex and Silo. See also the
+> [changelog](CHANGELOG.md).
 
 ## Contents
 
@@ -559,4 +559,4 @@ a minor version adds features and a patch version only fixes. See
 - [Changelog](CHANGELOG.md)
 - [Decision records](docs/decisions/README.md)
 
-Stark is a private project with no licence granted. It is not affiliated with Plex or Silo.
+No licence has been granted for this code yet. Stark is not affiliated with Plex or Silo.

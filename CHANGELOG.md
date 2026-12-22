@@ -9,7 +9,7 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
 
 ## [Unreleased]
 
-## [0.13.0] - 2026-12-13
+## [0.13.0] - 2026-12-22
 
 ### Added
 
@@ -36,6 +36,8 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
 - Stark remembers what it announced for seven days, so a repeated webhook or check for the same
   episodes or movies sends nothing.
 - New-media messages read "added to Shows" instead of "was added to Shows".
+- The README, roadmap and decision records say what Stark covers and what release 1.0 needs, and
+  examples use neutral server names and addresses.
 
 ## [0.12.0] - 2026-12-03
 
@@ -501,7 +503,7 @@ the new version number and date, and is tagged `vX.Y.Z` in git.
 
 ### Changed
 
-- Features > Graphs shows Movies in pink and TV in orange, so the two are easy to
+- Features > Graphs shows Movies in pink and TV in orange so the two are easy to
   tell apart. The Users cards use the same colours.
 - The phone tab bar is now Now Playing, History, Monitor, Features and More. More lists Users,
   Logs, Servers, Settings and About. The sidebar lists every page.
